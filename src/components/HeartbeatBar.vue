@@ -642,6 +642,12 @@ export default {
                 return colors.empty;
             }
 
+            // Pending-deploy beats are forced to PENDING status with a specific msg.
+            // Show them as the neutral empty/gray color so the bar never turns red or yellow.
+            if (beat.msg && beat.msg.includes("Pending Deployment")) {
+                return colors.empty;
+            }
+
             const status = Number(beat.status);
 
             if (status === DOWN) {

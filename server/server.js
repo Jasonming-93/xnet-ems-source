@@ -764,6 +764,9 @@ let needSetup = false;
                 if (monitor.retryOnlyOnStatusCodeFailure !== undefined) {
                     bean.retry_only_on_status_code_failure = monitor.retryOnlyOnStatusCodeFailure;
                 }
+                // Physical asset field mappings
+                bean.mac_address = monitor.macAddress ?? null;
+                bean.physical_status = monitor.physicalStatus ?? null;
                 bean.user_id = socket.userID;
 
                 bean.validate();
@@ -936,6 +939,12 @@ let needSetup = false;
                 bean.ping_numeric = monitor.ping_numeric;
                 bean.ping_count = monitor.ping_count;
                 bean.ping_per_request_timeout = monitor.ping_per_request_timeout;
+
+                // Physical asset fields
+                bean.latitude = monitor.latitude ?? null;
+                bean.longitude = monitor.longitude ?? null;
+                bean.mac_address = monitor.macAddress ?? null;
+                bean.physical_status = monitor.physicalStatus ?? null;
 
                 bean.validate();
 

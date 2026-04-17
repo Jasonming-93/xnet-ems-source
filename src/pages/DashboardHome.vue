@@ -26,7 +26,7 @@
                         </span>
                     </div>
                     <div class="col">
-                        <h3>{{ $t("Unknown") }}</h3>
+                        <h3>{{ $t("pending") }}</h3>
                         <span class="num text-secondary">{{ $root.stats.unknown }}</span>
                     </div>
                     <div class="col">

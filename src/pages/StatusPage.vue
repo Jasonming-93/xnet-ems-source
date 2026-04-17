@@ -570,9 +570,7 @@
 
                 <p v-if="config.showPoweredBy" data-testid="powered-by">
                     {{ $t("Powered by") }}
-                    <a target="_blank" rel="noopener noreferrer" href="https://github.com/louislam/uptime-kuma">
-                        {{ $t("Uptime Kuma") }}
-                    </a>
+                    <span>{{ $t("Uptime Geo") }}</span>
                 </p>
 
                 <div class="refresh-info mb-2">

@@ -816,13 +816,17 @@ export default {
                         result.up++;
                     } else if (beat.status === DOWN) {
                         result.down++;
-                    } else if (beat.status === PENDING) {
-                        result.pending++;
                     } else if (beat.status === MAINTENANCE) {
                         result.maintenance++;
                     } else {
+                        // PENDING (2) from pending-deploy interception, and any
+                        // other non-UP/DOWN/MAINTENANCE status all land here.
                         result.unknown++;
                     }
+                } else if (monitor?.physicalStatus === "pending-deploy") {
+                    // No heartbeat yet but pending-deploy — count as active + unknown
+                    result.active++;
+                    result.unknown++;
                 } else {
                     result.unknown++;
                 }

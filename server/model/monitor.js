@@ -213,6 +213,12 @@ class Monitor extends BeanModel {
             saveResponse: this.getSaveResponse(),
             saveErrorResponse: this.getSaveErrorResponse(),
             responseMaxLength: this.response_max_length ?? RESPONSE_BODY_LENGTH_DEFAULT,
+
+            // Physical asset fields
+            latitude: this.latitude ?? null,
+            longitude: this.longitude ?? null,
+            macAddress: this.mac_address ?? null,
+            physicalStatus: this.physical_status ?? null,
         };
 
         if (includeSensitiveData) {
@@ -992,6 +998,18 @@ class Monitor extends BeanModel {
 
             bean.retries = retries;
 
+            // --- Pending-Deploy Interception ---
+            // If physical_status is 待部署, the device hasn't been powered on yet.
+            // Suppress the real probe result: force to PENDING (silent gray state)
+            // so the UI never shows red and no alert notifications are fired.
+            const isPendingDeploy = this.physical_status === "pending-deploy";
+            if (isPendingDeploy && bean.status !== UP) {
+                bean.status = PENDING;
+                this.status = PENDING;
+                bean.msg = "设备待部署 (Pending Deployment)";
+            }
+            // --- End Pending-Deploy Interception ---
+
             log.debug("monitor", `[${this.name}] Check isImportant`);
             let isImportant = Monitor.isImportantBeat(isFirstBeat, previousBeat?.status, bean.status);
 
@@ -1088,6 +1106,44 @@ class Monitor extends BeanModel {
             let uptimeCalculator = await UptimeCalculator.getUptimeCalculator(this.id);
             let endTimeDayjs = await uptimeCalculator.update(bean.status, parseFloat(bean.ping));
             bean.end_time = R.isoDateTimeMillis(endTimeDayjs);
+
+            // --- Physical Asset State Machine ---
+            // Only applies to the three auto-managed states. Legacy or
+            // custom states (e.g. "suspected-stolen") are left untouched.
+            const MANAGED_STATUSES = new Set(["pending-deploy", "normal", "fault"]);
+            const currentPhysical = this.physical_status;
+
+            if (bean.status !== MAINTENANCE && MANAGED_STATUSES.has(currentPhysical)) {
+                let nextPhysical = currentPhysical;
+
+                if (bean.status === UP) {
+                    // Rule B: any UP result → 正常运行
+                    nextPhysical = "normal";
+                } else if (bean.status === DOWN) {
+                    if (currentPhysical === "pending-deploy") {
+                        // Rule A: 待部署 + DOWN → stay 待部署
+                        nextPhysical = "pending-deploy";
+                    } else if (currentPhysical === "normal") {
+                        // Rule C: 正常运行 + DOWN → 设备故障
+                        nextPhysical = "fault";
+                    }
+                    // currentPhysical === "fault" + DOWN → stay "fault" (implicit)
+                }
+
+                if (nextPhysical !== currentPhysical) {
+                    log.debug("monitor", `[${this.name}] physical_status: ${currentPhysical} → ${nextPhysical}`);
+                    // Update in-memory state on the bean so toJSON() reflects the change
+                    this.physical_status = nextPhysical;
+                    // Persist to DB with a minimal targeted UPDATE
+                    await R.knex("monitor").where("id", this.id).update({ physical_status: nextPhysical });
+                    // Broadcast to frontend so the map/dashboard reacts instantly
+                    io.to(this.user_id).emit("physicalStatusUpdate", {
+                        monitorID: this.id,
+                        physicalStatus: nextPhysical,
+                    });
+                }
+            }
+            // --- End Physical Asset State Machine ---
 
             // Send to frontend
             log.debug("monitor", `[${this.name}] Send to socket`);
