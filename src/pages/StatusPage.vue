@@ -249,7 +249,13 @@
                     >
                         <font-awesome-icon icon="times" class="text-danger" />
                     </button>
-                    <img :src="logoURL" alt class="logo me-2" :class="logoClass" />
+                    <img 
+                        :src="logoURL || '/icon.svg'" 
+                        @error="$event.target.src='/icon.svg'; $event.target.onerror = function() { this.style.display='none'; }" 
+                        alt="logo" 
+                        class="logo me-2" 
+                        :class="logoClass" 
+                    />
                     <font-awesome-icon v-if="enableEditMode" class="icon-upload" icon="upload" />
                 </span>
 
@@ -375,6 +381,7 @@
                 </div>
             </template>
 
+
             <!-- Overall Status -->
             <div class="shadow-box list p-4 overall-status mb-4">
                 <div v-if="Object.keys($root.publicMonitorList).length === 0 && loadedData">
@@ -408,6 +415,8 @@
                     </div>
                 </template>
             </div>
+
+
 
             <!-- Maintenance -->
             <template v-if="maintenanceList.length > 0">
@@ -488,12 +497,19 @@
                     👀 {{ $t("statusPageNothing") }}
                 </div>
 
+
                 <PublicGroupList
                     :edit-mode="enableEditMode"
                     :show-tags="config.showTags"
                     :show-certificate-expiry="config.showCertificateExpiry"
                     :show-only-last-heartbeat="config.showOnlyLastHeartbeat"
                 />
+            </div>
+
+            <div class="mb-5" v-if="!editMode">
+                <div class="bg-white overflow-hidden" style="min-height: 500px; border: 1px solid #dee2e6; border-radius: 10px; box-shadow: 0 .125rem .25rem rgba(0,0,0,.075);">
+                    <GeoMap :monitors="allMonitors" />
+                </div>
             </div>
 
             <!-- Past Incidents -->
@@ -570,7 +586,7 @@
 
                 <p v-if="config.showPoweredBy" data-testid="powered-by">
                     {{ $t("Powered by") }}
-                    <span>{{ $t("Uptime Geo") }}</span>
+                    <span>XㆍN E T  EMS</span>
                 </p>
 
                 <div class="refresh-info mb-2">
@@ -599,6 +615,7 @@
 </template>
 
 <script>
+import GeoMap from "../components/GeoMap.vue";
 import axios from "axios";
 import dayjs from "dayjs";
 import duration from "dayjs/plugin/duration";
@@ -646,6 +663,7 @@ const favicon = new Favico({
 
 export default {
     components: {
+        GeoMap,
         PublicGroupList,
         ImageCropUpload,
         Confirm,
@@ -710,7 +728,38 @@ export default {
         };
     },
     computed: {
+        allMonitors() {
+            let list = [];
+            for (let group of this.$root.publicGroupList) {
+                if (group.monitorList) {
+                    // 遍历当前分组的每一个设备
+                    group.monitorList.forEach(m => {
+                        // 优先去全局列表找包含完整物理资产的设备，兜底使用当前 m
+                        let fullMonitorData = this.$root.monitorList[m.id] || m;
+                        
+                        const lat = parseFloat(fullMonitorData.latitude);
+                        const lng = parseFloat(fullMonitorData.longitude);
+
+                        if (!isNaN(lat) && !isNaN(lng)) {
+                            list.push({
+                                ...m,
+                                latitude: lat,
+                                longitude: lng,
+                                physicalStatus: fullMonitorData.physicalStatus || fullMonitorData.physical_status,
+                                macAddress: fullMonitorData.macAddress || fullMonitorData.mac_address,
+                                district: fullMonitorData.district || '未分配区域',
+                                tags: fullMonitorData.tags || []
+                            });
+                        }
+                    });
+                }
+            }
+            return list;
+        },
         logoURL() {
+            if (!this.imgDataUrl) {
+                return "/icon.svg";
+            }
             if (this.imgDataUrl.startsWith("data:")) {
                 return this.imgDataUrl;
             } else {

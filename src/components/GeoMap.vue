@@ -1,0 +1,355 @@
+<template>
+  <div class="position-relative w-100">
+    <div id="leaflet-map" class="w-100" style="height: 500px;"></div>
+    
+    <!-- Radar Navigation Panel -->
+    <div class="geomap-panel shadow-sm">
+      <div class="border-bottom border-secondary" style="padding: 10px;">
+        <div style="color: rgba(255, 255, 255, 0.7); font-size: 15px; font-weight: bold; text-align: center; margin-top: 5px; margin-bottom: 12px;">{{ $t('Monitors') }}: {{ monitors.length }}</div>
+        <input 
+          v-model="searchQuery" 
+          type="text" 
+          class="form-control form-control-sm bg-dark text-light border-secondary" 
+          style="width: 100%; box-sizing: border-box; text-align: left;"
+          :placeholder="$t('Search...')"
+        />
+      </div>
+      <div class="geomap-list">
+        <div 
+          v-for="m in filteredMonitors" 
+          :key="m.id" 
+          class="geomap-list-item p-2 border-bottom border-secondary"
+          @click="flyToDevice(m.latitude, m.longitude, m.id)"
+        >
+          <div class="fw-bold text-light" style="font-size: 0.9rem;">{{ m.name }}</div>
+        </div>
+        <div v-if="filteredMonitors.length === 0" class="p-3 text-center text-muted small">
+          {{ $t('No Monitors') }}
+        </div>
+      </div>
+    </div>
+  </div>
+</template>
+<script>
+let markerInstances = {};
+
+export default {
+  props: ["monitors"],
+  data() {
+    return {
+      markers: [],
+      myLocationMarker: null,
+      watchId: null,
+      markersLayer: null,
+      searchQuery: "",
+    };
+  },
+  computed: {
+    filteredMonitors() {
+      const q = this.searchQuery.toLowerCase();
+      return this.monitors.filter(m => {
+        if (!m.latitude || !m.longitude) return false;
+        if (!q) return true;
+        return (
+          (m.name && m.name.toLowerCase().includes(q)) ||
+          (m.hostname && m.hostname.toLowerCase().includes(q)) ||
+          (m.url && m.url.toLowerCase().includes(q)) ||
+          (m.ip && m.ip.toLowerCase().includes(q))
+        );
+      });
+    }
+  },
+  mounted() {
+    this.$nextTick(() => { this.initMap(); });
+  },
+  methods: {
+    flyToDevice(lat, lng, monitorId) {
+      const safeLat = parseFloat(lat);
+      const safeLng = parseFloat(lng);
+      if (isNaN(safeLat) || isNaN(safeLng) || (safeLat === 0 && safeLng === 0)) {
+        console.warn("该设备未配置有效的 GPS 坐标，无法导航");
+        return;
+      }
+      if (!this.map) return;
+
+      this.map.once('moveend', () => {
+        const targetMarker = markerInstances[monitorId];
+        if (targetMarker) {
+          targetMarker.openPopup();
+        }
+      });
+
+      this.map.flyTo([safeLat, safeLng], 18, { animate: true, duration: 1.2 });
+    },
+    initMap() {
+      // Ensure L is loaded
+      if (typeof window.L === 'undefined') {
+        setTimeout(this.initMap, 500);
+        return;
+      }
+      const L = window.L;
+      this.map = L.map("leaflet-map").setView([-1.286, 36.817], 5);
+      L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
+          attribution: '&copy; OpenStreetMap contributors'
+      }).addTo(this.map);
+      this.markersLayer = L.featureGroup().addTo(this.map);
+      
+      setTimeout(() => { this.map.invalidateSize(); }, 400);
+
+      this.updateMarkers(true);
+      this.startTracking();
+    },
+    startTracking() {
+      if ("geolocation" in navigator) {
+        this.watchId = navigator.geolocation.watchPosition((position) => {
+          if (!this.map) return;
+          const pos = [position.coords.latitude, position.coords.longitude];
+          if (!this.myLocationMarker) {
+            const blueIcon = window.L.divIcon({
+              className: 'pulse-blue',
+              iconSize: [16, 16],
+              iconAnchor: [8, 8]
+            });
+            this.myLocationMarker = window.L.marker(pos, { icon: blueIcon }).addTo(this.map);
+            this.myLocationMarker.bindPopup("<b>My Location</b>");
+          } else {
+            this.myLocationMarker.setLatLng(pos);
+          }
+        }, (err) => {
+            console.warn("Geolocation warning:", err);
+        }, { enableHighAccuracy: true });
+      }
+    },
+    updateMarkers(firstLoad = false) {
+      if (!this.map || !this.markersLayer) return;
+      this.markersLayer.clearLayers();
+      markerInstances = {};
+      
+      let validCount = 0;
+      this.monitors.forEach(m => {
+        const lat = parseFloat(m.latitude);
+        const lng = parseFloat(m.longitude);
+        if (isNaN(lat) || isNaN(lng)) return;
+        
+        validCount++;
+
+        let currentStatus = m.status;
+        if (this.$root && this.$root.publicLastHeartbeatList && this.$root.publicLastHeartbeatList[m.id]) {
+            currentStatus = this.$root.publicLastHeartbeatList[m.id].status;
+        }
+
+        const isUp = (currentStatus === 1);
+        const themeColor = isUp ? '#22c55e' : '#ef4444';
+
+        const customIcon = window.L.divIcon({
+            className: 'war-room-beacon',
+            html: `
+                <div class="beacon-dot" style="background-color: ${themeColor};"></div>
+                ${!isUp ? `<div class="beacon-pulse" style="--beacon-color: ${themeColor};"></div>` : ''}
+            `,
+            iconSize: [20, 20],
+            iconAnchor: [10, 10],
+            popupAnchor: [0, -10]
+        });
+
+        // 智能解析设备的真实 IP 或 URL，过滤幻灵残留数据
+        let displayIp = 'N/A';
+        if (m.type === 'http' || m.type === 'keyword') {
+            displayIp = (m.url && m.url !== 'https://' && m.url !== 'http://') ? m.url : (m.hostname || 'N/A');
+        } else {
+            displayIp = m.hostname || m.ip || 'N/A';
+        }
+
+        const marker = window.L.marker([lat, lng], { icon: customIcon });
+        
+        marker.bindPopup(`
+            <div style="min-width: 150px;">
+                <b style="font-size: 14px;">${m.name || this.$t('Unknown')}</b><br>
+                <hr style="margin: 5px 0;">
+                IP: ${displayIp}<br>
+                MAC: ${m.macAddress || m.mac_address || 'N/A'}<br>
+                <b style="color: ${themeColor}">
+                    ${this.$t('Status')}: ${m.physicalStatus || m.physical_status || (isUp ? this.$t('Up') : this.$t('Down'))}
+                </b><br>
+                <div style="margin-top: 8px;">
+                   <a href="https://www.google.com/maps/dir/?api=1&destination=${lat},${lng}" target="_blank" class="btn btn-sm btn-primary" style="color: white; text-decoration: none;">Open in Maps</a>
+                </div>
+            </div>
+        `);        
+        marker.addTo(this.markersLayer);
+        markerInstances[m.id] = marker;
+      });
+
+      if (validCount > 0 && firstLoad) {
+        this.map.fitBounds(this.markersLayer.getBounds().pad(0.1));
+      } else if (firstLoad) {
+        this.map.setView([-1.286, 36.817], 5);
+      }
+    }
+  },
+  watch: {
+    monitors: {
+      deep: true,
+      handler() {
+        setTimeout(() => { this.updateMarkers(false); }, 500);
+      }
+    },
+    "$root.monitorList": {
+      deep: true,
+      handler() {
+        setTimeout(() => { this.updateMarkers(false); }, 500);
+      }
+    },
+    "$root.publicLastHeartbeatList": {
+      deep: true,
+      handler() {
+        setTimeout(() => { this.updateMarkers(false); }, 500);
+      }
+    }
+  },
+  beforeUnmount() { 
+    if (this.map) this.map.remove();
+    if (this.watchId) navigator.geolocation.clearWatch(this.watchId);
+  }
+};
+</script>
+<style>
+/* Not scoped so leaflet L.divIcon can inherit them across portal */
+.war-room-beacon {
+    position: relative;
+}
+
+.beacon-dot {
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    transform: translate(-50%, -50%);
+    width: 12px;
+    height: 12px;
+    border-radius: 50%;
+    border: 3px solid #ffffff;
+    z-index: 2;
+}
+
+.beacon-pulse {
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    transform: translate(-50%, -50%);
+    width: 16px;
+    height: 16px;
+    border-radius: 50%;
+    opacity: 1;
+    z-index: 1;
+    animation: beaconPulseAnim 1.8s ease-out infinite;
+}
+
+@keyframes beaconPulseAnim {
+    0% {
+        transform: translate(-50%, -50%) scale(1);
+        opacity: 1;
+        box-shadow: 0 0 0 0px var(--beacon-color, #22c55e);
+    }
+    100% {
+        transform: translate(-50%, -50%) scale(3);
+        opacity: 0;
+        box-shadow: 0 0 0 15px rgba(34, 197, 94, 0);
+    }
+}
+
+.pulse-red {
+  background-color: #dc3545;
+  border-radius: 50%;
+  box-shadow: 0 0 0 0 rgba(220, 53, 69, 0.7);
+  animation: pulse-red-anim 2s infinite;
+}
+@keyframes pulse-red-anim {
+  0% { transform: scale(0.95); box-shadow: 0 0 0 0 rgba(220, 53, 69, 0.7); }
+  70% { transform: scale(1); box-shadow: 0 0 0 10px rgba(220, 53, 69, 0); }
+  100% { transform: scale(0.95); box-shadow: 0 0 0 0 rgba(220, 53, 69, 0); }
+}
+
+.pulse-blue {
+  background-color: #0d6efd;
+  border: 2px solid white;
+  border-radius: 50%;
+  box-shadow: 0 0 0 0 rgba(13, 110, 253, 0.7);
+  animation: pulse-blue-anim 2s infinite;
+}
+@keyframes pulse-blue-anim {
+  0% { transform: scale(0.95); box-shadow: 0 0 0 0 rgba(13, 110, 253, 0.7); }
+  70% { transform: scale(1); box-shadow: 0 0 0 10px rgba(13, 110, 253, 0); }
+  100% { transform: scale(0.95); box-shadow: 0 0 0 0 rgba(13, 110, 253, 0); }
+}
+
+.pulse-green {
+  background-color: #198754;
+  border-radius: 50%;
+  box-shadow: 0 0 0 0 rgba(25, 135, 84, 0.7);
+  animation: pulse-green-anim 2s infinite;
+}
+@keyframes pulse-green-anim {
+  0% { transform: scale(0.95); box-shadow: 0 0 0 0 rgba(25, 135, 84, 0.7); }
+  70% { transform: scale(1); box-shadow: 0 0 0 10px rgba(25, 135, 84, 0); }
+  100% { transform: scale(0.95); box-shadow: 0 0 0 0 rgba(25, 135, 84, 0); }
+}
+
+.dot-gray {
+  background-color: #6c757d;
+  border-radius: 50%;
+  border: 2px solid white;
+}
+</style>
+<style scoped>
+.geomap-panel {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  width: 250px;
+  max-height: 480px;
+  background-color: rgba(33, 37, 41, 0.85);
+  backdrop-filter: blur(4px);
+  z-index: 1000;
+  border-radius: 8px;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  box-shadow: 0 4px 6px rgba(0,0,0,0.3);
+}
+
+.geomap-list {
+  overflow-y: auto;
+  max-height: 420px;
+}
+
+.geomap-list-item {
+  cursor: pointer;
+  transition: background-color 0.2s;
+}
+
+.geomap-list-item:hover {
+  background-color: rgba(255, 255, 255, 0.15);
+}
+
+.geomap-list::-webkit-scrollbar {
+  width: 6px;
+}
+.geomap-list::-webkit-scrollbar-track {
+  background: rgba(0, 0, 0, 0.1);
+}
+.geomap-list::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.3);
+  border-radius: 3px;
+}
+
+#leaflet-map {
+  min-height: 500px !important;
+  height: 500px !important;
+  width: 100% !important;
+  z-index: 100;
+  background-color: #e8e8e8;
+  display: block !important;
+  visibility: visible !important;
+}
+</style>
+

@@ -767,6 +767,9 @@ let needSetup = false;
                 // Physical asset field mappings
                 bean.mac_address = monitor.macAddress ?? null;
                 bean.physical_status = monitor.physicalStatus ?? null;
+                bean.latitude = monitor.latitude ?? null;
+                bean.longitude = monitor.longitude ?? null;
+                bean.district = monitor.district ?? null;
                 bean.user_id = socket.userID;
 
                 bean.validate();
@@ -834,6 +837,11 @@ let needSetup = false;
                 bean.parent = monitor.parent;
                 bean.type = monitor.type;
                 bean.subtype = monitor.subtype;
+                
+                // 放行物理资产字段入库
+                bean.latitude = monitor.latitude;
+                bean.longitude = monitor.longitude;
+                bean.district = monitor.district;
                 bean.url = monitor.url;
                 bean.wsIgnoreSecWebsocketAcceptHeader = monitor.wsIgnoreSecWebsocketAcceptHeader;
                 bean.wsSubprotocol = monitor.wsSubprotocol;
@@ -960,14 +968,15 @@ let needSetup = false;
                     await restartMonitor(socket.userID, bean.id);
                 }
 
-                await server.sendUpdateMonitorIntoList(socket, bean.id);
+                await server.sendMonitorList(socket); // 通知前端更新列表
 
-                callback({
-                    ok: true,
-                    msg: "Saved.",
-                    msgi18n: true,
-                    monitorID: bean.id,
-                });
+                // 关键：必须显式调用 callback 并传回 ok: true
+                if (typeof callback === "function") {
+                    callback({
+                        ok: true,
+                        msg: "Saved successfully!"
+                    });
+                }
             } catch (e) {
                 log.error("monitor", e);
                 callback({

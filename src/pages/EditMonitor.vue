@@ -3724,7 +3724,7 @@ message HealthCheckResponse {
                                 this.geoError = "Timeout.";
                                 break;
                             default:
-                                this.geoError = "Unknown error occurred.";
+                                this.geoError = "定位失败（请手动输入坐标或确保使用 HTTPS 访问）";
                         }
                     },
                     { timeout: 10000, enableHighAccuracy: true }

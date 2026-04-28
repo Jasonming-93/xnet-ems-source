@@ -88,6 +88,13 @@ class Monitor extends BeanModel {
             name: this.name,
             sendUrl: this.sendUrl,
             type: this.type,
+            hostname: this.hostname,
+            url: this.url,
+            latitude: this.latitude,
+            longitude: this.longitude,
+            mac_address: this.mac_address,
+            physical_status: this.physical_status,
+            district: this.district,
         };
 
         if (this.sendUrl) {
