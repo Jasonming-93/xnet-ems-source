@@ -5,28 +5,139 @@
             <div class="mb-5" data-testid="group">
                 <!-- Group Title -->
                 <h2 class="group-title">
-                    <font-awesome-icon v-if="editMode && showGroupDrag" icon="arrows-alt-v" class="action drag me-3" />
-                    <font-awesome-icon
-                        v-if="editMode"
-                        icon="times"
-                        class="action remove me-3"
-                        @click="removeGroup(group.index)"
-                    />
-                    <span class="collapse-toggle" @click="toggleGroup(group.element)">
+                    <div class="title-section">
+                        <font-awesome-icon v-if="editMode && showGroupDrag" icon="arrows-alt-v" class="action drag me-3" />
                         <font-awesome-icon
-                            icon="chevron-down"
-                            class="chevron me-2"
-                            :class="{ collapsed: isGroupCollapsed(group.element) }"
+                            v-if="editMode"
+                            icon="times"
+                            class="action remove me-3"
+                            @click="removeGroup(group.index)"
                         />
-                    </span>
-                    <Editable
-                        v-model="group.element.name"
-                        :contenteditable="editMode"
-                        tag="span"
-                        :class="{ 'collapse-toggle': !editMode }"
-                        data-testid="group-name"
-                        @click="!editMode && toggleGroup(group.element)"
-                    />
+                        <span class="collapse-toggle" @click="toggleGroup(group.element)">
+                            <font-awesome-icon
+                                icon="chevron-down"
+                                class="chevron me-2"
+                                :class="{ collapsed: isGroupCollapsed(group.element) }"
+                            />
+                        </span>
+                        <Editable
+                            v-model="group.element.name"
+                            :contenteditable="editMode"
+                            tag="span"
+                            :class="{ 'collapse-toggle': !editMode }"
+                            data-testid="group-name"
+                            @click="!editMode && toggleGroup(group.element)"
+                        />
+                    </div>
+
+                    <div v-if="group.element && group.element.monitorList && group.element.monitorList.length > 1" class="sort-dropdown">
+                        <div class="dropdown">
+                            <button
+                                :id="'sortDropdown' + group.index"
+                                type="button"
+                                class="btn btn-sm btn-outline-secondary dropdown-toggle sort-button"
+                                data-bs-toggle="dropdown"
+                                aria-expanded="false"
+                                :aria-label="$t('Sort options')"
+                                :title="$t('Sort options')"
+                            >
+                                <div class="sort-arrows">
+                                    <font-awesome-icon
+                                        icon="arrow-down"
+                                        :class="{
+                                            'arrow-inactive': !group.element.sortKey || group.element.sortDirection !== 'desc',
+                                            'arrow-active': group.element.sortKey && group.element.sortDirection === 'desc',
+                                        }"
+                                    />
+                                    <font-awesome-icon
+                                        icon="arrow-up"
+                                        :class="{
+                                            'arrow-inactive': !group.element.sortKey || group.element.sortDirection !== 'asc',
+                                            'arrow-active': group.element.sortKey && group.element.sortDirection === 'asc',
+                                        }"
+                                    />
+                                </div>
+                            </button>
+                            <ul class="dropdown-menu dropdown-menu-end sort-menu" :aria-labelledby="'sortDropdown' + group.index">
+                                <li>
+                                    <button
+                                        class="dropdown-item sort-item"
+                                        type="button"
+                                        :aria-label="$t('Sort by status')"
+                                        :title="$t('Sort by status')"
+                                        @click="setSort(group.element, group.index, 'status')"
+                                    >
+                                        <div class="sort-item-content">
+                                            <span>{{ $t("Status") }}</span>
+                                            <span v-if="getSortKey(group.element) === 'status'" class="sort-indicators">
+                                                <font-awesome-icon
+                                                    :icon="group.element.sortDirection === 'asc' ? 'arrow-up' : 'arrow-down'"
+                                                    class="arrow-active me-1"
+                                                />
+                                            </span>
+                                        </div>
+                                    </button>
+                                </li>
+                                <li>
+                                    <button
+                                        class="dropdown-item sort-item"
+                                        type="button"
+                                        :aria-label="$t('Sort by name')"
+                                        :title="$t('Sort by name')"
+                                        @click="setSort(group.element, group.index, 'name')"
+                                    >
+                                        <div class="sort-item-content">
+                                            <span>{{ $t("Name") }}</span>
+                                            <span v-if="getSortKey(group.element) === 'name'" class="sort-indicators">
+                                                <font-awesome-icon
+                                                    :icon="group.element.sortDirection === 'asc' ? 'arrow-up' : 'arrow-down'"
+                                                    class="arrow-active me-1"
+                                                />
+                                            </span>
+                                        </div>
+                                    </button>
+                                </li>
+                                <li>
+                                    <button
+                                        class="dropdown-item sort-item"
+                                        type="button"
+                                        :aria-label="$t('Sort by uptime')"
+                                        :title="$t('Sort by uptime')"
+                                        @click="setSort(group.element, group.index, 'uptime')"
+                                    >
+                                        <div class="sort-item-content">
+                                            <span>{{ $t("Uptime") }}</span>
+                                            <span v-if="getSortKey(group.element) === 'uptime'" class="sort-indicators">
+                                                <font-awesome-icon
+                                                    :icon="group.element.sortDirection === 'asc' ? 'arrow-up' : 'arrow-down'"
+                                                    class="arrow-active me-1"
+                                                />
+                                            </span>
+                                        </div>
+                                    </button>
+                                </li>
+                                <li v-if="showCertificateExpiry">
+                                    <button
+                                        class="dropdown-item sort-item"
+                                        type="button"
+                                        :aria-label="$t('Sort by certificate expiry')"
+                                        :title="$t('Sort by certificate expiry')"
+                                        @click="setSort(group.element, group.index, 'cert')"
+                                    >
+                                        <div class="sort-item-content">
+                                            <span>{{ $t("Cert Exp.") }}</span>
+                                            <span v-if="getSortKey(group.element) === 'cert'" class="sort-indicators">
+                                                <font-awesome-icon
+                                                    :icon="group.element.sortDirection === 'asc' ? 'arrow-up' : 'arrow-down'"
+                                                    class="arrow-active me-1"
+                                                />
+                                            </span>
+                                        </div>
+                                    </button>
+                                </li>
+                            </ul>
+                        </div>
+                    </div>
                 </h2>
 
                 <transition name="slide-fade-up">
@@ -173,6 +284,87 @@ export default {
         showGroupDrag() {
             return this.$root.publicGroupList.length >= 2;
         },
+
+        /**
+         * Parse sort settings from URL query parameters
+         * @returns {object} map of group identifiers to sort settings
+         */
+        sortSettingsFromURL() {
+            const sortSettings = {};
+            if (this.$route && this.$route.query) {
+                for (const [key, value] of Object.entries(this.$route.query)) {
+                    if (key.startsWith("sort_") && typeof value === "string") {
+                        const groupId = key.replace("sort_", "");
+                        const [sortKey, direction] = value.split("_");
+                        if (
+                            sortKey &&
+                            ["status", "name", "uptime", "cert"].includes(sortKey) &&
+                            direction &&
+                            ["asc", "desc"].includes(direction)
+                        ) {
+                            sortSettings[groupId] = {
+                                sortKey,
+                                direction,
+                            };
+                        }
+                    }
+                }
+            }
+            return sortSettings;
+        },
+    },
+    watch: {
+        // Watch for changes in heartbeat list, reapply sorting to all groups
+        "$root.heartbeatList": {
+            handler() {
+                if (this.$root.publicGroupList) {
+                    this.$root.publicGroupList.forEach((group, index) => {
+                        if (group.sortKey === "status") {
+                            this.applySort(group, index);
+                        }
+                    });
+                }
+            },
+            deep: true,
+        },
+
+        // Watch for changes in uptime list, reapply sorting to all groups
+        "$root.uptimeList": {
+            handler() {
+                if (this.$root.publicGroupList) {
+                    this.$root.publicGroupList.forEach((group, index) => {
+                        if (group.sortKey === "uptime") {
+                            this.applySort(group, index);
+                        }
+                    });
+                }
+            },
+            deep: true,
+        },
+
+        // Watch for URL query changes and apply them to groups
+        sortSettingsFromURL: {
+            handler(newSortSettings) {
+                if (this.$root.publicGroupList) {
+                    this.$root.publicGroupList.forEach((group, index) => {
+                        const groupId = this.getGroupIdentifier(group);
+                        const urlSetting = newSortSettings[groupId];
+
+                        if (urlSetting) {
+                            if (group.sortKey !== urlSetting.sortKey || group.sortDirection !== urlSetting.direction) {
+                                this.updateGroup(index, {
+                                    sortKey: urlSetting.sortKey,
+                                    sortDirection: urlSetting.direction,
+                                });
+                                this.applySort(group, index);
+                            }
+                        }
+                    });
+                }
+            },
+            immediate: true,
+            deep: true,
+        },
     },
     methods: {
         /**
@@ -318,6 +510,156 @@ export default {
             }
             return `group${this.$root.publicGroupList.indexOf(group)}`;
         },
+
+        /**
+         * Update group properties
+         * @param {number} groupIndex Index of group to update
+         * @param {object} updates Object with properties to update
+         * @returns {void}
+         */
+        updateGroup(groupIndex, updates) {
+            Object.assign(this.$root.publicGroupList[groupIndex], updates);
+        },
+
+        /**
+         * Set group sort key and direction, then apply sorting
+         * @param {object} group - group object
+         * @param {number} groupIndex - index of group
+         * @param {string} key - sort key ('status', 'name', 'uptime', 'cert')
+         * @returns {void}
+         */
+        setSort(group, groupIndex, key) {
+            if (group.sortKey === key) {
+                this.updateGroup(groupIndex, {
+                    sortDirection: group.sortDirection === "asc" ? "desc" : "asc",
+                });
+            } else {
+                this.updateGroup(groupIndex, {
+                    sortKey: key,
+                    sortDirection: "asc",
+                });
+            }
+
+            this.applySort(group, groupIndex);
+            this.updateRouterQuery(group, groupIndex);
+        },
+
+        /**
+         * Get current sort key for a group
+         * @param {object} group - group object
+         * @returns {string} sort key
+         */
+        getSortKey(group) {
+            return group.sortKey || "status";
+        },
+
+        /**
+         * Update router query parameters with sort settings for a specific group
+         * @param {object} group - group object
+         * @param {number} groupIndex - index of group
+         * @returns {void}
+         */
+        updateRouterQuery(group, groupIndex) {
+            if (!this.$router) {
+                return;
+            }
+
+            const query = { ...this.$route.query };
+            const groupId = this.getGroupIdentifier(group);
+
+            if (group.sortKey && group.sortDirection) {
+                query[`sort_${groupId}`] = `${group.sortKey}_${group.sortDirection}`;
+            } else {
+                delete query[`sort_${groupId}`];
+            }
+
+            this.$router.push({ query }).catch(() => {});
+        },
+
+        /**
+         * Apply sorting logic directly to the group's monitorList (in-place)
+         * @param {object} group - group object
+         * @param {number} groupIndex - index of group
+         * @returns {void}
+         */
+        applySort(group, groupIndex) {
+            if (!group || !group.monitorList || !Array.isArray(group.monitorList)) {
+                return;
+            }
+
+            const sortKey = group.sortKey || "status";
+            const sortDirection = group.sortDirection || "desc";
+
+            this.updateGroup(groupIndex, {
+                monitorList: [...group.monitorList].sort((a, b) => {
+                    if (!a || !b) {
+                        return 0;
+                    }
+
+                    let comparison = 0;
+                    let valueA;
+                    let valueB;
+
+                    if (sortKey === "status") {
+                        // Sort by status
+                        const getStatusPriority = (monitor) => {
+                            if (!monitor || !monitor.id) {
+                                return 4;
+                            }
+
+                            const hbList = this.$root.heartbeatList || {};
+                            const hbArr = hbList[monitor.id];
+                            if (hbArr && hbArr.length > 0) {
+                                const lastStatus = hbArr.at(-1).status;
+                                if (lastStatus === 0) {
+                                    return 0;
+                                } // Down
+                                if (lastStatus === 1) {
+                                    return 1;
+                                } // Up
+                                if (lastStatus === 2) {
+                                    return 2;
+                                } // Pending
+                                if (lastStatus === 3) {
+                                    return 3;
+                                } // Maintenance
+                            }
+                            return 4; // Unknown/No data
+                        };
+                        valueA = getStatusPriority(a);
+                        valueB = getStatusPriority(b);
+                    } else if (sortKey === "name") {
+                        // Sort alphabetically by name
+                        valueA = a.name ? a.name.toLowerCase() : "";
+                        valueB = b.name ? b.name.toLowerCase() : "";
+                    } else if (sortKey === "uptime") {
+                        // Sort by uptime
+                        const uptimeList = this.$root.uptimeList || {};
+                        const uptimeA = a.id ? parseFloat(uptimeList[`${a.id}_24`]) || 0 : 0;
+                        const uptimeB = b.id ? parseFloat(uptimeList[`${b.id}_24`]) || 0 : 0;
+                        valueA = uptimeA;
+                        valueB = uptimeB;
+                    } else if (sortKey === "cert") {
+                        // Sort by certificate expiry time
+                        valueA = a.validCert && a.certExpiryDaysRemaining ? a.certExpiryDaysRemaining : -1;
+                        valueB = b.validCert && b.certExpiryDaysRemaining ? b.certExpiryDaysRemaining : -1;
+                    }
+
+                    if (valueA < valueB) {
+                        comparison = -1;
+                    } else if (valueA > valueB) {
+                        comparison = 1;
+                    }
+
+                    // Special handling for status sorting
+                    if (sortKey === "status") {
+                        return sortDirection === "desc" ? comparison * -1 : comparison;
+                    } else {
+                        return sortDirection === "asc" ? comparison : comparison * -1;
+                    }
+                }),
+            });
+        },
     },
 };
 </script>
@@ -379,6 +721,15 @@ export default {
 }
 
 .group-title {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+
+    .title-section {
+        display: flex;
+        align-items: center;
+    }
+
     span {
         display: inline-block;
         min-width: 15px;
@@ -400,9 +751,137 @@ export default {
     }
 }
 
+.sort-dropdown {
+    margin-left: auto;
+}
+
+.sort-button {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 0.3rem 0.6rem;
+    min-width: 40px;
+    border-radius: 10px;
+    background-color: white;
+    border: none;
+    box-shadow: 0 15px 70px rgba(0, 0, 0, 0.1);
+    transition: all ease-in-out 0.15s;
+
+    &:hover {
+        background-color: #f8f9fa;
+    }
+
+    &:focus,
+    &:active {
+        box-shadow: 0 15px 70px rgba(0, 0, 0, 0.1);
+        border: none;
+        outline: none;
+    }
+
+    .dark & {
+        background-color: $dark-bg;
+        color: $dark-font-color;
+        box-shadow: 0 15px 70px rgba(0, 0, 0, 0.3);
+
+        &:hover {
+            background-color: $dark-bg2;
+        }
+
+        &:focus,
+        &:active {
+            box-shadow: 0 15px 70px rgba(0, 0, 0, 0.3);
+        }
+    }
+}
+
+.sort-arrows {
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    padding: 0 2px;
+}
+
+.arrow-inactive {
+    color: #aaa;
+    font-size: 0.7rem;
+    opacity: 0.5;
+
+    .dark & {
+        color: #6c757d;
+    }
+}
+
+.arrow-active {
+    color: #4caf50;
+    font-size: 0.8rem;
+
+    .dark & {
+        color: $primary;
+    }
+}
+
+.sort-menu {
+    min-width: auto;
+    width: auto;
+    padding: 0.2rem 0;
+    border-radius: 10px;
+    border: none;
+    box-shadow: 0 15px 70px rgba(0, 0, 0, 0.1);
+    overflow: hidden;
+
+    .dark & {
+        background-color: $dark-bg;
+        color: $dark-font-color;
+        border-color: $dark-border-color;
+        box-shadow: 0 15px 70px rgba(0, 0, 0, 0.3);
+    }
+}
+
+.sort-item {
+    padding: 0.4rem 0.8rem;
+    text-align: left;
+    width: 100%;
+    background: none;
+    border: none;
+    cursor: pointer;
+
+    &:hover {
+        background-color: #f8f9fa;
+    }
+
+    .dark & {
+        color: $dark-font-color;
+
+        &:hover {
+            background-color: $dark-bg2;
+        }
+    }
+}
+
+.sort-item-content {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    width: 100%;
+    min-width: 120px;
+}
+
+.sort-indicators {
+    display: flex;
+    align-items: center;
+    margin-left: 10px;
+}
+
 .mobile {
     .item {
         padding: 13px 0 10px;
+    }
+
+    .group-title {
+        flex-direction: column;
+        align-items: flex-start;
     }
 }
 
