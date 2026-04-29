@@ -12,6 +12,8 @@
           class="form-control form-control-sm bg-dark text-light border-secondary" 
           style="width: 100%; box-sizing: border-box; text-align: left;"
           :placeholder="$t('Search...')"
+          @focus="mobileListOpen = true"
+          @input="mobileListOpen = true"
         />
       </div>
       <div class="geomap-list" v-show="showList">
@@ -46,6 +48,7 @@ export default {
       watchId: null,
       markersLayer: null,
       searchQuery: "",
+      mobileListOpen: false, // 移动端列表展开状态，点击列表项后自动折叠
     };
   },
   computed: {
@@ -66,11 +69,11 @@ export default {
         );
       });
     },
-    // PC 端始终展示列表；移动端（≤768px）仅在搜索框有内容时展开
+    // PC 端始终展示列表；移动端（≤768px）依赖 mobileListOpen 显式控制展开/折叠
     showList() {
       const isMobile = typeof window !== "undefined" && window.innerWidth <= 768;
       if (!isMobile) return true;
-      return this.searchQuery.trim().length > 0;
+      return this.mobileListOpen;
     },
   },
   watch: {
@@ -135,6 +138,13 @@ export default {
         animate: true,
         duration: 1.2,
       });
+
+      // 移动端：点击设备后立即折叠列表，归还完整地图视野
+      const isMobile = typeof window !== "undefined" && window.innerWidth <= 768;
+      if (isMobile) {
+        this.mobileListOpen = false;
+        this.searchQuery = "";
+      }
     },
     initMap() {
       // Ensure L is loaded
