@@ -359,6 +359,30 @@ export default {
   border-radius: 50%;
   border: 2px solid white;
 }
+
+/* ── MarkerCluster 战术雷达视觉覆盖 ── */
+/* 强制剥离默认的半透明廉价双层背景 */
+.marker-cluster-small,
+.marker-cluster-medium,
+.marker-cluster-large {
+  background-color: transparent !important;
+}
+
+/* 重塑核心聚合点的视觉风格：科技绿 + 荧光阴影 + 极客字体 */
+.marker-cluster-small div,
+.marker-cluster-medium div,
+.marker-cluster-large div {
+  background-color: #0f172a !important;
+  color: #10b981 !important;
+  border: 2px solid #10b981 !important;
+  box-shadow: 0 0 12px rgba(16, 185, 129, 0.6) !important;
+  border-radius: 50% !important;
+  font-weight: bold !important;
+  font-family: 'Courier New', Courier, monospace !important;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
 </style>
 <style scoped>
 .geomap-panel {
