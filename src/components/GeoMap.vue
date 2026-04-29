@@ -276,11 +276,11 @@ export default {
       if (validCount > 0 && firstLoad) {
         const bounds = this.markersLayer.getBounds();
         if (validCount === 1) {
-          // 单点：直接飞到该坐标，使用舒适的城市级缩放
-          this.map.setView(bounds.getCenter(), 13);
+          // 单点：怼到 OSM 最大安全层级（街道级视野）
+          this.map.setView(bounds.getCenter(), 18);
         } else {
-          // 多点：自动包裹所有节点，像素边距留白，限制最大缩放防止节点密集时过度放大
-          this.map.fitBounds(bounds, { padding: [50, 50], maxZoom: 14 });
+          // 多点：自动包裹所有节点，像素边距留白，放开最大缩放至街道级
+          this.map.fitBounds(bounds, { padding: [50, 50], maxZoom: 18 });
         }
       } else if (firstLoad) {
         // 该页面无坐标节点，退化为全非洲宏观视角
