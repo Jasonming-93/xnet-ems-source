@@ -274,8 +274,16 @@ export default {
       });
 
       if (validCount > 0 && firstLoad) {
-        this.map.fitBounds(this.markersLayer.getBounds().pad(0.1));
+        const bounds = this.markersLayer.getBounds();
+        if (validCount === 1) {
+          // 单点：直接飞到该坐标，使用舒适的城市级缩放
+          this.map.setView(bounds.getCenter(), 13);
+        } else {
+          // 多点：自动包裹所有节点，像素边距留白，限制最大缩放防止节点密集时过度放大
+          this.map.fitBounds(bounds, { padding: [50, 50], maxZoom: 14 });
+        }
       } else if (firstLoad) {
+        // 该页面无坐标节点，退化为全非洲宏观视角
         this.map.setView([2.0, 20.0], 3);
       }
     },
