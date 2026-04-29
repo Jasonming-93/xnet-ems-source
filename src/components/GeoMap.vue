@@ -31,6 +31,10 @@
   </div>
 </template>
 <script>
+import "leaflet.markercluster/dist/MarkerCluster.css";
+import "leaflet.markercluster/dist/MarkerCluster.Default.css";
+import "leaflet.markercluster";
+
 let markerInstances = {};
 
 export default {
@@ -47,9 +51,13 @@ export default {
   computed: {
     filteredMonitors() {
       const q = this.searchQuery.toLowerCase();
-      return this.monitors.filter(m => {
-        if (!m.latitude || !m.longitude) return false;
-        if (!q) return true;
+      return this.monitors.filter((m) => {
+        if (!m.latitude || !m.longitude) {
+          return false;
+        }
+        if (!q) {
+          return true;
+        }
         return (
           (m.name && m.name.toLowerCase().includes(q)) ||
           (m.hostname && m.hostname.toLowerCase().includes(q)) ||
@@ -57,10 +65,46 @@ export default {
           (m.ip && m.ip.toLowerCase().includes(q))
         );
       });
-    }
+    },
+  },
+  watch: {
+    monitors: {
+      deep: true,
+      handler() {
+        setTimeout(() => {
+          this.updateMarkers(false);
+        }, 500);
+      },
+    },
+    "$root.monitorList": {
+      deep: true,
+      handler() {
+        setTimeout(() => {
+          this.updateMarkers(false);
+        }, 500);
+      },
+    },
+    "$root.publicLastHeartbeatList": {
+      deep: true,
+      handler() {
+        setTimeout(() => {
+          this.updateMarkers(false);
+        }, 500);
+      },
+    },
   },
   mounted() {
-    this.$nextTick(() => { this.initMap(); });
+    this.$nextTick(() => {
+      this.initMap();
+    });
+  },
+  beforeUnmount() {
+    if (this.map) {
+      this.map.remove();
+    }
+    if (this.watchId) {
+      navigator.geolocation.clearWatch(this.watchId);
+    }
   },
   methods: {
     flyToDevice(lat, lng, monitorId) {
@@ -70,113 +114,146 @@ export default {
         console.warn("该设备未配置有效的 GPS 坐标，无法导航");
         return;
       }
-      if (!this.map) return;
+      if (!this.map) {
+        return;
+      }
 
-      this.map.once('moveend', () => {
+      this.map.once("moveend", () => {
         const targetMarker = markerInstances[monitorId];
         if (targetMarker) {
           targetMarker.openPopup();
         }
       });
 
-      this.map.flyTo([safeLat, safeLng], 18, { animate: true, duration: 1.2 });
+      this.map.flyTo([safeLat, safeLng], 18, {
+        animate: true,
+        duration: 1.2,
+      });
     },
     initMap() {
       // Ensure L is loaded
-      if (typeof window.L === 'undefined') {
+      if (typeof window.L === "undefined") {
         setTimeout(this.initMap, 500);
         return;
       }
       const L = window.L;
       this.map = L.map("leaflet-map").setView([-1.286, 36.817], 5);
       L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
-          attribution: '&copy; OpenStreetMap contributors'
+        attribution: "&copy; OpenStreetMap contributors",
       }).addTo(this.map);
-      this.markersLayer = L.featureGroup().addTo(this.map);
-      
-      setTimeout(() => { this.map.invalidateSize(); }, 400);
+      this.markersLayer = L.markerClusterGroup().addTo(this.map);
+
+      setTimeout(() => {
+        this.map.invalidateSize();
+      }, 400);
 
       this.updateMarkers(true);
       this.startTracking();
     },
     startTracking() {
       if ("geolocation" in navigator) {
-        this.watchId = navigator.geolocation.watchPosition((position) => {
-          if (!this.map) return;
-          const pos = [position.coords.latitude, position.coords.longitude];
-          if (!this.myLocationMarker) {
-            const blueIcon = window.L.divIcon({
-              className: 'pulse-blue',
-              iconSize: [16, 16],
-              iconAnchor: [8, 8]
-            });
-            this.myLocationMarker = window.L.marker(pos, { icon: blueIcon }).addTo(this.map);
-            this.myLocationMarker.bindPopup("<b>My Location</b>");
-          } else {
-            this.myLocationMarker.setLatLng(pos);
-          }
-        }, (err) => {
+        this.watchId = navigator.geolocation.watchPosition(
+          (position) => {
+            if (!this.map) {
+              return;
+            }
+            const pos = [position.coords.latitude, position.coords.longitude];
+            if (!this.myLocationMarker) {
+              const blueIcon = window.L.divIcon({
+                className: "pulse-blue",
+                iconSize: [16, 16],
+                iconAnchor: [8, 8],
+              });
+              this.myLocationMarker = window.L.marker(pos, {
+                icon: blueIcon,
+              }).addTo(this.map);
+              this.myLocationMarker.bindPopup("<b>My Location</b>");
+            } else {
+              this.myLocationMarker.setLatLng(pos);
+            }
+          },
+          (err) => {
             console.warn("Geolocation warning:", err);
-        }, { enableHighAccuracy: true });
+          },
+          { enableHighAccuracy: true }
+        );
       }
     },
     updateMarkers(firstLoad = false) {
-      if (!this.map || !this.markersLayer) return;
+      if (!this.map || !this.markersLayer) {
+        return;
+      }
       this.markersLayer.clearLayers();
       markerInstances = {};
-      
+
       let validCount = 0;
-      this.monitors.forEach(m => {
+      this.monitors.forEach((m) => {
         const lat = parseFloat(m.latitude);
         const lng = parseFloat(m.longitude);
-        if (isNaN(lat) || isNaN(lng)) return;
-        
+        if (isNaN(lat) || isNaN(lng)) {
+          return;
+        }
+
         validCount++;
 
         let currentStatus = m.status;
-        if (this.$root && this.$root.publicLastHeartbeatList && this.$root.publicLastHeartbeatList[m.id]) {
-            currentStatus = this.$root.publicLastHeartbeatList[m.id].status;
+        if (
+          this.$root &&
+          this.$root.publicLastHeartbeatList &&
+          this.$root.publicLastHeartbeatList[m.id]
+        ) {
+          currentStatus = this.$root.publicLastHeartbeatList[m.id].status;
         }
 
-        const isUp = (currentStatus === 1);
-        const themeColor = isUp ? '#22c55e' : '#ef4444';
+        const isUp = currentStatus === 1;
+        const themeColor = isUp ? "#22c55e" : "#ef4444";
 
         const customIcon = window.L.divIcon({
-            className: 'war-room-beacon',
-            html: `
+          className: "war-room-beacon",
+          html: `
                 <div class="beacon-dot" style="background-color: ${themeColor};"></div>
-                ${!isUp ? `<div class="beacon-pulse" style="--beacon-color: ${themeColor};"></div>` : ''}
+                ${
+                  !isUp
+                    ? `<div class="beacon-pulse" style="--beacon-color: ${themeColor};"></div>`
+                    : ""
+                }
             `,
-            iconSize: [20, 20],
-            iconAnchor: [10, 10],
-            popupAnchor: [0, -10]
+          iconSize: [20, 20],
+          iconAnchor: [10, 10],
+          popupAnchor: [0, -10],
         });
 
         // 智能解析设备的真实 IP 或 URL，过滤幻灵残留数据
-        let displayIp = 'N/A';
-        if (m.type === 'http' || m.type === 'keyword') {
-            displayIp = (m.url && m.url !== 'https://' && m.url !== 'http://') ? m.url : (m.hostname || 'N/A');
+        let displayIp = "N/A";
+        if (m.type === "http" || m.type === "keyword") {
+          displayIp =
+            m.url && m.url !== "https://" && m.url !== "http://"
+              ? m.url
+              : m.hostname || "N/A";
         } else {
-            displayIp = m.hostname || m.ip || 'N/A';
+          displayIp = m.hostname || m.ip || "N/A";
         }
 
         const marker = window.L.marker([lat, lng], { icon: customIcon });
-        
+
         marker.bindPopup(`
             <div style="min-width: 150px;">
-                <b style="font-size: 14px;">${m.name || this.$t('Unknown')}</b><br>
+                <b style="font-size: 14px;">${m.name || this.$t("Unknown")}</b><br>
                 <hr style="margin: 5px 0;">
                 IP: ${displayIp}<br>
-                MAC: ${m.macAddress || m.mac_address || 'N/A'}<br>
+                MAC: ${m.macAddress || m.mac_address || "N/A"}<br>
                 <b style="color: ${themeColor}">
-                    ${this.$t('Status')}: ${m.physicalStatus || m.physical_status || (isUp ? this.$t('Up') : this.$t('Down'))}
+                    ${
+                      this.$t("Status")
+                    }: ${m.physicalStatus || m.physical_status || (isUp ? this.$t("Up") : this.$t("Down"))}
                 </b><br>
                 <div style="margin-top: 8px;">
                    <a href="https://www.google.com/maps/dir/?api=1&destination=${lat},${lng}" target="_blank" class="btn btn-sm btn-primary" style="color: white; text-decoration: none;">Open in Maps</a>
                 </div>
             </div>
-        `);        
-        marker.addTo(this.markersLayer);
+            </div>
+        `);
+        this.markersLayer.addLayer(marker);
         markerInstances[m.id] = marker;
       });
 
@@ -185,32 +262,8 @@ export default {
       } else if (firstLoad) {
         this.map.setView([-1.286, 36.817], 5);
       }
-    }
-  },
-  watch: {
-    monitors: {
-      deep: true,
-      handler() {
-        setTimeout(() => { this.updateMarkers(false); }, 500);
-      }
     },
-    "$root.monitorList": {
-      deep: true,
-      handler() {
-        setTimeout(() => { this.updateMarkers(false); }, 500);
-      }
-    },
-    "$root.publicLastHeartbeatList": {
-      deep: true,
-      handler() {
-        setTimeout(() => { this.updateMarkers(false); }, 500);
-      }
-    }
   },
-  beforeUnmount() { 
-    if (this.map) this.map.remove();
-    if (this.watchId) navigator.geolocation.clearWatch(this.watchId);
-  }
 };
 </script>
 <style>
