@@ -137,7 +137,7 @@ export default {
         return;
       }
       const L = window.L;
-      this.map = L.map("leaflet-map").setView([-1.286, 36.817], 5);
+      this.map = L.map("leaflet-map").setView([-1.2921, 36.8219], 6);
       L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
         attribution: "&copy; OpenStreetMap contributors",
       }).addTo(this.map);
@@ -260,7 +260,7 @@ export default {
       if (validCount > 0 && firstLoad) {
         this.map.fitBounds(this.markersLayer.getBounds().pad(0.1));
       } else if (firstLoad) {
-        this.map.setView([-1.286, 36.817], 5);
+        this.map.setView([-1.2921, 36.8219], 6);
       }
     },
   },
