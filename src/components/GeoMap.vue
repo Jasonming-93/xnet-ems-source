@@ -435,5 +435,28 @@ export default {
   display: block !important;
   visibility: visible !important;
 }
+
+@media (max-width: 768px) {
+  /* 移动端：将悬浮面板重构为底部抽屉式，避免遮挡地图主视区 */
+  .geomap-panel {
+    top: auto !important;
+    bottom: 0 !important;
+    left: 0 !important;
+    right: 0 !important;
+    width: 100% !important;
+    max-height: 35vh !important;
+    border-radius: 12px 12px 0 0 !important;
+    box-shadow: 0 -4px 10px rgba(0, 0, 0, 0.3) !important;
+    z-index: 1000 !important;
+    overflow-y: auto !important;
+  }
+
+  /* 为地图底部留出抽屉等高的安全区，防止视口中心被遮挡 */
+  #leaflet-map {
+    padding-bottom: 35vh !important;
+    height: calc(500px + 35vh) !important;
+    min-height: calc(500px + 35vh) !important;
+  }
+}
 </style>
 
