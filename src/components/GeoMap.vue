@@ -5,7 +5,7 @@
     <!-- Radar Navigation Panel -->
     <div class="geomap-panel shadow-sm">
       <div class="border-bottom border-secondary" style="padding: 10px;">
-        <div style="color: rgba(255, 255, 255, 0.7); font-size: 15px; font-weight: bold; text-align: center; margin-top: 5px; margin-bottom: 12px;">{{ $t('Monitors') }}: {{ monitors.length }}</div>
+        <div class="geomap-panel-title" style="color: rgba(255, 255, 255, 0.7); font-size: 15px; font-weight: bold; text-align: center; margin-top: 5px; margin-bottom: 12px;">{{ $t('Monitors') }}: {{ monitors.length }}</div>
         <input 
           v-model="searchQuery" 
           type="text" 
@@ -14,7 +14,7 @@
           :placeholder="$t('Search...')"
         />
       </div>
-      <div class="geomap-list">
+      <div class="geomap-list" v-show="showList">
         <div 
           v-for="m in filteredMonitors" 
           :key="m.id" 
@@ -65,6 +65,12 @@ export default {
           (m.ip && m.ip.toLowerCase().includes(q))
         );
       });
+    },
+    // PC 端始终展示列表；移动端（≤768px）仅在搜索框有内容时展开
+    showList() {
+      const isMobile = typeof window !== "undefined" && window.innerWidth <= 768;
+      if (!isMobile) return true;
+      return this.searchQuery.trim().length > 0;
     },
   },
   watch: {
@@ -437,25 +443,21 @@ export default {
 }
 
 @media (max-width: 768px) {
-  /* 移动端：将悬浮面板重构为底部抽屉式，避免遮挡地图主视区 */
+  /* 移动端：顶部悬浮搜索框，不遮挡地图手势区域 */
   .geomap-panel {
-    top: auto !important;
-    bottom: 0 !important;
-    left: 0 !important;
-    right: 0 !important;
-    width: 100% !important;
-    max-height: 35vh !important;
-    border-radius: 12px 12px 0 0 !important;
-    box-shadow: 0 -4px 10px rgba(0, 0, 0, 0.3) !important;
-    z-index: 1000 !important;
-    overflow-y: auto !important;
+    top: 15px !important;
+    bottom: auto !important;
+    left: 15px !important;
+    right: 15px !important;
+    width: auto !important;
+    max-height: 60vh !important;
+    border-radius: 8px !important;
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.4) !important;
   }
 
-  /* 为地图底部留出抽屉等高的安全区，防止视口中心被遮挡 */
-  #leaflet-map {
-    padding-bottom: 35vh !important;
-    height: calc(500px + 35vh) !important;
-    min-height: calc(500px + 35vh) !important;
+  /* 移动端隐藏计数标题，节省纵向空间 */
+  .geomap-panel-title {
+    display: none !important;
   }
 }
 </style>
