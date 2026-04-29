@@ -209,7 +209,7 @@ export default {
         const themeColor = isUp ? "#22c55e" : "#ef4444";
 
         const customIcon = window.L.divIcon({
-          className: "war-room-beacon",
+          className: "xnet-map-marker-container war-room-beacon",
           html: `
                 <div class="beacon-dot" style="background-color: ${themeColor};"></div>
                 ${
@@ -268,15 +268,23 @@ export default {
 </script>
 <style>
 /* Not scoped so leaflet L.divIcon can inherit them across portal */
+.xnet-map-marker-container {
+    background: transparent !important;
+    border: none !important;
+    margin: 0 !important;
+    padding: 0 !important;
+}
+
 .war-room-beacon {
     position: relative;
+    width: 20px;
+    height: 20px;
 }
 
 .beacon-dot {
     position: absolute;
-    left: 50%;
-    top: 50%;
-    transform: translate(-50%, -50%);
+    left: 1px;
+    top: 1px;
     width: 12px;
     height: 12px;
     border-radius: 50%;
@@ -286,9 +294,8 @@ export default {
 
 .beacon-pulse {
     position: absolute;
-    left: 50%;
-    top: 50%;
-    transform: translate(-50%, -50%);
+    left: -1px;
+    top: -1px;
     width: 16px;
     height: 16px;
     border-radius: 50%;
@@ -299,12 +306,12 @@ export default {
 
 @keyframes beaconPulseAnim {
     0% {
-        transform: translate(-50%, -50%) scale(1);
+        transform: scale(1);
         opacity: 1;
         box-shadow: 0 0 0 0px var(--beacon-color, #22c55e);
     }
     100% {
-        transform: translate(-50%, -50%) scale(3);
+        transform: scale(3.5);
         opacity: 0;
         box-shadow: 0 0 0 15px rgba(34, 197, 94, 0);
     }
