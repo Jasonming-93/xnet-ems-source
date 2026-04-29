@@ -453,6 +453,8 @@ export default {
     max-height: 60vh !important;
     border-radius: 8px !important;
     box-shadow: 0 4px 12px rgba(0, 0, 0, 0.4) !important;
+    background: var(--theme-background, #1e1e22) !important; /* 兼容暗黑主题底色，防止透明度叠加失控 */
+    padding: 10px !important;
   }
 
   /* 移动端隐藏计数标题，节省纵向空间 */
