@@ -226,6 +226,7 @@ class Monitor extends BeanModel {
             longitude: this.longitude ?? null,
             macAddress: this.mac_address ?? null,
             physicalStatus: this.physical_status ?? null,
+            district: this.district ?? null,
         };
 
         if (includeSensitiveData) {

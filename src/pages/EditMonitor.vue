@@ -3029,6 +3029,7 @@ const monitorDefaults = {
     longitude: null,
     macAddress: null,
     physicalStatus: null,
+    district: null,
 };
 
 export default {

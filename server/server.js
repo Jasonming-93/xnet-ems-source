@@ -953,6 +953,7 @@ let needSetup = false;
                 bean.longitude = monitor.longitude ?? null;
                 bean.mac_address = monitor.macAddress ?? null;
                 bean.physical_status = monitor.physicalStatus ?? null;
+                bean.district = monitor.district ?? null;
 
                 bean.validate();
 
