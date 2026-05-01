@@ -205,6 +205,8 @@ export default {
                   100% { box-shadow: 0 0 0 0 rgba(220, 53, 69, 0); }
               }
               .xnet-anim-down { animation: xnet-pulse-red 1.2s infinite !important; }
+              .xnet-custom-popup .leaflet-popup-content-wrapper { padding: 0; overflow: hidden; border-radius: 6px; }
+              .xnet-custom-popup .leaflet-popup-content { margin: 0; width: 100% !important; }
           `;
           document.head.appendChild(style);
       }
@@ -262,27 +264,67 @@ export default {
                   iconHtml = `<div class="${animClass}" style="width: 12px; height: 12px; background-color: ${dotColor}; border-radius: 50%; border: 1px solid white; box-sizing: border-box; box-shadow: 0 1px 3px rgba(0,0,0,0.3);"></div>`;
               }
               
-              // 3. 构建安全的高级气泡 (Popup) - 抛弃 $t 翻译，直接注入原生 HTML
-              const macVal = m.macAddress || m.mac_address || m.mac;
-              const macStr = macVal ? `<br><b>MAC:</b> ${macVal}` : '';
+              // 3. 构建战区级高级气泡 (Popup) 
+              const roleMap = {
+                  'power_node': '⚡ 独立供电节点',
+                  'ring_switch': '🟣 全光环网交换机',
+                  'standard': '🟢 标准接入节点'
+              };
+              const roleName = roleMap[role] || '未知设备';
+
+              // 提取物资信息，如果为空则显示“未录入”以保持 UI 完整性
+              const macDisplay = m.macAddress || m.mac_address || m.mac || '未录入';
               const hostVal = m.hostname || m.ip || m.url;
-              const hostStr = hostVal && hostVal !== "https://" && hostVal !== "http://" ? `<br><b>IP/Host:</b> ${hostVal}` : '';
-              const gmapsLink = `https://www.google.com/maps/search/?api=1&query=${m.latitude},${m.longitude}`;
+              const hostDisplay = (hostVal && hostVal !== "https://" && hostVal !== "http://") ? hostVal : '未配置';
+              const dataCableDisplay = m.data_cable_type || '无 / 默认';
+              const powerCableDisplay = m.power_cable_type || '无 / 默认';
+
+              // 定制 Leaflet Popup 样式，覆盖默认白底
               const popupContent = `
-                  <div style="font-size: 14px; min-width: 180px; font-family: sans-serif;">
-                      <b style="font-size: 16px; color: #333;">${m.name || '未知节点'}</b>
-                      ${hostStr}
-                      ${macStr}
-                      <hr style="margin: 8px 0; border: 0; border-top: 1px solid #ccc;">
-                      <a href="${gmapsLink}" target="_blank" style="color: #0d6efd; text-decoration: none; font-weight: bold; display: flex; align-items: center; gap: 5px;">
-                          📍 谷歌地图精准定位
-                      </a>
+                  <div style="font-family: system-ui, -apple-system, sans-serif; min-width: 250px; margin: -14px -20px; box-shadow: 0 4px 12px rgba(0,0,0,0.15); border-radius: 6px; overflow: hidden;">
+                      <!-- 头部：暗黑高亮 -->
+                      <div style="background: #1e1e2d; color: #fff; padding: 12px 16px;">
+                          <div style="font-size: 16px; font-weight: bold; line-height: 1.2; word-break: break-all;">${m.name}</div>
+                          <div style="font-size: 12px; color: #a1a5b7; margin-top: 6px;">${roleName}</div>
+                      </div>
+                      
+                      <!-- 主体：物资与设备参数 -->
+                      <div style="padding: 12px 16px; background: #fff;">
+                          <table style="width: 100%; font-size: 13px; color: #3f4254; border-collapse: collapse;">
+                              <tr>
+                                  <td style="padding: 6px 0; color: #7e8299; width: 75px; border-bottom: 1px dashed #eff2f5;">IP/Host</td>
+                                  <td style="padding: 6px 0; font-weight: 500; word-break: break-all; border-bottom: 1px dashed #eff2f5;">${hostDisplay}</td>
+                              </tr>
+                              <tr>
+                                  <td style="padding: 6px 0; color: #7e8299; border-bottom: 1px dashed #eff2f5;">MAC地址</td>
+                                  <td style="padding: 6px 0; font-weight: 600; font-family: monospace; color: #009ef7; border-bottom: 1px dashed #eff2f5;">${macDisplay}</td>
+                              </tr>
+                              <tr>
+                                  <td style="padding: 6px 0; color: #7e8299; border-bottom: 1px dashed #eff2f5;">数据链路</td>
+                                  <td style="padding: 6px 0; font-weight: 500; border-bottom: 1px dashed #eff2f5;">${dataCableDisplay}</td>
+                              </tr>
+                              <tr>
+                                  <td style="padding: 6px 0; color: #7e8299;">供电链路</td>
+                                  <td style="padding: 6px 0; font-weight: 500;">${powerCableDisplay}</td>
+                              </tr>
+                          </table>
+                          
+                          <!-- 底部导航动作 -->
+                          <div style="margin-top: 14px;">
+                              <a href="https://www.google.com/maps/search/?api=1&query=${m.latitude},${m.longitude}" target="_blank" 
+                                 style="display: block; width: 100%; background-color: #f1faff; color: #009ef7; border: 1px solid #009ef7; 
+                                        text-align: center; padding: 8px 0; border-radius: 6px; text-decoration: none; 
+                                        font-size: 13px; font-weight: bold; transition: all 0.3s; cursor: pointer;">
+                                  🧭 谷歌地图精准导航
+                              </a>
+                          </div>
+                      </div>
                   </div>
               `;
 
               const customIcon = window.L.divIcon({ className: '', html: iconHtml, iconSize: iSize, iconAnchor: iAnchor });
               const marker = window.L.marker([m.latitude, m.longitude], { icon: customIcon })
-                  .bindPopup(popupContent) // 绑定安全气泡
+                  .bindPopup(popupContent, { maxWidth: 300, minWidth: 250, className: 'xnet-custom-popup' })
                   .addTo(this.map);
               this.markers.push(marker);
               markerInstances[m.id] = marker;
