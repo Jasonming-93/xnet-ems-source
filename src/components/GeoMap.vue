@@ -256,7 +256,7 @@ export default {
             <div style="min-width: 150px;">
                 <b style="font-size: 14px;">${m.name || this.$t("Unknown")}</b><br>
                 <hr style="margin: 5px 0;">
-                IP: ${displayIp}<br>
+                IP/Host: ${displayIp}<br>
                 MAC: ${m.macAddress || m.mac_address || "N/A"}<br>
                 <b style="color: ${themeColor}">
                     ${
@@ -266,7 +266,6 @@ export default {
                 <div style="margin-top: 8px;">
                    <a href="https://www.google.com/maps/dir/?api=1&destination=${lat},${lng}" target="_blank" class="btn btn-sm btn-primary" style="color: white; text-decoration: none;">Open in Maps</a>
                 </div>
-            </div>
             </div>
         `);
         this.markersLayer.addLayer(marker);
