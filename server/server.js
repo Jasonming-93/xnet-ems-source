@@ -770,6 +770,11 @@ let needSetup = false;
                 bean.latitude = monitor.latitude ?? null;
                 bean.longitude = monitor.longitude ?? null;
                 bean.district = monitor.district ?? null;
+                bean.device_role = monitor.device_role || "standard";
+                bean.upstream_data_id = monitor.upstream_data_id || null;
+                bean.data_cable_type = monitor.data_cable_type || null;
+                bean.upstream_power_id = monitor.upstream_power_id || null;
+                bean.power_cable_type = monitor.power_cable_type || null;
                 bean.user_id = socket.userID;
 
                 bean.validate();
@@ -954,6 +959,11 @@ let needSetup = false;
                 bean.mac_address = monitor.macAddress ?? null;
                 bean.physical_status = monitor.physicalStatus ?? null;
                 bean.district = monitor.district ?? null;
+                bean.device_role = monitor.device_role || "standard";
+                bean.upstream_data_id = monitor.upstream_data_id || null;
+                bean.data_cable_type = monitor.data_cable_type || null;
+                bean.upstream_power_id = monitor.upstream_power_id || null;
+                bean.power_cable_type = monitor.power_cable_type || null;
 
                 bean.validate();
 

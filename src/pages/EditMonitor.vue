@@ -247,6 +247,70 @@
                                             <option value="fault">{{ $t("statusFault") }}</option>
                                         </select>
                                     </div>
+
+                                    <!-- 设备物理角色 -->
+                                    <div class="col-md-6 mt-3">
+                                        <label class="form-label">设备物理角色</label>
+                                        <select v-model="monitor.device_role" class="form-select">
+                                            <option value="standard">普通接入节点</option>
+                                            <option value="power_node">独立供电锚点</option>
+                                            <option value="ring_switch">全光环网交换机</option>
+                                        </select>
+                                    </div>
+                                    <div class="col-md-6 mt-3"></div>
+
+                                    <!-- 上游数据节点 -->
+                                    <div class="col-md-6 mt-3">
+                                        <label class="form-label">上游数据节点</label>
+                                        <select v-model="monitor.upstream_data_id" class="form-select">
+                                            <option :value="null">— 无上游 / 顶级节点 —</option>
+                                            <option v-for="m in $root.monitorList" :key="m.id" :value="m.id">{{ m.name }}</option>
+                                        </select>
+                                    </div>
+
+                                    <!-- 数据线缆规格 -->
+                                    <div class="col-md-6 mt-3">
+                                        <label class="form-label">数据线缆规格</label>
+                                        <input
+                                            v-model="monitor.data_cable_type"
+                                            type="text"
+                                            class="form-control"
+                                            list="dataCableTypes"
+                                            placeholder="选择或输入规格"
+                                        />
+                                        <datalist id="dataCableTypes">
+                                            <option value="2芯光缆"></option>
+                                            <option value="4芯光缆"></option>
+                                            <option value="8芯纯网线"></option>
+                                            <option value="4电4网"></option>
+                                            <option value="光电复合缆"></option>
+                                        </datalist>
+                                    </div>
+
+                                    <!-- 外接供电节点 -->
+                                    <div class="col-md-6 mt-3">
+                                        <label class="form-label">外接供电节点</label>
+                                        <select v-model="monitor.upstream_power_id" class="form-select">
+                                            <option :value="null">— 独立市电 / 本机供电 —</option>
+                                            <option v-for="m in $root.monitorList" :key="m.id" :value="m.id">{{ m.name }}</option>
+                                        </select>
+                                    </div>
+
+                                    <!-- 电源线缆规格 -->
+                                    <div class="col-md-6 mt-3">
+                                        <label class="form-label">电源线缆规格</label>
+                                        <input
+                                            v-model="monitor.power_cable_type"
+                                            type="text"
+                                            class="form-control"
+                                            list="powerCableTypes"
+                                            placeholder="选择或输入规格"
+                                        />
+                                        <datalist id="powerCableTypes">
+                                            <option value="2芯电源线"></option>
+                                            <option value="4芯电源线"></option>
+                                        </datalist>
+                                    </div>
                                 </div>
                             </div>
 
@@ -3030,6 +3094,11 @@ const monitorDefaults = {
     macAddress: null,
     physicalStatus: null,
     district: null,
+    device_role: "standard",
+    upstream_data_id: null,
+    data_cable_type: null,
+    upstream_power_id: null,
+    power_cable_type: null,
 };
 
 export default {
