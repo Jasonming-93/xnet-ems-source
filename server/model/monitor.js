@@ -95,7 +95,7 @@ class Monitor extends BeanModel {
             mac_address: this.mac_address,
             physical_status: this.physical_status,
             district: this.district,
-            device_role: this.device_role || 'standard',
+            device_role: this.device_role,
             upstream_data_id: this.upstream_data_id,
             data_cable_type: this.data_cable_type,
             upstream_power_id: this.upstream_power_id,
@@ -232,11 +232,11 @@ class Monitor extends BeanModel {
             macAddress: this.mac_address ?? null,
             physicalStatus: this.physical_status ?? null,
             district: this.district ?? null,
-            device_role: this.device_role || 'standard',
-            upstream_data_id: this.upstream_data_id ?? null,
-            data_cable_type: this.data_cable_type ?? null,
-            upstream_power_id: this.upstream_power_id ?? null,
-            power_cable_type: this.power_cable_type ?? null,
+            device_role: this.device_role,
+            upstream_data_id: this.upstream_data_id,
+            data_cable_type: this.data_cable_type,
+            upstream_power_id: this.upstream_power_id,
+            power_cable_type: this.power_cable_type,
         };
 
         if (includeSensitiveData) {

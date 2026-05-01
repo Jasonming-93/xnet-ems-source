@@ -782,6 +782,9 @@ let needSetup = false;
                 console.log("Saving bean:", bean);
                 await R.store(bean);
 
+                const checkDb = await R.getRow('SELECT device_role, upstream_data_id FROM monitor WHERE id = ?', [bean.id]);
+                console.log("[DB 终极核查] 存入后的真实数据库状态:", checkDb);
+
                 await updateMonitorNotification(bean.id, notificationIDList);
 
                 await server.sendUpdateMonitorIntoList(socket, bean.id);
@@ -970,6 +973,9 @@ let needSetup = false;
 
                 console.log("Saving bean:", bean);
                 await R.store(bean);
+
+                const checkDb = await R.getRow('SELECT device_role, upstream_data_id FROM monitor WHERE id = ?', [bean.id]);
+                console.log("[DB 终极核查] 存入后的真实数据库状态:", checkDb);
 
                 if (removeGroupChildren) {
                     await Monitor.unlinkAllChildren(monitor.id);
