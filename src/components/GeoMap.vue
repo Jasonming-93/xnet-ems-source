@@ -233,35 +233,32 @@ export default {
         const themeColor = isUp ? "#22c55e" : "#ef4444";
         const role = m.device_role || 'standard';
 
-        let iconHtml = "";
-        let iconSize = [16, 16];
-        let iconAnchor = [8, 8];
+        let iconHtml = '';
+        let iSize = [16, 16];
+        let iAnchor = [8, 8];
 
-        if (role === "power_node") {
-            iconHtml = `<div style="background-color: #ffc107; width: 24px; height: 24px; display: flex; align-items: center; justify-content: center; border-radius: 4px; border: 2px solid #333; color: #000; font-weight: bold; font-size: 14px;">⚡</div>`;
-            iconSize = [24, 24];
-            iconAnchor = [12, 12];
-        } else if (role === "ring_switch") {
-            iconHtml = `<div style="background-color: #6f42c1; width: 28px; height: 28px; border-radius: 50%; border: 2px solid #fff; box-shadow: 0 0 10px rgba(111, 66, 193, 0.8);"></div>`;
-            iconSize = [28, 28];
-            iconAnchor = [14, 14];
+        if (role === 'power_node') {
+            iconHtml = `<div style="width: 24px; height: 24px; background-color: #ffc107; border-radius: 4px; display: flex; align-items: center; justify-content: center; font-size: 14px; font-weight: bold; color: black; border: 2px solid white; box-shadow: 0 0 5px rgba(0,0,0,0.5); box-sizing: border-box;">⚡</div>`;
+            iSize = [24, 24];
+            iAnchor = [12, 12];
+        } else if (role === 'ring_switch') {
+            iconHtml = `<div style="width: 24px; height: 24px; background-color: #6f42c1; border-radius: 50%; border: 3px solid white; box-shadow: 0 0 10px #6f42c1; box-sizing: border-box;"></div>`;
+            iSize = [24, 24];
+            iAnchor = [12, 12];
         } else {
-            iconHtml = `
-                <div class="beacon-dot" style="background-color: ${themeColor};"></div>
-                ${
-                  !isUp
-                    ? `<div class="beacon-pulse" style="--beacon-color: ${themeColor};"></div>`
-                    : ""
-                }
-            `;
+            // standard 普通节点 (绿点/红点)
+            const dotColor = currentStatus === 1 ? '#198754' : '#dc3545';
+            iconHtml = `<div style="width: 16px; height: 16px; background-color: ${dotColor}; border-radius: 50%; border: 2px solid white; box-shadow: 0 0 4px rgba(0,0,0,0.4); box-sizing: border-box;"></div>`;
+            iSize = [16, 16];
+            iAnchor = [8, 8];
         }
 
         const customIcon = window.L.divIcon({
-          className: "xnet-map-marker-container war-room-beacon",
-          html: iconHtml,
-          iconSize: iconSize,
-          iconAnchor: iconAnchor,
-          popupAnchor: [0, -iconAnchor[1]],
+            className: '', // 极其关键：必须置空，清空所有外部 CSS 干扰！
+            html: iconHtml,
+            iconSize: iSize,
+            iconAnchor: iAnchor,
+            popupAnchor: [0, -iAnchor[1]]
         });
 
         // 智能解析设备的真实 IP 或 URL，过滤幻灵残留数据
