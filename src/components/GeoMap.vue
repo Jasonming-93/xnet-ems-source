@@ -250,17 +250,17 @@ export default {
 
               const isNodeDown = Number(currentStatus) === 0 || Number(currentStatus) === 2 || Number(currentStatus) === 3;
 
-              // --- 图标渲染与 Popup 逻辑 ---
+              // --- 1. 角色判定与免死金牌 ---
               const role = m.device_role || 'standard';
-              let iconHtml = ''; let iSize = [8, 8]; let iAnchor = [4, 4];
-              const roleMap = { 'power_node': '⚡ 独立供电', 'ring_switch': '🟣 全光环网', 'standard': '🟢 标准接入' };
+              const roleMap = { 'power_node': '⚡ 独立供电', 'ring_switch': '🟣 全光环网', 'starlink': '🛰️ 星链终端', 'standard': '🟢 标准接入' };
               const roleName = roleMap[role] || '未知设备';
-              const rawHost = String(m.hostname || m.url || '');
-              const safeUrl = rawHost ? (rawHost.startsWith('http') ? rawHost : 'http://' + rawHost) : 'javascript:void(0);';
-              const macDisplay = m.mac || m.macAddress || m.mac_address || '未录入';
-              const hostDisplay = rawHost.replace(/https?:\/\//, '') || '未配置';
-              const dataCableDisplay = m.data_cable_type || '无';
-              const powerCableDisplay = m.power_cable_type || '无';
+
+              // [战术核心]：电源和傻瓜交换机作为哑设备，授予免死金牌，地图上永远不闪红灯
+              const isPassiveDevice = (role === 'power_node' || role === 'ring_switch');
+              const displayNodeDown = isPassiveDevice ? false : isNodeDown;
+
+              // --- 2. 动态图标渲染 ---
+              let iconHtml = ''; let iSize = [8, 8]; let iAnchor = [4, 4];
 
               if (role === 'power_node') {
                   iconHtml = `<div style="width: 16px; height: 16px; background: #ffc107; border-radius: 4px; display: flex; align-items: center; justify-content: center; font-size: 11px; font-weight: bold; color: black; border: 1.5px solid white; box-shadow: 0 0 5px rgba(0,0,0,0.5);">⚡</div>`;
@@ -268,10 +268,34 @@ export default {
               } else if (role === 'ring_switch') {
                   iconHtml = `<div style="width: 16px; height: 16px; background: #6f42c1; border-radius: 50%; border: 1.5px solid white; box-shadow: 0 0 8px #6f42c1;"></div>`;
                   iSize = [16, 16]; iAnchor = [8, 8];
+              } else if (role === 'starlink') {
+                  const slColor = displayNodeDown ? '#dc3545' : '#1e1e2d';
+                  const animClass = displayNodeDown ? 'xnet-anim-down' : '';
+                  iconHtml = `<div class="${animClass}" style="width: 22px; height: 22px; background: ${slColor}; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 12px; color: white; border: 1.5px solid white; box-shadow: 0 2px 6px rgba(0,0,0,0.4);">🛰️</div>`;
+                  iSize = [22, 22]; iAnchor = [11, 11];
               } else {
-                  const dotColor = isNodeDown ? '#dc3545' : '#198754';
-                  const animClass = isNodeDown ? 'xnet-anim-down' : '';
+                  const dotColor = displayNodeDown ? '#dc3545' : '#198754';
+                  const animClass = displayNodeDown ? 'xnet-anim-down' : '';
                   iconHtml = `<div class="${animClass}" style="width: 8px; height: 8px; background-color: ${dotColor}; border-radius: 50%; border: 1.5px solid white; box-sizing: border-box; box-shadow: 0 1px 3px rgba(0,0,0,0.3);"></div>`;
+              }
+
+              // --- 3. 动态拼接物资卡片 (智能做减法) ---
+              const rawHost = String(m.hostname || m.url || '');
+              const safeUrl = rawHost ? (rawHost.startsWith('http') ? rawHost : 'http://' + rawHost) : 'javascript:void(0);';
+              const hostDisplay = rawHost.replace(/https?:\/\//, '') || '未配置';
+              const macDisplay = m.mac || m.macAddress || m.mac_address || '未录入';
+              const dataCableDisplay = m.data_cable_type || '无';
+              const powerCableDisplay = m.power_cable_type || '无';
+
+              // 按需渲染表格行：哑设备(供电/交换)隐藏管理后台和 MAC 地址
+              let tableRows = '';
+              if (!isPassiveDevice) {
+                  tableRows += `<tr><td style="padding: 4px 0; color: #7e8299; width: 60px; border-bottom: 1px dashed #eff2f5;">管理后台</td><td style="padding: 4px 0; font-weight: 500; border-bottom: 1px dashed #eff2f5;"><a href="${safeUrl}" target="_blank" style="color: #009ef7; text-decoration: none; font-weight: bold; font-family: monospace;">${hostDisplay} ↗</a></td></tr>`;
+              }
+              tableRows += `<tr><td style="padding: 4px 0; color: #7e8299; width: 60px; border-bottom: 1px dashed #eff2f5;">数据链路</td><td style="padding: 4px 0; font-weight: 500; border-bottom: 1px dashed #eff2f5;">${dataCableDisplay}</td></tr>`;
+              tableRows += `<tr><td style="padding: 4px 0; color: #7e8299; width: 60px; border-bottom: ${isPassiveDevice ? 'none' : '1px dashed #eff2f5'};">供电链路</td><td style="padding: 4px 0; font-weight: 500; border-bottom: ${isPassiveDevice ? 'none' : '1px dashed #eff2f5'};">${powerCableDisplay}</td></tr>`;
+              if (!isPassiveDevice) {
+                  tableRows += `<tr><td style="padding: 4px 0; color: #7e8299;">MAC地址</td><td style="padding: 4px 0; font-weight: 600; font-family: monospace; color: #5e6278;">${macDisplay}</td></tr>`;
               }
 
               const popupContent = `
@@ -279,17 +303,12 @@ export default {
                       <div style="background: #1e1e2d; color: #fff; padding: 10px 14px;">
                           <div style="font-size: 14px; font-weight: bold; line-height: 1.1; word-break: break-all;">${m.name}</div>
                           <div style="font-size: 11px; color: #a1a5b7; margin-top: 4px; display: flex; align-items: center; gap: 3px;">
-                              <span style="width: 7px; height: 7px; border-radius: 50%; background: ${isNodeDown ? '#dc3545' : '#198754'};"></span>
-                              ${isNodeDown ? '节点异常' : '运行正常'} · ${roleName}
+                              <span style="width: 7px; height: 7px; border-radius: 50%; background: ${displayNodeDown ? '#dc3545' : '#198754'};"></span>
+                              ${displayNodeDown ? '节点异常' : '运行正常'} · ${roleName}
                           </div>
                       </div>
                       <div style="padding: 10px 14px;">
-                          <table style="width: 100%; font-size: 12px; color: #3f4254; border-collapse: collapse;">
-                              <tr><td style="padding: 4px 0; color: #7e8299; width: 60px; border-bottom: 1px dashed #eff2f5;">管理后台</td><td style="padding: 4px 0; font-weight: 500; border-bottom: 1px dashed #eff2f5;"><a href="${safeUrl}" target="_blank" style="color: #009ef7; text-decoration: none; font-weight: bold; font-family: monospace;">${hostDisplay} ↗</a></td></tr>
-                              <tr><td style="padding: 4px 0; color: #7e8299; border-bottom: 1px dashed #eff2f5;">数据链路</td><td style="padding: 4px 0; font-weight: 500; border-bottom: 1px dashed #eff2f5;">${dataCableDisplay}</td></tr>
-                              <tr><td style="padding: 4px 0; color: #7e8299; border-bottom: 1px dashed #eff2f5;">供电链路</td><td style="padding: 4px 0; font-weight: 500; border-bottom: 1px dashed #eff2f5;">${powerCableDisplay}</td></tr>
-                              <tr><td style="padding: 4px 0; color: #7e8299;">MAC地址</td><td style="padding: 4px 0; font-weight: 600; font-family: monospace; color: #5e6278;">${macDisplay}</td></tr>
-                          </table>
+                          <table style="width: 100%; font-size: 12px; color: #3f4254; border-collapse: collapse;">${tableRows}</table>
                           <div style="margin-top: 10px;">
                               <a href="https://www.google.com/maps/search/?api=1&query=${m.latitude},${m.longitude}" target="_blank" style="display: block; width: 100%; background-color: #1e1e2d; color: #fff; text-align: center; padding: 7px 0; border-radius: 4px; text-decoration: none; font-size: 12px; font-weight: 600;">🧭 导航至此地点</a>
                           </div>
