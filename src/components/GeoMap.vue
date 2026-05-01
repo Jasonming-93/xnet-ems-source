@@ -264,7 +264,7 @@ export default {
                     }: ${m.physicalStatus || m.physical_status || (isUp ? this.$t("Up") : this.$t("Down"))}
                 </b><br>
                 <div style="margin-top: 8px;">
-                   <a href="https://www.google.com/maps/dir/?api=1&destination=${lat},${lng}" target="_blank" class="btn btn-sm btn-primary" style="color: white; text-decoration: none;">Open in Maps</a>
+                   <a href="https://www.google.com/maps/dir/?api=1&destination=${lat},${lng}" target="_blank" class="btn btn-sm btn-primary" style="color: white; text-decoration: none;">${this.$t("openInMaps")}</a>
                 </div>
             </div>
         `);

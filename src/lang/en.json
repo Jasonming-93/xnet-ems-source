@@ -1539,6 +1539,7 @@
     "longitude": "Longitude",
     "autoLocate": "Auto Locate",
     "autoLocateDesc": "Click to auto-fill current GPS coordinates (requires browser permission).",
+    "openInMaps": "Open in Maps",
     "statusPendingDeploy": "Pending Deploy",
     "statusNormal": "Normal",
     "statusFault": "Fault",
