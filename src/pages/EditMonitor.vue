@@ -165,6 +165,91 @@
                                 />
                             </div>
 
+                            <!-- 物理资产信息：地理坐标 / MAC / 设备状态 -->
+                            <div class="my-3">
+                                <div class="row g-3">
+                                    <!-- Geo Coordinates -->
+                                    <div class="col-12">
+                                        <label class="form-label">{{ $t("geoCoordinates") }}</label>
+                                        <div class="row g-2 align-items-center">
+                                            <div class="col">
+                                                <div class="input-group">
+                                                    <span class="input-group-text">{{ $t("latitude") }}</span>
+                                                    <input
+                                                        id="latitude"
+                                                        v-model.number="monitor.latitude"
+                                                        type="number"
+                                                        class="form-control"
+                                                        :placeholder="$t('latitude')"
+                                                        step="any"
+                                                        min="-90"
+                                                        max="90"
+                                                    />
+                                                </div>
+                                            </div>
+                                            <div class="col">
+                                                <div class="input-group">
+                                                    <span class="input-group-text">{{ $t("longitude") }}</span>
+                                                    <input
+                                                        id="longitude"
+                                                        v-model.number="monitor.longitude"
+                                                        type="number"
+                                                        class="form-control"
+                                                        :placeholder="$t('longitude')"
+                                                        step="any"
+                                                        min="-180"
+                                                        max="180"
+                                                    />
+                                                </div>
+                                            </div>
+                                            <div class="col-auto">
+                                                <button
+                                                    id="btn-geolocate"
+                                                    type="button"
+                                                    class="btn btn-outline-primary"
+                                                    :disabled="geolocating"
+                                                    :title="geolocating ? $t('Loading') : $t('autoLocate')"
+                                                    @click="autoLocate"
+                                                >
+                                                    <span v-if="geolocating" class="spinner-border spinner-border-sm me-1" role="status"></span>
+                                                    <font-awesome-icon v-else icon="map-marker-alt" />
+                                                    {{ geolocating ? $t("Loading") : $t("autoLocate") }}
+                                                </button>
+                                            </div>
+                                        </div>
+                                        <div v-if="geoError" class="form-text text-danger mt-1">{{ geoError }}</div>
+                                        <div class="form-text mt-1">{{ $t("autoLocateDesc") }}</div>
+                                    </div>
+
+                                    <!-- MAC Address -->
+                                    <div class="col-md-6">
+                                        <label for="mac-address" class="form-label">{{ $t("macAddress") }}</label>
+                                        <input
+                                            id="mac-address"
+                                            v-model="monitor.macAddress"
+                                            type="text"
+                                            class="form-control"
+                                            :placeholder="$t('macAddress')"
+                                        />
+                                    </div>
+
+                                    <!-- Physical Status -->
+                                    <div class="col-md-6">
+                                        <label for="physical-status" class="form-label">{{ $t("physicalStatus") }}</label>
+                                        <select
+                                            id="physical-status"
+                                            v-model="monitor.physicalStatus"
+                                            class="form-select"
+                                        >
+                                            <option :value="null">— {{ $t("None") }} —</option>
+                                            <option value="pending-deploy">{{ $t("statusPendingDeploy") }}</option>
+                                            <option value="normal">{{ $t("statusNormal") }}</option>
+                                            <option value="fault">{{ $t("statusFault") }}</option>
+                                        </select>
+                                    </div>
+                                </div>
+                            </div>
+
                             <!-- Manual Status switcher -->
                             <div v-if="monitor.type === 'manual'" class="mb-3">
                                 <div class="btn-group w-100 mb-3">
@@ -2020,123 +2105,7 @@
                                 <tags-manager ref="tagsManager" :pre-selected-tags="monitor.tags"></tags-manager>
                             </div>
 
-                            <!-- Physical Asset Info panel -->
-                            <div class="accordion my-3" id="physicalAssetAccordion" style="border: none;">
-                                <div class="accordion-item" style="border: none; background: transparent;">
-                                    <h2 class="accordion-header" id="physicalAssetHeading">
-                                        <button
-                                            class="accordion-button collapsed"
-                                            type="button"
-                                            data-bs-toggle="collapse"
-                                            data-bs-target="#physicalAssetCollapse"
-                                            aria-expanded="false"
-                                            aria-controls="physicalAssetCollapse"
-                                            style="
-                                                background: transparent;
-                                                color: inherit;
-                                                border: 1px solid var(--bs-border-color, #ced4da);
-                                                border-radius: 50rem;
-                                                box-shadow: none;
-                                                font-size: 1rem;
-                                                padding: 0.375rem 2.5rem 0.375rem 1.25rem;
-                                                width: 100%;
-                                            "
-                                        >
-                                            <span class="mx-auto">{{ $t("physicalAssetInfo") }}</span>
-                                        </button>
-                                    </h2>
-                                    <div
-                                        id="physicalAssetCollapse"
-                                        class="accordion-collapse collapse"
-                                        aria-labelledby="physicalAssetHeading"
-                                        data-bs-parent="#physicalAssetAccordion"
-                                    >
-                                        <div class="accordion-body" style="border: none; background: transparent; padding-left: 0; padding-right: 0;">
-                                            <div class="row g-3">
-                                                <!-- Geo Coordinates -->
-                                                <div class="col-12">
-                                                    <label class="form-label">{{ $t("geoCoordinates") }}</label>
-                                                    <div class="row g-2 align-items-center">
-                                                        <div class="col">
-                                                            <div class="input-group">
-                                                                <span class="input-group-text">{{ $t("latitude") }}</span>
-                                                                <input
-                                                                    id="latitude"
-                                                                    v-model.number="monitor.latitude"
-                                                                    type="number"
-                                                                    class="form-control"
-                                                                    :placeholder="$t('latitude')"
-                                                                    step="any"
-                                                                    min="-90"
-                                                                    max="90"
-                                                                />
-                                                            </div>
-                                                        </div>
-                                                        <div class="col">
-                                                            <div class="input-group">
-                                                                <span class="input-group-text">{{ $t("longitude") }}</span>
-                                                                <input
-                                                                    id="longitude"
-                                                                    v-model.number="monitor.longitude"
-                                                                    type="number"
-                                                                    class="form-control"
-                                                                    :placeholder="$t('longitude')"
-                                                                    step="any"
-                                                                    min="-180"
-                                                                    max="180"
-                                                                />
-                                                            </div>
-                                                        </div>
-                                                        <div class="col-auto">
-                                                            <button
-                                                                id="btn-geolocate"
-                                                                type="button"
-                                                                class="btn btn-outline-primary"
-                                                                :disabled="geolocating"
-                                                                :title="geolocating ? $t('Loading') : $t('autoLocate')"
-                                                                @click="autoLocate"
-                                                            >
-                                                                <span v-if="geolocating" class="spinner-border spinner-border-sm me-1" role="status"></span>
-                                                                <font-awesome-icon v-else icon="map-marker-alt" />
-                                                                {{ geolocating ? $t("Loading") : $t("autoLocate") }}
-                                                            </button>
-                                                        </div>
-                                                    </div>
-                                                    <div v-if="geoError" class="form-text text-danger mt-1">{{ geoError }}</div>
-                                                    <div class="form-text mt-1">{{ $t("autoLocateDesc") }}</div>
-                                                </div>
 
-                                                <!-- MAC Address -->
-                                                <div class="col-md-6">
-                                                    <label for="mac-address" class="form-label">{{ $t("macAddress") }}</label>
-                                                    <input
-                                                        id="mac-address"
-                                                        v-model="monitor.macAddress"
-                                                        type="text"
-                                                        class="form-control"
-                                                        :placeholder="$t('macAddress')"
-                                                    />
-                                                </div>
-
-                                                <!-- Physical Status -->
-                                                <div class="col-md-6">
-                                                    <label for="physical-status" class="form-label">{{ $t("physicalStatus") }}</label>
-                                                    <select
-                                                        id="physical-status"
-                                                        v-model="monitor.physicalStatus"
-                                                        class="form-select"
-                                                    >
-                                                        <option :value="null">— {{ $t("None") }} —</option>
-                                                        <option value="pending-deploy">{{ $t("statusPendingDeploy") }}</option>
-                                                        <option value="normal">{{ $t("statusNormal") }}</option>
-                                                        <option value="fault">{{ $t("statusFault") }}</option>
-                                                    </select>
-                                                </div>
-                                            </div>
-                                        </div>
-                                    </div>
-                                </div>
-                            </div>
                         </div>
 
                         <div class="col-md-6">
