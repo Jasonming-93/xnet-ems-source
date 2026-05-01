@@ -278,36 +278,10 @@ export default {
             popupAnchor: [0, -iAnchor[1]]
         });
 
-        // 智能解析设备的真实 IP 或 URL，过滤幻灵残留数据
-        let displayIp = "N/A";
-        if (m.type === "http" || m.type === "keyword") {
-          displayIp =
-            m.url && m.url !== "https://" && m.url !== "http://"
-              ? m.url
-              : m.hostname || "N/A";
-        } else {
-          displayIp = m.hostname || m.ip || "N/A";
-        }
-
-        const marker = window.L.marker([lat, lng], { icon: customIcon });
-
-        marker.bindPopup(`
-            <div style="min-width: 150px;">
-                <b style="font-size: 14px;">${m.name || this.$t("Unknown")}</b><br>
-                <hr style="margin: 5px 0;">
-                IP/Host: ${displayIp}<br>
-                MAC: ${m.macAddress || m.mac_address || "N/A"}<br>
-                <b style="color: ${themeColor}">
-                    ${
-                      this.$t("Status")
-                    }: ${m.physicalStatus || m.physical_status || (isUp ? this.$t("Up") : this.$t("Down"))}
-                </b><br>
-                <div style="margin-top: 8px;">
-                   <a href="https://www.google.com/maps/dir/?api=1&destination=${lat},${lng}" target="_blank" class="btn btn-sm btn-primary" style="color: white; text-decoration: none;">${this.$t("openInMaps")}</a>
-                </div>
-            </div>
-        `);
-        marker.addTo(this.map);
+        const markerName = m.name || m.hostname || '未知节点';
+        const marker = window.L.marker([lat, lng], { icon: customIcon })
+            .bindTooltip(markerName, { direction: 'top', offset: [0, -10] })
+            .addTo(this.map);
         this.markers.push(marker);
         markerInstances[m.id] = marker;
         } catch (err) {
