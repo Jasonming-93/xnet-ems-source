@@ -280,6 +280,9 @@ export default {
               const dataCableDisplay = m.data_cable_type || '无 / 默认';
               const powerCableDisplay = m.power_cable_type || '无 / 默认';
 
+              const rawHost = String(m.hostname || m.url || '');
+              const safeUrl = rawHost ? (rawHost.startsWith('http') ? rawHost : 'http://' + rawHost) : 'javascript:void(0);';
+
               // 定制 Leaflet Popup 样式，极致精致降维版
               const popupContent = `
                   <div style="font-family: system-ui, -apple-system, sans-serif; min-width: 170px; margin: 0; box-shadow: 0 4px 15px rgba(0,0,0,0.2); border-radius: 6px; overflow: hidden; background: #fff;">
@@ -298,7 +301,7 @@ export default {
                               <tr>
                                   <td style="padding: 4px 0; color: #7e8299; width: 60px; border-bottom: 1px dashed #eff2f5;">管理后台</td>
                                   <td style="padding: 4px 0; font-weight: 500; border-bottom: 1px dashed #eff2f5;">
-                                      <a href="${hostHref}" target="_blank" style="color: #009ef7; text-decoration: none; font-weight: bold; font-family: monospace;">${hostDisplay} ↗</a>
+                                      <a href="${safeUrl}" target="_blank" style="color: #009ef7; text-decoration: none; font-weight: bold; font-family: monospace;">${hostDisplay} ↗</a>
                                   </td>
                               </tr>
                               <tr>
