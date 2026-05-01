@@ -225,7 +225,10 @@ export default {
       this.topologyLines = [];
 
       let validCount = 0;
-      this.monitors.forEach((m) => {
+      const monitorArray = Array.isArray(this.monitors) ? this.monitors : Object.values(this.monitors || {});
+      
+      monitorArray.forEach((m) => {
+        try {
         const lat = parseFloat(m.latitude);
         const lng = parseFloat(m.longitude);
         if (isNaN(lat) || isNaN(lng)) {
@@ -307,12 +310,13 @@ export default {
         marker.addTo(this.map);
         this.markers.push(marker);
         markerInstances[m.id] = marker;
+        } catch (err) {
+            console.error("渲染异常已被隔离:", err);
+        }
       });
 
       // 绘制物理拓扑线 (Data & Power)
       try {
-        const monitorArray = Array.isArray(this.monitors) ? this.monitors : Object.values(this.monitors);
-        
         // 如果有全局 $root.monitorList 则合并查找源，增强跨级节点的可见性
         let searchArray = monitorArray;
         if (this.$root && this.$root.monitorList) {
@@ -320,7 +324,7 @@ export default {
            searchArray = [...searchArray, ...rootArray];
         }
 
-        this.monitors.forEach((m) => {
+        monitorArray.forEach((m) => {
           if (!m.latitude || !m.longitude) return;
 
           // 查找数据上游
