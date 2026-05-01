@@ -249,7 +249,7 @@ export default {
               
               const isNodeDown = Number(currentStatus) === 0 || Number(currentStatus) === 2 || Number(currentStatus) === 3;
               const role = m.device_role || 'standard';
-              let iconHtml = ''; let iSize = [12, 12]; let iAnchor = [6, 6];
+              let iconHtml = ''; let iSize = [8, 8]; let iAnchor = [4, 4];
               
               // 2. 构建多态图标
               if (role === 'power_node') {
@@ -261,7 +261,8 @@ export default {
               } else {
                   const dotColor = isNodeDown ? '#dc3545' : '#198754';
                   const animClass = isNodeDown ? 'xnet-anim-down' : '';
-                  iconHtml = `<div class="${animClass}" style="width: 12px; height: 12px; background-color: ${dotColor}; border-radius: 50%; border: 1px solid white; box-sizing: border-box; box-shadow: 0 1px 3px rgba(0,0,0,0.3);"></div>`;
+                  // 小尺寸 8x8 让拓扑线看起来是“穿过”节点而非“被压住”
+                  iconHtml = `<div class="${animClass}" style="width: 8px; height: 8px; background-color: ${dotColor}; border-radius: 50%; border: 1px solid white; box-sizing: border-box; box-shadow: 0 1px 3px rgba(0,0,0,0.3);"></div>`;
               }
               
               // 3. 构建战区级高级气泡 (Popup) 
@@ -280,44 +281,47 @@ export default {
               const powerCableDisplay = m.power_cable_type || '无 / 默认';
 
               // 定制 Leaflet Popup 样式，覆盖默认白底
+              const statusDotColor = isNodeDown ? '#dc3545' : '#198754';
+              const statusText = isNodeDown ? '节点异常' : '运行正常';
               const popupContent = `
-                  <div style="font-family: system-ui, -apple-system, sans-serif; min-width: 250px; margin: -14px -20px; box-shadow: 0 4px 12px rgba(0,0,0,0.15); border-radius: 6px; overflow: hidden;">
-                      <!-- 头部：暗黑高亮 -->
-                      <div style="background: #1e1e2d; color: #fff; padding: 12px 16px;">
-                          <div style="font-size: 16px; font-weight: bold; line-height: 1.2; word-break: break-all;">${m.name}</div>
-                          <div style="font-size: 12px; color: #a1a5b7; margin-top: 6px;">${roleName}</div>
+                  <div style="font-family: system-ui, -apple-system, sans-serif; min-width: 220px; border-radius: 6px; overflow: hidden;">
+                      <!-- 头部：暗黑高亮 + 状态呼吸指示灯 -->
+                      <div style="background: #1e1e2d; color: #fff; padding: 12px 15px;">
+                          <div style="font-size: 15px; font-weight: bold; line-height: 1.3; word-break: break-all;">${m.name}</div>
+                          <div style="display: flex; align-items: center; gap: 6px; margin-top: 7px;">
+                              <div style="width: 8px; height: 8px; border-radius: 50%; background-color: ${statusDotColor}; flex-shrink: 0;"></div>
+                              <span style="font-size: 11px; color: #a1a5b7;">${statusText} &nbsp;·&nbsp; ${roleName}</span>
+                          </div>
                       </div>
                       
                       <!-- 主体：物资与设备参数 -->
-                      <div style="padding: 12px 16px; background: #fff;">
+                      <div style="padding: 12px 15px; background: #fff;">
                           <table style="width: 100%; font-size: 13px; color: #3f4254; border-collapse: collapse;">
                               <tr>
-                                  <td style="padding: 6px 0; color: #7e8299; width: 75px; border-bottom: 1px dashed #eff2f5;">IP/Host</td>
-                                  <td style="padding: 6px 0; font-weight: 500; word-break: break-all; border-bottom: 1px dashed #eff2f5;">${hostDisplay}</td>
+                                  <td style="padding: 5px 0; color: #7e8299; width: 70px; border-bottom: 1px dashed #eff2f5;">IP/Host</td>
+                                  <td style="padding: 5px 0; font-weight: 500; word-break: break-all; border-bottom: 1px dashed #eff2f5;">${hostDisplay}</td>
                               </tr>
                               <tr>
-                                  <td style="padding: 6px 0; color: #7e8299; border-bottom: 1px dashed #eff2f5;">MAC地址</td>
-                                  <td style="padding: 6px 0; font-weight: 600; font-family: monospace; color: #009ef7; border-bottom: 1px dashed #eff2f5;">${macDisplay}</td>
+                                  <td style="padding: 5px 0; color: #7e8299; border-bottom: 1px dashed #eff2f5;">MAC地址</td>
+                                  <td style="padding: 5px 0; font-weight: 600; font-family: monospace; font-size: 12px; color: #009ef7; border-bottom: 1px dashed #eff2f5;">${macDisplay}</td>
                               </tr>
                               <tr>
-                                  <td style="padding: 6px 0; color: #7e8299; border-bottom: 1px dashed #eff2f5;">数据链路</td>
-                                  <td style="padding: 6px 0; font-weight: 500; border-bottom: 1px dashed #eff2f5;">${dataCableDisplay}</td>
+                                  <td style="padding: 5px 0; color: #7e8299; border-bottom: 1px dashed #eff2f5;">数据链路</td>
+                                  <td style="padding: 5px 0; font-weight: 500; border-bottom: 1px dashed #eff2f5;">${dataCableDisplay}</td>
                               </tr>
                               <tr>
-                                  <td style="padding: 6px 0; color: #7e8299;">供电链路</td>
-                                  <td style="padding: 6px 0; font-weight: 500;">${powerCableDisplay}</td>
+                                  <td style="padding: 5px 0; color: #7e8299;">供电链路</td>
+                                  <td style="padding: 5px 0; font-weight: 500;">${powerCableDisplay}</td>
                               </tr>
                           </table>
                           
-                          <!-- 底部导航动作 -->
-                          <div style="margin-top: 14px;">
-                              <a href="https://www.google.com/maps/search/?api=1&query=${m.latitude},${m.longitude}" target="_blank" 
-                                 style="display: block; width: 100%; background-color: #f1faff; color: #009ef7; border: 1px solid #009ef7; 
-                                        text-align: center; padding: 8px 0; border-radius: 6px; text-decoration: none; 
-                                        font-size: 13px; font-weight: bold; transition: all 0.3s; cursor: pointer;">
-                                  🧭 谷歌地图精准导航
-                              </a>
-                          </div>
+                          <!-- 底部导航按鈕：深色工业风长条按鈕 -->
+                          <a href="https://www.google.com/maps/search/?api=1&query=${m.latitude},${m.longitude}" target="_blank" 
+                             style="display: block; margin-top: 12px; background: #1e1e2d; color: #fff;
+                                    text-align: center; padding: 9px 0; border-radius: 5px; text-decoration: none; 
+                                    font-size: 13px; font-weight: bold; letter-spacing: 0.5px;">
+                              🧭 导航至此地点
+                          </a>
                       </div>
                   </div>
               `;
