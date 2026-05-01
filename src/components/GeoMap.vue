@@ -234,8 +234,8 @@ export default {
         const role = m.device_role || 'standard';
 
         let iconHtml = "";
-        let iconSize = [20, 20];
-        let iconAnchor = [10, 10];
+        let iconSize = [16, 16];
+        let iconAnchor = [8, 8];
 
         if (role === "power_node") {
             iconHtml = `<div style="background-color: #ffc107; width: 24px; height: 24px; display: flex; align-items: center; justify-content: center; border-radius: 4px; border: 2px solid #333; color: #000; font-weight: bold; font-size: 14px;">⚡</div>`;
