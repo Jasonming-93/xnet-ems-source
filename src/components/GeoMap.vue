@@ -33,9 +33,7 @@
   </div>
 </template>
 <script>
-import "leaflet.markercluster/dist/MarkerCluster.css";
-import "leaflet.markercluster/dist/MarkerCluster.Default.css";
-import "leaflet.markercluster";
+
 
 let markerInstances = {};
 
@@ -158,7 +156,7 @@ export default {
       L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
         attribution: "&copy; OpenStreetMap contributors",
       }).addTo(this.map);
-      this.markersLayer = L.markerClusterGroup().addTo(this.map);
+
 
       setTimeout(() => {
         this.map.invalidateSize();
@@ -197,10 +195,14 @@ export default {
       }
     },
     updateMarkers(firstLoad = false) {
-      if (!this.map || !this.markersLayer) {
+      if (!this.map) {
         return;
       }
-      this.markersLayer.clearLayers();
+      
+      if (this.markers && this.markers.length > 0) {
+        this.markers.forEach(m => m.remove());
+      }
+      this.markers = [];
       markerInstances = {};
 
       if (this.topologyLines) {
@@ -291,7 +293,8 @@ export default {
                 </div>
             </div>
         `);
-        this.markersLayer.addLayer(marker);
+        marker.addTo(this.map);
+        this.markers.push(marker);
         markerInstances[m.id] = marker;
       });
 
@@ -357,7 +360,7 @@ export default {
       });
 
       if (validCount > 0 && firstLoad) {
-        const bounds = this.markersLayer.getBounds();
+        const bounds = window.L.featureGroup(this.markers).getBounds();
         if (validCount === 1) {
           // 单点：怼到 OSM 最大安全层级（街道级视野）
           this.map.setView(bounds.getCenter(), 18);
@@ -467,29 +470,7 @@ export default {
   border: 2px solid white;
 }
 
-/* ── MarkerCluster 战术雷达视觉覆盖 ── */
-/* 强制剥离默认的半透明廉价双层背景 */
-.marker-cluster-small,
-.marker-cluster-medium,
-.marker-cluster-large {
-  background-color: transparent !important;
-}
 
-/* 重塑核心聚合点的视觉风格：科技绿 + 荧光阴影 + 极客字体 */
-.marker-cluster-small div,
-.marker-cluster-medium div,
-.marker-cluster-large div {
-  background-color: #0f172a !important;
-  color: #10b981 !important;
-  border: 2px solid #10b981 !important;
-  box-shadow: 0 0 12px rgba(16, 185, 129, 0.6) !important;
-  border-radius: 50% !important;
-  font-weight: bold !important;
-  font-family: 'Courier New', Courier, monospace !important;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-}
 </style>
 <style scoped>
 .geomap-panel {
