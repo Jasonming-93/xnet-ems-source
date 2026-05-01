@@ -280,49 +280,50 @@ export default {
               const dataCableDisplay = m.data_cable_type || '无 / 默认';
               const powerCableDisplay = m.power_cable_type || '无 / 默认';
 
-              // 定制 Leaflet Popup 样式，覆盖默认白底
-              const statusDotColor = isNodeDown ? '#dc3545' : '#198754';
-              const statusText = isNodeDown ? '节点异常' : '运行正常';
-              const hostHref = hostVal && hostVal.startsWith('http') ? hostVal : (hostVal ? 'http://' + hostVal : '#');
+              // 定制 Leaflet Popup 样式，极致精致降维版
               const popupContent = `
-                  <div style="font-family: system-ui, -apple-system, sans-serif; min-width: 220px; border-radius: 6px; overflow: hidden;">
-                      <!-- 头部：暗黑高亮 + 状态呼吸指示灯 -->
-                      <div style="background: #1e1e2d; color: #fff; padding: 12px 15px;">
-                          <div style="font-size: 15px; font-weight: bold; line-height: 1.3; word-break: break-all;">${m.name}</div>
-                          <div style="display: flex; align-items: center; gap: 6px; margin-top: 7px;">
-                              <div style="width: 8px; height: 8px; border-radius: 50%; background-color: ${statusDotColor}; flex-shrink: 0;"></div>
-                              <span style="font-size: 11px; color: #a1a5b7;">${statusText} &nbsp;·&nbsp; ${roleName}</span>
+                  <div style="font-family: system-ui, -apple-system, sans-serif; min-width: 170px; margin: 0; box-shadow: 0 4px 15px rgba(0,0,0,0.2); border-radius: 6px; overflow: hidden; background: #fff;">
+                      <!-- 头部：缩小高度，缩小字体 -->
+                      <div style="background: #1e1e2d; color: #fff; padding: 10px 14px;">
+                          <div style="font-size: 14px; font-weight: bold; line-height: 1.1; word-break: break-all;">${m.name}</div>
+                          <div style="font-size: 11px; color: #a1a5b7; margin-top: 4px; display: flex; align-items: center; gap: 3px;">
+                              <span style="width: 7px; height: 7px; border-radius: 50%; background: ${isNodeDown ? '#dc3545' : '#198754'};"></span>
+                              ${isNodeDown ? '节点异常' : '运行正常'} · ${roleName}
                           </div>
                       </div>
                       
-                      <!-- 主体：物资与设备参数 -->
-                      <div style="padding: 12px 15px; background: #fff;">
-                          <table style="width: 100%; font-size: 13px; color: #3f4254; border-collapse: collapse;">
+                      <!-- 主体：参数表压缩间距，缩小字体 -->
+                      <div style="padding: 10px 14px;">
+                          <table style="width: 100%; font-size: 12px; color: #3f4254; border-collapse: collapse;">
                               <tr>
-                                  <td style="padding: 5px 0; color: #7e8299; width: 70px; border-bottom: 1px dashed #eff2f5;">管理后台</td>
-                                  <td style="padding: 5px 0; font-weight: 500; word-break: break-all; border-bottom: 1px dashed #eff2f5;"><a href="${hostHref}" target="_blank" style="color: #009ef7; text-decoration: none; font-weight: 700;">${hostDisplay} ↗</a></td>
+                                  <td style="padding: 4px 0; color: #7e8299; width: 60px; border-bottom: 1px dashed #eff2f5;">管理后台</td>
+                                  <td style="padding: 4px 0; font-weight: 500; border-bottom: 1px dashed #eff2f5;">
+                                      <a href="${hostHref}" target="_blank" style="color: #009ef7; text-decoration: none; font-weight: bold; font-family: monospace;">${hostDisplay} ↗</a>
+                                  </td>
                               </tr>
                               <tr>
-                                  <td style="padding: 5px 0; color: #7e8299; border-bottom: 1px dashed #eff2f5;">数据链路</td>
-                                  <td style="padding: 5px 0; font-weight: 500; border-bottom: 1px dashed #eff2f5;">${dataCableDisplay}</td>
+                                  <td style="padding: 4px 0; color: #7e8299; border-bottom: 1px dashed #eff2f5;">数据链路</td>
+                                  <td style="padding: 4px 0; font-weight: 500; border-bottom: 1px dashed #eff2f5;">${dataCableDisplay}</td>
                               </tr>
                               <tr>
-                                  <td style="padding: 5px 0; color: #7e8299; border-bottom: 1px dashed #eff2f5;">供电链路</td>
-                                  <td style="padding: 5px 0; font-weight: 500; border-bottom: 1px dashed #eff2f5;">${powerCableDisplay}</td>
+                                  <td style="padding: 4px 0; color: #7e8299; border-bottom: 1px dashed #eff2f5;">供电链路</td>
+                                  <td style="padding: 4px 0; font-weight: 500; border-bottom: 1px dashed #eff2f5;">${powerCableDisplay}</td>
                               </tr>
                               <tr>
-                                  <td style="padding: 5px 0; color: #7e8299;">MAC地址</td>
-                                  <td style="padding: 5px 0; font-weight: 600; font-family: monospace; font-size: 12px; color: #5e6278;">${macDisplay}</td>
+                                  <td style="padding: 4px 0; color: #7e8299;">MAC地址</td>
+                                  <td style="padding: 4px 0; font-weight: 600; font-family: monospace; color: #5e6278;">${macDisplay}</td>
                               </tr>
                           </table>
                           
-                          <!-- 底部导航按钮：深色工业风 flex 居中按钮 -->
-                          <a href="https://www.google.com/maps/search/?api=1&query=${m.latitude},${m.longitude}" target="_blank" 
-                             style="display: flex; align-items: center; justify-content: center; gap: 6px; margin-top: 12px; padding: 10px;
-                                    background: #1e1e2d; color: #fff; border-radius: 4px; text-decoration: none; 
-                                    font-size: 12px; font-weight: 600;">
-                              🧭 导航至此地点
-                          </a>
+                          <!-- 底部：暗色高级扁平按钮 -->
+                          <div style="margin-top: 10px;">
+                              <a href="https://www.google.com/maps/search/?api=1&query=${m.latitude},${m.longitude}" target="_blank" 
+                                 style="display: block; width: 100%; background-color: #1e1e2d; color: #fff; 
+                                        text-align: center; padding: 7px 0; border-radius: 4px; text-decoration: none; 
+                                        font-size: 12px; font-weight: 600;">
+                                  🧭 导航至此地点
+                              </a>
+                          </div>
                       </div>
                   </div>
               `;
