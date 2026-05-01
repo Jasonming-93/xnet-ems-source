@@ -250,40 +250,38 @@ export default {
 
               const isNodeDown = Number(currentStatus) === 0 || Number(currentStatus) === 2 || Number(currentStatus) === 3;
 
-              // --- 1. 角色判定与免死金牌 ---
-              let role = m.device_role || 'standard';
-              // [战术升级]：兼容 Uptime Kuma 原生标签 (Tags)
-              if (m.tags && Array.isArray(m.tags)) {
-                  const tagStr = JSON.stringify(m.tags).toLowerCase();
-                  if (tagStr.includes('starlink')) role = 'starlink';
-                  else if (tagStr.includes('power_node')) role = 'power_node';
-                  else if (tagStr.includes('ring_switch')) role = 'ring_switch';
-              }
-              const roleMap = { 'power_node': '⚡ 独立供电', 'ring_switch': '🟣 全光环网', 'starlink': '🛰️ 星链终端', 'standard': '🟢 标准接入' };
+              // --- 1. 角色判定与免死金牌 (纯净版：完全依赖 device_role) ---
+              const role = m.device_role || 'standard';
+              const roleMap = { 'power_node': '⚡ 独立供电', 'ring_switch': '🟣 交换机节点', 'starlink': '🛰️ 星链终端', 'standard': '📶 接入节点' };
               const roleName = roleMap[role] || '未知设备';
 
-              // [战术核心]：电源和傻瓜交换机作为哑设备，授予免死金牌，地图上永远不闪红灯
+              // 哑设备免死金牌：电源和交换机不参与断网红点闪烁
               const isPassiveDevice = (role === 'power_node' || role === 'ring_switch');
-              const displayNodeDown = isPassiveDevice ? false : isNodeDown;
+              const displayNodeDown = isPassiveDevice ? false : isNodeDown; 
 
-              // --- 2. 动态图标渲染 ---
+              // --- 2. 动态图标定制渲染 ---
               let iconHtml = ''; let iSize = [8, 8]; let iAnchor = [4, 4];
 
               if (role === 'power_node') {
-                  iconHtml = `<div style="width: 16px; height: 16px; background: #ffc107; border-radius: 4px; display: flex; align-items: center; justify-content: center; font-size: 11px; font-weight: bold; color: black; border: 1.5px solid white; box-shadow: 0 0 5px rgba(0,0,0,0.5);">⚡</div>`;
-                  iSize = [16, 16]; iAnchor = [8, 8];
+                  // 电源：黄底闪电方块
+                  iconHtml = `<div style="width: 18px; height: 18px; background: #ffc107; border-radius: 4px; display: flex; align-items: center; justify-content: center; font-size: 12px; font-weight: bold; color: black; border: 1.5px solid white; box-shadow: 0 2px 4px rgba(0,0,0,0.4);">⚡</div>`;
+                  iSize = [18, 18]; iAnchor = [9, 9];
               } else if (role === 'ring_switch') {
-                  iconHtml = `<div style="width: 16px; height: 16px; background: #6f42c1; border-radius: 50%; border: 1.5px solid white; box-shadow: 0 0 8px #6f42c1;"></div>`;
+                  // 交换机：紫色发光圆点 (极简风)
+                  iconHtml = `<div style="width: 16px; height: 16px; background: #a200ff; border-radius: 50%; border: 1.5px solid white; box-shadow: 0 0 8px rgba(162, 0, 255, 0.8);"></div>`;
                   iSize = [16, 16]; iAnchor = [8, 8];
               } else if (role === 'starlink') {
-                  const slColor = displayNodeDown ? '#dc3545' : '#1e1e2d';
+                  // 星链：深色大圆卫星
+                  const slColor = displayNodeDown ? '#dc3545' : '#1e1e2d'; 
                   const animClass = displayNodeDown ? 'xnet-anim-down' : '';
-                  iconHtml = `<div class="${animClass}" style="width: 22px; height: 22px; background: ${slColor}; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 12px; color: white; border: 1.5px solid white; box-shadow: 0 2px 6px rgba(0,0,0,0.4);">🛰️</div>`;
-                  iSize = [22, 22]; iAnchor = [11, 11];
+                  iconHtml = `<div class="${animClass}" style="width: 24px; height: 24px; background: ${slColor}; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 13px; color: white; border: 1.5px solid white; box-shadow: 0 2px 6px rgba(0,0,0,0.4);">🛰️</div>`;
+                  iSize = [24, 24]; iAnchor = [12, 12];
               } else {
-                  const dotColor = displayNodeDown ? '#dc3545' : '#198754';
+                  // AP / 普通节点：复刻高德风格的绿色/红色倒水滴气泡 + WiFi 图标
+                  const dotColor = displayNodeDown ? '#dc3545' : '#5cb85c';
                   const animClass = displayNodeDown ? 'xnet-anim-down' : '';
-                  iconHtml = `<div class="${animClass}" style="width: 8px; height: 8px; background-color: ${dotColor}; border-radius: 50%; border: 1.5px solid white; box-sizing: border-box; box-shadow: 0 1px 3px rgba(0,0,0,0.3);"></div>`;
+                  iconHtml = `<div class="${animClass}" style="position: relative; width: 28px; height: 36px; filter: drop-shadow(0px 3px 4px rgba(0,0,0,0.4));"><div style="position: absolute; top: 0; left: 2px; width: 24px; height: 24px; background: ${dotColor}; border: 2px solid white; border-radius: 50% 50% 50% 0; transform: rotate(-45deg);"></div><svg style="position: absolute; top: 5px; left: 6px; width: 16px; height: 16px; fill: white; z-index: 2;" viewBox="0 0 24 24"><path d="M12 21L15.6 16.2C14.6 15.45 13.35 15 12 15C10.65 15 9.4 15.45 8.4 16.2L12 21ZM12 3C7.95 3 4.21 4.34 1.2 6.6L3 9C5.5 7.12 8.62 6 12 6C15.38 6 18.5 7.12 21 9L22.8 6.6C19.79 4.34 16.05 3 12 3ZM12 9C9.3 9 6.81 9.89 4.8 11.4L6.6 13.8C8.1 12.67 9.97 12 12 12C14.03 12 15.9 12.67 17.4 13.8L19.2 11.4C17.19 9.89 14.7 9 12 9Z"/></svg></div>`;
+                  iSize = [28, 36]; iAnchor = [14, 36]; // 锚点精准落在水滴的尖端处
               }
 
               // --- 3. 动态拼接物资卡片 (智能做减法) ---
