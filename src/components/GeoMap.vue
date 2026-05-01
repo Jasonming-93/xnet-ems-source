@@ -259,35 +259,38 @@ export default {
               const isPassiveDevice = (role === 'power_node' || role === 'ring_switch');
               const displayNodeDown = isPassiveDevice ? false : isNodeDown; 
 
-              // --- 2. 动态图标定制渲染 (全局 UI 瘦身 + 纯圆呼吸灯重构) ---
+              // --- 2. 动态图标定制渲染 (全局 UI 极致精修 + 纯圆发光重构) ---
               let iconHtml = ''; let iSize = [8, 8]; let iAnchor = [4, 4];
 
               if (role === 'power_node') {
-                  // 电源：14x14 精致小巧
-                  iconHtml = `<div style="width: 14px; height: 14px; background: #ffc107; border-radius: 3px; display: flex; align-items: center; justify-content: center; font-size: 10px; font-weight: bold; color: black; border: 1px solid white; box-shadow: 0 1px 3px rgba(0,0,0,0.4);">⚡</div>`;
+                  // 电源：14x14 精致小巧的黄底方块
+                  iconHtml = `<div style="width: 14px; height: 14px; background: #ffc107; border-radius: 3px; display: flex; align-items: center; justify-content: center; font-size: 10px; font-weight: bold; color: black; border: 1.5px solid white; box-shadow: 0 1px 3px rgba(0,0,0,0.4);">⚡</div>`;
                   iSize = [14, 14]; iAnchor = [7, 7];
               } else if (role === 'ring_switch') {
-                  // 交换机：12x12 紫色发光圆点
-                  iconHtml = `<div style="width: 12px; height: 12px; background: #a200ff; border-radius: 50%; border: 1px solid white; box-shadow: 0 0 6px rgba(162, 0, 255, 0.8);"></div>`;
+                  // 交换机：12x12 纯紫圆点极简风
+                  iconHtml = `<div style="width: 12px; height: 12px; background: #a200ff; border-radius: 50%; border: 1.5px solid white; box-shadow: 0 0 6px rgba(162, 0, 255, 0.8);"></div>`;
                   iSize = [12, 12]; iAnchor = [6, 6];
               } else if (role === 'starlink') {
-                  // 星链：20x20 深色卫星圆
+                  // 星链：18x18 深色卫星，避免喧宾夺主
                   const slColor = displayNodeDown ? '#dc3545' : '#1e1e2d'; 
                   const animClass = displayNodeDown ? 'xnet-anim-down' : '';
-                  iconHtml = `<div class="${animClass}" style="width: 20px; height: 20px; background: ${slColor}; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 11px; color: white; border: 1px solid white; box-shadow: 0 1px 4px rgba(0,0,0,0.4);">🛰️</div>`;
-                  iSize = [20, 20]; iAnchor = [10, 10];
+                  iconHtml = `<div class="${animClass}" style="width: 18px; height: 18px; background: ${slColor}; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 10px; color: white; border: 1.5px solid white; box-shadow: 0 1px 4px rgba(0,0,0,0.4);">🛰️</div>`;
+                  iSize = [18, 18]; iAnchor = [9, 9];
               } else {
-                  // AP / 普通节点：纯 SVG 水滴气泡，呼吸灯单独用圆 div 彻底修复方形红圈
+                  // AP / 普通节点：纯正 SVG 经典水滴气泡 (精缩至 18x26)
                   const dotColor = displayNodeDown ? '#dc3545' : '#5cb85c';
-                  const glowHtml = displayNodeDown ? `<div class="xnet-anim-down" style="position: absolute; top: 0; left: 0; width: 20px; height: 20px; background: ${dotColor}; border-radius: 50%;"></div>` : '';
-                  iconHtml = `<div style="position: relative; width: 20px; height: 28px;">
+                  // 【核心修复】：剥离呼吸灯层，使用绝对正圆形 div 垫底，彻底消除方形红框阴影！
+                  const glowHtml = displayNodeDown ? `<div class="xnet-anim-down" style="position: absolute; top: 0; left: 0; width: 18px; height: 18px; background: ${dotColor}; border-radius: 50%;"></div>` : '';
+                  iconHtml = `<div style="position: relative; width: 18px; height: 26px;">
                       ${glowHtml}
-                      <svg width="20" height="28" viewBox="0 0 24 34" style="position: absolute; top: 0; left: 0; filter: drop-shadow(0px 2px 3px rgba(0,0,0,0.4)); z-index: 2;">
-                          <path d="M12 0C5.373 0 0 5.373 0 12c0 7.5 12 22 12 22s12-14.5 12-22c0-6.627-5.373-12-12-12z" fill="${dotColor}" stroke="white" stroke-width="1.5"/>
-                          <path d="M12 17l2.4-1.6c-0.67-0.5-1.5-0.8-2.4-0.8s-1.73 0.3-2.4 0.8L12 17zM12 9c-1.8 0-3.46 0.6-4.8 1.6l1.2 1.6c1.03-0.75 2.29-1.2 3.6-1.2s2.57 0.45 3.6 1.2l1.2-1.6c-1.34-1-3-1.6-4.8-1.6zM12 5c-3.1 0-5.9 1.1-8.1 3l1.2 1.6c1.8-1.4 4.15-2.2 6.9-2.2s5.1 0.8 6.9 2.2l1.2-1.6c-2.2-1.9-5-3-8.1-3z" fill="white"/>
+                      <svg width="18" height="26" viewBox="0 0 24 35" style="position: absolute; top: 0; left: 0; filter: drop-shadow(0px 2px 3px rgba(0,0,0,0.4)); z-index: 2;">
+                          <path d="M12 1.5C6.2 1.5 1.5 6.2 1.5 12c0 7.5 10.5 21.5 10.5 21.5s10.5-14 10.5-21.5C22.5 6.2 17.8 1.5 12 1.5z" fill="${dotColor}" stroke="white" stroke-width="2.5"/>
+                          <g transform="translate(12, 11) scale(0.6) translate(-12, -12)">
+                              <path d="M12 18l2.4-1.6c-0.67-0.5-1.5-0.8-2.4-0.8s-1.73 0.3-2.4 0.8L12 18zM12 10c-1.8 0-3.46 0.6-4.8 1.6l1.2 1.6c1.03-0.75 2.29-1.2 3.6-1.2s2.57 0.45 3.6 1.2l1.2-1.6c-1.34-1-3-1.6-4.8-1.6zM12 6c-3.1 0-5.9 1.1-8.1 3l1.2 1.6c1.8-1.4 4.15-2.2 6.9-2.2s5.1 0.8 6.9 2.2l1.2-1.6c-2.2-1.9-5-3-8.1-3z" fill="white"/>
+                          </g>
                       </svg>
                   </div>`;
-                  iSize = [20, 28]; iAnchor = [10, 28]; // 锚点精确对齐水滴底部尖端
+                  iSize = [18, 26]; iAnchor = [9, 26]; // 锚点严格对齐水滴最底部尖峰
               }
 
               // --- 3. 动态拼接物资卡片 (智能做减法) ---
