@@ -227,134 +227,113 @@ export default {
       let validCount = 0;
       const monitorArray = Array.isArray(this.monitors) ? this.monitors : Object.values(this.monitors || {});
       
-      monitorArray.forEach((m) => {
-        try {
-        const lat = parseFloat(m.latitude);
-        const lng = parseFloat(m.longitude);
-        if (isNaN(lat) || isNaN(lng)) {
-          return;
-        }
-
-        validCount++;
-
-        let currentStatus = m.status;
-        if (
-          this.$root &&
-          this.$root.publicLastHeartbeatList &&
-          this.$root.publicLastHeartbeatList[m.id]
-        ) {
-          currentStatus = this.$root.publicLastHeartbeatList[m.id].status;
-        }
-
-        const isNodeDown = Number(currentStatus) === 0 || Number(currentStatus) === 2 || Number(currentStatus) === 3;
-        const role = m.device_role || 'standard';
-
-        let iconHtml = '';
-        let iSize = [12, 12];
-        let iAnchor = [6, 6];
-
-        if (role === 'power_node') {
-            iconHtml = `<div style="width: 20px; height: 20px; background-color: #ffc107; border-radius: 4px; display: flex; align-items: center; justify-content: center; font-size: 12px; font-weight: bold; color: black; border: 1px solid white; box-shadow: 0 0 4px rgba(0,0,0,0.5); box-sizing: border-box;">⚡</div>`;
-            iSize = [20, 20];
-            iAnchor = [10, 10];
-        } else if (role === 'ring_switch') {
-            iconHtml = `<div style="width: 20px; height: 20px; background-color: #6f42c1; border-radius: 50%; border: 2px solid white; box-shadow: 0 0 8px #6f42c1; box-sizing: border-box;"></div>`;
-            iSize = [20, 20];
-            iAnchor = [10, 10];
-        } else {
-            // standard 普通节点 (绿点/红点)
-            const dotColor = isNodeDown ? '#dc3545' : '#198754';
-            const animClass = isNodeDown ? 'xnet-anim-down' : '';
-            iconHtml = `<div class="${animClass}" style="width: 12px; height: 12px; background-color: ${dotColor}; border-radius: 50%; border: 1px solid white; box-sizing: border-box; box-shadow: 0 1px 3px rgba(0,0,0,0.3);"></div>`;
-            iSize = [12, 12];
-            iAnchor = [6, 6];
-        }
-
-        const customIcon = window.L.divIcon({
-            className: '', // 极其关键：必须置空，清空所有外部 CSS 干扰！
-            html: iconHtml,
-            iconSize: iSize,
-            iconAnchor: iAnchor,
-            popupAnchor: [0, -iAnchor[1]]
-        });
-
-        const markerName = m.name || m.hostname || '未知节点';
-        const marker = window.L.marker([lat, lng], { icon: customIcon })
-            .bindTooltip(markerName, { direction: 'top', offset: [0, -10] })
-            .addTo(this.map);
-        this.markers.push(marker);
-        markerInstances[m.id] = marker;
-        } catch (err) {
-            console.error("渲染异常已被隔离:", err);
-        }
-      });
-
-      // 绘制物理拓扑线 (Data & Power)
-      try {
-        // 如果有全局 $root.monitorList 则合并查找源，增强跨级节点的可见性
-        let searchArray = monitorArray;
-        if (this.$root && this.$root.monitorList) {
-           const rootArray = Array.isArray(this.$root.monitorList) ? this.$root.monitorList : Object.values(this.$root.monitorList);
-           searchArray = [...searchArray, ...rootArray];
-        }
-
-        monitorArray.forEach((m) => {
-          if (!m.latitude || !m.longitude) return;
-
-          // 查找数据上游
-          if (m.upstream_data_id) {
-            const parent = searchArray.find(x => x.id == m.upstream_data_id);
-
-            if (parent && parent.latitude && parent.longitude && m.latitude && m.longitude) {
-                // 决定颜色逻辑 (保留之前的判断)
-                let parentStatus = parent.status;
-                if (this.$root && this.$root.publicLastHeartbeatList && this.$root.publicLastHeartbeatList[parent.id]) {
-                    parentStatus = this.$root.publicLastHeartbeatList[parent.id].status;
-                }
-                const isNodeDown = Number(currentStatus) === 0 || Number(currentStatus) === 2 || Number(currentStatus) === 3;
-                const isParentDown = Number(parentStatus) === 0 || Number(parentStatus) === 2 || Number(parentStatus) === 3;
-                const isLineDown = isNodeDown || isParentDown; // 链路两端任一宕机，视路线路断开
-                
-                let lineColor = '#198754'; 
-                if (isLineDown) {
-                    lineColor = '#dc3545'; // 警报红
-                } else if (m.data_cable_type && m.data_cable_type.includes('光缆')) {
-                    lineColor = '#fd7e14';
-                } else if (m.data_cable_type && m.data_cable_type.includes('网线')) {
-                    lineColor = '#0d6efd';
-                }
-                
-                const line = window.L.polyline([
-                    [parent.latitude, parent.longitude],
-                    [m.latitude, m.longitude]
-                ], { 
-                    color: lineColor, 
-                    weight: isLineDown ? 2 : 3, 
-                    dashArray: isLineDown ? '5,8' : '' // 宕机时变为呼吸虚线
-                }).addTo(this.map);
-                this.topologyLines.push(line);
-            }
-          }
-
-          // 独立供电链路
-          if (m.upstream_power_id) {
-            const powerParent = searchArray.find(x => x.id == m.upstream_power_id);
-            if (powerParent && powerParent.latitude && powerParent.longitude && m.latitude && m.longitude) {
-              const line = window.L.polyline([
-                [powerParent.latitude, powerParent.longitude], 
-                [m.latitude, m.longitude]
-              ], {
-                color: "#ffc107",
-                dashArray: "10, 10",
-                weight: 2
-              }).addTo(this.map);
-              this.topologyLines.push(line);
-            }
-          }
-        });
-      } catch (e) {
-        console.error("画线失败", e);
+      let searchArray = monitorArray;
+      if (this.$root && this.$root.monitorList) {
+          const rootArray = Array.isArray(this.$root.monitorList) ? this.$root.monitorList : Object.values(this.$root.monitorList);
+          searchArray = [...searchArray, ...rootArray];
       }
+
+      monitorArray.forEach(m => {
+          try {
+              if (!m.latitude || !m.longitude) return; // 坐标安全屏障
+              
+              // 1. 提取真实状态
+              let currentStatus = m.status;
+              if (this.$root && this.$root.publicLastHeartbeatList && this.$root.publicLastHeartbeatList[m.id]) {
+                  currentStatus = this.$root.publicLastHeartbeatList[m.id].status;
+              } else if (this.$root && this.$root.lastHeartbeatList && this.$root.lastHeartbeatList[m.id]) {
+                  currentStatus = this.$root.lastHeartbeatList[m.id].status;
+              }
+              
+              const isNodeDown = Number(currentStatus) === 0 || Number(currentStatus) === 2 || Number(currentStatus) === 3;
+              const role = m.device_role || 'standard';
+              let iconHtml = ''; let iSize = [12, 12]; let iAnchor = [6, 6];
+              
+              // 2. 构建多态图标
+              if (role === 'power_node') {
+                  iconHtml = `<div style="width: 20px; height: 20px; background-color: #ffc107; border-radius: 4px; display: flex; align-items: center; justify-content: center; font-size: 12px; font-weight: bold; color: black; border: 1px solid white; box-shadow: 0 0 4px rgba(0,0,0,0.5); box-sizing: border-box;">⚡</div>`;
+                  iSize = [20, 20]; iAnchor = [10, 10];
+              } else if (role === 'ring_switch') {
+                  iconHtml = `<div style="width: 20px; height: 20px; background-color: #6f42c1; border-radius: 50%; border: 2px solid white; box-shadow: 0 0 8px #6f42c1; box-sizing: border-box;"></div>`;
+                  iSize = [20, 20]; iAnchor = [10, 10];
+              } else {
+                  const dotColor = isNodeDown ? '#dc3545' : '#198754';
+                  const animClass = isNodeDown ? 'xnet-anim-down' : '';
+                  iconHtml = `<div class="${animClass}" style="width: 12px; height: 12px; background-color: ${dotColor}; border-radius: 50%; border: 1px solid white; box-sizing: border-box; box-shadow: 0 1px 3px rgba(0,0,0,0.3);"></div>`;
+              }
+              
+              // 3. 构建安全的高级气泡 (Popup) - 抛弃 $t 翻译，直接注入原生 HTML
+              const macVal = m.macAddress || m.mac_address || m.mac;
+              const macStr = macVal ? `<br><b>MAC:</b> ${macVal}` : '';
+              const hostVal = m.hostname || m.ip || m.url;
+              const hostStr = hostVal && hostVal !== "https://" && hostVal !== "http://" ? `<br><b>IP/Host:</b> ${hostVal}` : '';
+              const gmapsLink = `https://www.google.com/maps/search/?api=1&query=${m.latitude},${m.longitude}`;
+              const popupContent = `
+                  <div style="font-size: 14px; min-width: 180px; font-family: sans-serif;">
+                      <b style="font-size: 16px; color: #333;">${m.name || '未知节点'}</b>
+                      ${hostStr}
+                      ${macStr}
+                      <hr style="margin: 8px 0; border: 0; border-top: 1px solid #ccc;">
+                      <a href="${gmapsLink}" target="_blank" style="color: #0d6efd; text-decoration: none; font-weight: bold; display: flex; align-items: center; gap: 5px;">
+                          📍 谷歌地图精准定位
+                      </a>
+                  </div>
+              `;
+
+              const customIcon = window.L.divIcon({ className: '', html: iconHtml, iconSize: iSize, iconAnchor: iAnchor });
+              const marker = window.L.marker([m.latitude, m.longitude], { icon: customIcon })
+                  .bindPopup(popupContent) // 绑定安全气泡
+                  .addTo(this.map);
+              this.markers.push(marker);
+              markerInstances[m.id] = marker;
+
+              // 4. 彻底恢复物理链路飞线逻辑
+              if (m.upstream_data_id) {
+                  const parent = searchArray.find(x => x.id == m.upstream_data_id);
+                  if (parent && parent.latitude && parent.longitude) {
+                      let pStatus = parent.status;
+                      if (this.$root && this.$root.publicLastHeartbeatList && this.$root.publicLastHeartbeatList[parent.id]) pStatus = this.$root.publicLastHeartbeatList[parent.id].status;
+                      else if (this.$root && this.$root.lastHeartbeatList && this.$root.lastHeartbeatList[parent.id]) pStatus = this.$root.lastHeartbeatList[parent.id].status;
+                      
+                      const isParentDown = Number(pStatus) === 0 || Number(pStatus) === 2 || Number(pStatus) === 3;
+                      const isLineDown = isNodeDown || isParentDown;
+                      
+                      let lineColor = '#198754'; 
+                      if (isLineDown) lineColor = '#dc3545';
+                      else if (m.data_cable_type && m.data_cable_type.includes('光缆')) lineColor = '#fd7e14';
+                      else if (m.data_cable_type && m.data_cable_type.includes('网线')) lineColor = '#0d6efd';
+                      
+                      const line = window.L.polyline([
+                          [parent.latitude, parent.longitude],
+                          [m.latitude, m.longitude]
+                      ], { 
+                          color: lineColor, 
+                          weight: isLineDown ? 2 : 3, 
+                          dashArray: isLineDown ? '5,8' : '' 
+                      }).addTo(this.map);
+                      this.topologyLines.push(line);
+                  }
+              }
+
+              // 独立供电链路
+              if (m.upstream_power_id) {
+                  const powerParent = searchArray.find(x => x.id == m.upstream_power_id);
+                  if (powerParent && powerParent.latitude && powerParent.longitude) {
+                      const line = window.L.polyline([
+                          [powerParent.latitude, powerParent.longitude], 
+                          [m.latitude, m.longitude]
+                      ], {
+                          color: "#ffc107",
+                          dashArray: "10, 10",
+                          weight: 2
+                      }).addTo(this.map);
+                      this.topologyLines.push(line);
+                  }
+              }
+          } catch (err) {
+              console.error("单个节点渲染异常:", err);
+          }
+      });
 
       if (firstLoad) {
         if (this.markers && this.markers.length > 0) {
