@@ -6,7 +6,7 @@
                 <div class="shadow-box shadow-box-with-fixed-bottom-bar">
                     <div class="row">
                         <div class="col-md-6">
-                            <h2 class="mb-2">{{ $t("General") }}</h2>
+                            <h2 class="mb-2">物质资产信息</h2>
 
                             <i18n-t
                                 v-if="monitor.type === 'globalping'"
