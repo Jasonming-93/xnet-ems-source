@@ -237,56 +237,45 @@ export default {
 
       monitorArray.forEach(m => {
           try {
-              if (!m.latitude || !m.longitude) return; // 坐标安全屏障
-              
-              // 1. 提取真实状态
+              // [坐标防雷针]：没有坐标的孤儿节点直接跳过，保护大盘不崩！
+              if (!m.latitude || !m.longitude) return;
+
+              // [状态深度索敌]
               let currentStatus = m.status;
               if (this.$root && this.$root.publicLastHeartbeatList && this.$root.publicLastHeartbeatList[m.id]) {
                   currentStatus = this.$root.publicLastHeartbeatList[m.id].status;
               } else if (this.$root && this.$root.lastHeartbeatList && this.$root.lastHeartbeatList[m.id]) {
                   currentStatus = this.$root.lastHeartbeatList[m.id].status;
               }
-              
+
               const isNodeDown = Number(currentStatus) === 0 || Number(currentStatus) === 2 || Number(currentStatus) === 3;
+
+              // --- 图标渲染与 Popup 逻辑 ---
               const role = m.device_role || 'standard';
               let iconHtml = ''; let iSize = [8, 8]; let iAnchor = [4, 4];
-              
-              // 2. 构建多态图标
+              const roleMap = { 'power_node': '⚡ 独立供电', 'ring_switch': '🟣 全光环网', 'standard': '🟢 标准接入' };
+              const roleName = roleMap[role] || '未知设备';
+              const rawHost = String(m.hostname || m.url || '');
+              const safeUrl = rawHost ? (rawHost.startsWith('http') ? rawHost : 'http://' + rawHost) : 'javascript:void(0);';
+              const macDisplay = m.mac || m.macAddress || m.mac_address || '未录入';
+              const hostDisplay = rawHost.replace(/https?:\/\//, '') || '未配置';
+              const dataCableDisplay = m.data_cable_type || '无';
+              const powerCableDisplay = m.power_cable_type || '无';
+
               if (role === 'power_node') {
-                  iconHtml = `<div style="width: 20px; height: 20px; background-color: #ffc107; border-radius: 4px; display: flex; align-items: center; justify-content: center; font-size: 12px; font-weight: bold; color: black; border: 1px solid white; box-shadow: 0 0 4px rgba(0,0,0,0.5); box-sizing: border-box;">⚡</div>`;
-                  iSize = [20, 20]; iAnchor = [10, 10];
+                  iconHtml = `<div style="width: 16px; height: 16px; background: #ffc107; border-radius: 4px; display: flex; align-items: center; justify-content: center; font-size: 11px; font-weight: bold; color: black; border: 1.5px solid white; box-shadow: 0 0 5px rgba(0,0,0,0.5);">⚡</div>`;
+                  iSize = [16, 16]; iAnchor = [8, 8];
               } else if (role === 'ring_switch') {
-                  iconHtml = `<div style="width: 20px; height: 20px; background-color: #6f42c1; border-radius: 50%; border: 2px solid white; box-shadow: 0 0 8px #6f42c1; box-sizing: border-box;"></div>`;
-                  iSize = [20, 20]; iAnchor = [10, 10];
+                  iconHtml = `<div style="width: 16px; height: 16px; background: #6f42c1; border-radius: 50%; border: 1.5px solid white; box-shadow: 0 0 8px #6f42c1;"></div>`;
+                  iSize = [16, 16]; iAnchor = [8, 8];
               } else {
                   const dotColor = isNodeDown ? '#dc3545' : '#198754';
                   const animClass = isNodeDown ? 'xnet-anim-down' : '';
-                  // 小尺寸 8x8 让拓扑线看起来是“穿过”节点而非“被压住”
-                  iconHtml = `<div class="${animClass}" style="width: 8px; height: 8px; background-color: ${dotColor}; border-radius: 50%; border: 1px solid white; box-sizing: border-box; box-shadow: 0 1px 3px rgba(0,0,0,0.3);"></div>`;
+                  iconHtml = `<div class="${animClass}" style="width: 8px; height: 8px; background-color: ${dotColor}; border-radius: 50%; border: 1.5px solid white; box-sizing: border-box; box-shadow: 0 1px 3px rgba(0,0,0,0.3);"></div>`;
               }
-              
-              // 3. 构建战区级高级气泡 (Popup) 
-              const roleMap = {
-                  'power_node': '⚡ 独立供电节点',
-                  'ring_switch': '🟣 全光环网交换机',
-                  'standard': '🟢 标准接入节点'
-              };
-              const roleName = roleMap[role] || '未知设备';
 
-              // 提取物资信息，如果为空则显示“未录入”以保持 UI 完整性
-              const macDisplay = m.macAddress || m.mac_address || m.mac || '未录入';
-              const hostVal = m.hostname || m.ip || m.url;
-              const hostDisplay = (hostVal && hostVal !== "https://" && hostVal !== "http://") ? hostVal : '未配置';
-              const dataCableDisplay = m.data_cable_type || '无 / 默认';
-              const powerCableDisplay = m.power_cable_type || '无 / 默认';
-
-              const rawHost = String(m.hostname || m.url || '');
-              const safeUrl = rawHost ? (rawHost.startsWith('http') ? rawHost : 'http://' + rawHost) : 'javascript:void(0);';
-
-              // 定制 Leaflet Popup 样式，极致精致降维版
               const popupContent = `
-                  <div style="font-family: system-ui, -apple-system, sans-serif; min-width: 170px; margin: 0; box-shadow: 0 4px 15px rgba(0,0,0,0.2); border-radius: 6px; overflow: hidden; background: #fff;">
-                      <!-- 头部：缩小高度，缩小字体 -->
+                  <div style="font-family: system-ui, -apple-system, sans-serif; min-width: 170px; margin: 0; background: #fff;">
                       <div style="background: #1e1e2d; color: #fff; padding: 10px 14px;">
                           <div style="font-size: 14px; font-weight: bold; line-height: 1.1; word-break: break-all;">${m.name}</div>
                           <div style="font-size: 11px; color: #a1a5b7; margin-top: 4px; display: flex; align-items: center; gap: 3px;">
@@ -294,104 +283,76 @@ export default {
                               ${isNodeDown ? '节点异常' : '运行正常'} · ${roleName}
                           </div>
                       </div>
-                      
-                      <!-- 主体：参数表压缩间距，缩小字体 -->
                       <div style="padding: 10px 14px;">
                           <table style="width: 100%; font-size: 12px; color: #3f4254; border-collapse: collapse;">
-                              <tr>
-                                  <td style="padding: 4px 0; color: #7e8299; width: 60px; border-bottom: 1px dashed #eff2f5;">管理后台</td>
-                                  <td style="padding: 4px 0; font-weight: 500; border-bottom: 1px dashed #eff2f5;">
-                                      <a href="${safeUrl}" target="_blank" style="color: #009ef7; text-decoration: none; font-weight: bold; font-family: monospace;">${hostDisplay} ↗</a>
-                                  </td>
-                              </tr>
-                              <tr>
-                                  <td style="padding: 4px 0; color: #7e8299; border-bottom: 1px dashed #eff2f5;">数据链路</td>
-                                  <td style="padding: 4px 0; font-weight: 500; border-bottom: 1px dashed #eff2f5;">${dataCableDisplay}</td>
-                              </tr>
-                              <tr>
-                                  <td style="padding: 4px 0; color: #7e8299; border-bottom: 1px dashed #eff2f5;">供电链路</td>
-                                  <td style="padding: 4px 0; font-weight: 500; border-bottom: 1px dashed #eff2f5;">${powerCableDisplay}</td>
-                              </tr>
-                              <tr>
-                                  <td style="padding: 4px 0; color: #7e8299;">MAC地址</td>
-                                  <td style="padding: 4px 0; font-weight: 600; font-family: monospace; color: #5e6278;">${macDisplay}</td>
-                              </tr>
+                              <tr><td style="padding: 4px 0; color: #7e8299; width: 60px; border-bottom: 1px dashed #eff2f5;">管理后台</td><td style="padding: 4px 0; font-weight: 500; border-bottom: 1px dashed #eff2f5;"><a href="${safeUrl}" target="_blank" style="color: #009ef7; text-decoration: none; font-weight: bold; font-family: monospace;">${hostDisplay} ↗</a></td></tr>
+                              <tr><td style="padding: 4px 0; color: #7e8299; border-bottom: 1px dashed #eff2f5;">数据链路</td><td style="padding: 4px 0; font-weight: 500; border-bottom: 1px dashed #eff2f5;">${dataCableDisplay}</td></tr>
+                              <tr><td style="padding: 4px 0; color: #7e8299; border-bottom: 1px dashed #eff2f5;">供电链路</td><td style="padding: 4px 0; font-weight: 500; border-bottom: 1px dashed #eff2f5;">${powerCableDisplay}</td></tr>
+                              <tr><td style="padding: 4px 0; color: #7e8299;">MAC地址</td><td style="padding: 4px 0; font-weight: 600; font-family: monospace; color: #5e6278;">${macDisplay}</td></tr>
                           </table>
-                          
-                          <!-- 底部：暗色高级扁平按钮 -->
                           <div style="margin-top: 10px;">
-                              <a href="https://www.google.com/maps/search/?api=1&query=${m.latitude},${m.longitude}" target="_blank" 
-                                 style="display: block; width: 100%; background-color: #1e1e2d; color: #fff; 
-                                        text-align: center; padding: 7px 0; border-radius: 4px; text-decoration: none; 
-                                        font-size: 12px; font-weight: 600;">
-                                  🧭 导航至此地点
-                              </a>
+                              <a href="https://www.google.com/maps/search/?api=1&query=${m.latitude},${m.longitude}" target="_blank" style="display: block; width: 100%; background-color: #1e1e2d; color: #fff; text-align: center; padding: 7px 0; border-radius: 4px; text-decoration: none; font-size: 12px; font-weight: 600;">🧭 导航至此地点</a>
                           </div>
                       </div>
-                  </div>
-              `;
+                  </div>`;
 
               const customIcon = window.L.divIcon({ className: '', html: iconHtml, iconSize: iSize, iconAnchor: iAnchor });
               const marker = window.L.marker([m.latitude, m.longitude], { icon: customIcon })
-                  .bindPopup(popupContent, { maxWidth: 300, minWidth: 250, className: 'xnet-custom-popup' })
+                  .bindPopup(popupContent, { maxWidth: 280, minWidth: 170, className: 'xnet-custom-popup' })
                   .addTo(this.map);
               this.markers.push(marker);
               markerInstances[m.id] = marker;
 
-              // 4. 彻底恢复物理链路飞线逻辑
+              // --- [重构 Phase 2 拓扑连线逻辑] ---
               if (m.upstream_data_id) {
-                  const parent = searchArray.find(x => x.id == m.upstream_data_id);
+                  const rootList = (this.$root && this.$root.monitorList) ? Object.values(this.$root.monitorList) : [];
+                  const upstreamArray = [...rootList, ...monitorArray];
+                  const parent = upstreamArray.find(x => x.id == m.upstream_data_id);
+
                   if (parent && parent.latitude && parent.longitude) {
                       let pStatus = parent.status;
                       if (this.$root && this.$root.publicLastHeartbeatList && this.$root.publicLastHeartbeatList[parent.id]) pStatus = this.$root.publicLastHeartbeatList[parent.id].status;
                       else if (this.$root && this.$root.lastHeartbeatList && this.$root.lastHeartbeatList[parent.id]) pStatus = this.$root.lastHeartbeatList[parent.id].status;
-                      
+
                       const isParentDown = Number(pStatus) === 0 || Number(pStatus) === 2 || Number(pStatus) === 3;
                       const isLineDown = isNodeDown || isParentDown;
-                      
-                      let lineColor = '#198754'; 
+
+                      let lineColor = '#198754';
                       if (isLineDown) lineColor = '#dc3545';
-                      else if (m.data_cable_type && m.data_cable_type.includes('光缆')) lineColor = '#fd7e14';
-                      else if (m.data_cable_type && m.data_cable_type.includes('网线')) lineColor = '#0d6efd';
-                      
-                      const line = window.L.polyline([
-                          [parent.latitude, parent.longitude],
-                          [m.latitude, m.longitude]
-                      ], { 
-                          color: lineColor, 
-                          weight: isLineDown ? 2 : 3, 
-                          dashArray: isLineDown ? '5,8' : '' 
-                      }).addTo(this.map);
+                      else if (dataCableDisplay.includes('光缆')) lineColor = '#fd7e14';
+                      else if (dataCableDisplay.includes('网线')) lineColor = '#0d6efd';
+
+                      const line = window.L.polyline(
+                          [[parent.latitude, parent.longitude], [m.latitude, m.longitude]],
+                          { color: lineColor, weight: isLineDown ? 2 : 3, dashArray: isLineDown ? '5,10' : '', opacity: 0.85 }
+                      ).addTo(this.map);
                       this.topologyLines.push(line);
                   }
               }
 
               // 独立供电链路
               if (m.upstream_power_id) {
-                  const powerParent = searchArray.find(x => x.id == m.upstream_power_id);
+                  const rootList2 = (this.$root && this.$root.monitorList) ? Object.values(this.$root.monitorList) : [];
+                  const powerParent = [...rootList2, ...monitorArray].find(x => x.id == m.upstream_power_id);
                   if (powerParent && powerParent.latitude && powerParent.longitude) {
-                      const line = window.L.polyline([
-                          [powerParent.latitude, powerParent.longitude], 
-                          [m.latitude, m.longitude]
-                      ], {
-                          color: "#ffc107",
-                          dashArray: "10, 10",
-                          weight: 2
-                      }).addTo(this.map);
+                      const line = window.L.polyline(
+                          [[powerParent.latitude, powerParent.longitude], [m.latitude, m.longitude]],
+                          { color: '#ffc107', dashArray: '10, 10', weight: 2, opacity: 0.8 }
+                      ).addTo(this.map);
                       this.topologyLines.push(line);
                   }
               }
           } catch (err) {
-              console.error("单个节点渲染异常:", err);
+              console.error(`节点 [${m.name}] 渲染异常，已被隔离:`, err);
           }
       });
 
+      // --- [强制视角对焦] ---
       if (firstLoad) {
         if (this.markers && this.markers.length > 0) {
             const group = window.L.featureGroup(this.markers);
-            this.map.fitBounds(group.getBounds(), { padding: [50, 50], maxZoom: 18 });
+            this.map.fitBounds(group.getBounds(), { padding: [40, 40], maxZoom: 18 });
         } else {
-            // 该页面无坐标节点，退化为全非洲宏观视角
             this.map.setView([2.0, 20.0], 3);
         }
       }
