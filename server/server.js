@@ -779,6 +779,7 @@ let needSetup = false;
 
                 bean.validate();
 
+                console.log("Saving bean:", bean);
                 await R.store(bean);
 
                 await updateMonitorNotification(bean.id, notificationIDList);
@@ -967,6 +968,7 @@ let needSetup = false;
 
                 bean.validate();
 
+                console.log("Saving bean:", bean);
                 await R.store(bean);
 
                 if (removeGroupChildren) {

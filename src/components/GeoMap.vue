@@ -231,7 +231,7 @@ export default {
 
         const isUp = currentStatus === 1;
         const themeColor = isUp ? "#22c55e" : "#ef4444";
-        const role = m.device_role || "standard";
+        const role = m.device_role || 'standard';
 
         let iconHtml = "";
         let iconSize = [20, 20];
@@ -359,18 +359,14 @@ export default {
         }
       });
 
-      if (validCount > 0 && firstLoad) {
-        const bounds = window.L.featureGroup(this.markers).getBounds();
-        if (validCount === 1) {
-          // 单点：怼到 OSM 最大安全层级（街道级视野）
-          this.map.setView(bounds.getCenter(), 18);
+      if (firstLoad) {
+        if (this.markers && this.markers.length > 0) {
+            const group = window.L.featureGroup(this.markers);
+            this.map.fitBounds(group.getBounds(), { padding: [50, 50], maxZoom: 18 });
         } else {
-          // 多点：自动包裹所有节点，像素边距留白，放开最大缩放至街道级
-          this.map.fitBounds(bounds, { padding: [50, 50], maxZoom: 18 });
+            // 该页面无坐标节点，退化为全非洲宏观视角
+            this.map.setView([2.0, 20.0], 3);
         }
-      } else if (firstLoad) {
-        // 该页面无坐标节点，退化为全非洲宏观视角
-        this.map.setView([2.0, 20.0], 3);
       }
     },
   },
