@@ -195,6 +195,20 @@ export default {
       }
     },
     updateMarkers(firstLoad = false) {
+      if (!document.getElementById('xnet-map-styles')) {
+          const style = document.createElement('style');
+          style.id = 'xnet-map-styles';
+          style.innerHTML = `
+              @keyframes xnet-pulse-red {
+                  0% { box-shadow: 0 0 0 0 rgba(220, 53, 69, 0.8); }
+                  70% { box-shadow: 0 0 0 8px rgba(220, 53, 69, 0); }
+                  100% { box-shadow: 0 0 0 0 rgba(220, 53, 69, 0); }
+              }
+              .xnet-anim-down { animation: xnet-pulse-red 1.2s infinite !important; }
+          `;
+          document.head.appendChild(style);
+      }
+
       if (!this.map) {
         return;
       }
@@ -229,28 +243,28 @@ export default {
           currentStatus = this.$root.publicLastHeartbeatList[m.id].status;
         }
 
-        const isUp = currentStatus === 1;
-        const themeColor = isUp ? "#22c55e" : "#ef4444";
+        const isNodeDown = Number(currentStatus) === 0 || Number(currentStatus) === 2 || Number(currentStatus) === 3;
         const role = m.device_role || 'standard';
 
         let iconHtml = '';
-        let iSize = [16, 16];
-        let iAnchor = [8, 8];
+        let iSize = [12, 12];
+        let iAnchor = [6, 6];
 
         if (role === 'power_node') {
-            iconHtml = `<div style="width: 24px; height: 24px; background-color: #ffc107; border-radius: 4px; display: flex; align-items: center; justify-content: center; font-size: 14px; font-weight: bold; color: black; border: 2px solid white; box-shadow: 0 0 5px rgba(0,0,0,0.5); box-sizing: border-box;">⚡</div>`;
-            iSize = [24, 24];
-            iAnchor = [12, 12];
+            iconHtml = `<div style="width: 20px; height: 20px; background-color: #ffc107; border-radius: 4px; display: flex; align-items: center; justify-content: center; font-size: 12px; font-weight: bold; color: black; border: 1px solid white; box-shadow: 0 0 4px rgba(0,0,0,0.5); box-sizing: border-box;">⚡</div>`;
+            iSize = [20, 20];
+            iAnchor = [10, 10];
         } else if (role === 'ring_switch') {
-            iconHtml = `<div style="width: 24px; height: 24px; background-color: #6f42c1; border-radius: 50%; border: 3px solid white; box-shadow: 0 0 10px #6f42c1; box-sizing: border-box;"></div>`;
-            iSize = [24, 24];
-            iAnchor = [12, 12];
+            iconHtml = `<div style="width: 20px; height: 20px; background-color: #6f42c1; border-radius: 50%; border: 2px solid white; box-shadow: 0 0 8px #6f42c1; box-sizing: border-box;"></div>`;
+            iSize = [20, 20];
+            iAnchor = [10, 10];
         } else {
             // standard 普通节点 (绿点/红点)
-            const dotColor = currentStatus === 1 ? '#198754' : '#dc3545';
-            iconHtml = `<div style="width: 16px; height: 16px; background-color: ${dotColor}; border-radius: 50%; border: 2px solid white; box-shadow: 0 0 4px rgba(0,0,0,0.4); box-sizing: border-box;"></div>`;
-            iSize = [16, 16];
-            iAnchor = [8, 8];
+            const dotColor = isNodeDown ? '#dc3545' : '#198754';
+            const animClass = isNodeDown ? 'xnet-anim-down' : '';
+            iconHtml = `<div class="${animClass}" style="width: 12px; height: 12px; background-color: ${dotColor}; border-radius: 50%; border: 1px solid white; box-sizing: border-box; box-shadow: 0 1px 3px rgba(0,0,0,0.3);"></div>`;
+            iSize = [12, 12];
+            iAnchor = [6, 6];
         }
 
         const customIcon = window.L.divIcon({
@@ -315,15 +329,31 @@ export default {
 
             if (parent && parent.latitude && parent.longitude && m.latitude && m.longitude) {
                 // 决定颜色逻辑 (保留之前的判断)
-                let lineColor = '#198754'; // 默认绿
-                if (m.status !== 1) lineColor = '#dc3545'; // 宕机红
-                else if (m.data_cable_type && m.data_cable_type.includes('光缆')) lineColor = '#fd7e14';
-                else if (m.data_cable_type && m.data_cable_type.includes('网线')) lineColor = '#0d6efd';
-
+                let parentStatus = parent.status;
+                if (this.$root && this.$root.publicLastHeartbeatList && this.$root.publicLastHeartbeatList[parent.id]) {
+                    parentStatus = this.$root.publicLastHeartbeatList[parent.id].status;
+                }
+                const isNodeDown = Number(currentStatus) === 0 || Number(currentStatus) === 2 || Number(currentStatus) === 3;
+                const isParentDown = Number(parentStatus) === 0 || Number(parentStatus) === 2 || Number(parentStatus) === 3;
+                const isLineDown = isNodeDown || isParentDown; // 链路两端任一宕机，视路线路断开
+                
+                let lineColor = '#198754'; 
+                if (isLineDown) {
+                    lineColor = '#dc3545'; // 警报红
+                } else if (m.data_cable_type && m.data_cable_type.includes('光缆')) {
+                    lineColor = '#fd7e14';
+                } else if (m.data_cable_type && m.data_cable_type.includes('网线')) {
+                    lineColor = '#0d6efd';
+                }
+                
                 const line = window.L.polyline([
                     [parent.latitude, parent.longitude],
                     [m.latitude, m.longitude]
-                ], { color: lineColor, weight: 3, dashArray: m.status !== 1 ? '5,10' : '' }).addTo(this.map);
+                ], { 
+                    color: lineColor, 
+                    weight: isLineDown ? 2 : 3, 
+                    dashArray: isLineDown ? '5,8' : '' // 宕机时变为呼吸虚线
+                }).addTo(this.map);
                 this.topologyLines.push(line);
             }
           }
