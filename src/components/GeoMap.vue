@@ -49,6 +49,7 @@ export default {
       markersLayer: null,
       searchQuery: "",
       mobileListOpen: false, // 移动端列表展开状态，点击列表项后自动折叠
+      topologyLines: [],
     };
   },
   computed: {
@@ -202,6 +203,11 @@ export default {
       this.markersLayer.clearLayers();
       markerInstances = {};
 
+      if (this.topologyLines) {
+        this.topologyLines.forEach((line) => line.remove());
+      }
+      this.topologyLines = [];
+
       let validCount = 0;
       this.monitors.forEach((m) => {
         const lat = parseFloat(m.latitude);
@@ -223,20 +229,37 @@ export default {
 
         const isUp = currentStatus === 1;
         const themeColor = isUp ? "#22c55e" : "#ef4444";
+        const role = m.device_role || "standard";
 
-        const customIcon = window.L.divIcon({
-          className: "xnet-map-marker-container war-room-beacon",
-          html: `
+        let iconHtml = "";
+        let iconSize = [20, 20];
+        let iconAnchor = [10, 10];
+
+        if (role === "power_node") {
+            iconHtml = `<div style="background-color: #ffc107; width: 24px; height: 24px; display: flex; align-items: center; justify-content: center; border-radius: 4px; border: 2px solid #333; color: #000; font-weight: bold; font-size: 14px;">⚡</div>`;
+            iconSize = [24, 24];
+            iconAnchor = [12, 12];
+        } else if (role === "ring_switch") {
+            iconHtml = `<div style="background-color: #6f42c1; width: 28px; height: 28px; border-radius: 50%; border: 2px solid #fff; box-shadow: 0 0 10px rgba(111, 66, 193, 0.8);"></div>`;
+            iconSize = [28, 28];
+            iconAnchor = [14, 14];
+        } else {
+            iconHtml = `
                 <div class="beacon-dot" style="background-color: ${themeColor};"></div>
                 ${
                   !isUp
                     ? `<div class="beacon-pulse" style="--beacon-color: ${themeColor};"></div>`
                     : ""
                 }
-            `,
-          iconSize: [20, 20],
-          iconAnchor: [10, 10],
-          popupAnchor: [0, -10],
+            `;
+        }
+
+        const customIcon = window.L.divIcon({
+          className: "xnet-map-marker-container war-room-beacon",
+          html: iconHtml,
+          iconSize: iconSize,
+          iconAnchor: iconAnchor,
+          popupAnchor: [0, -iconAnchor[1]],
         });
 
         // 智能解析设备的真实 IP 或 URL，过滤幻灵残留数据
@@ -270,6 +293,67 @@ export default {
         `);
         this.markersLayer.addLayer(marker);
         markerInstances[m.id] = marker;
+      });
+
+      // 绘制物理拓扑线 (Data & Power)
+      const allMonitors = this.$root && this.$root.monitorList ? Object.values(this.$root.monitorList) : this.monitors;
+      
+      this.monitors.forEach((m) => {
+        const lat = parseFloat(m.latitude);
+        const lng = parseFloat(m.longitude);
+        if (isNaN(lat) || isNaN(lng)) return;
+
+        // 数据链路
+        if (m.upstream_data_id) {
+          const parent = allMonitors.find(p => p.id === m.upstream_data_id);
+          if (parent) {
+            const pLat = parseFloat(parent.latitude);
+            const pLng = parseFloat(parent.longitude);
+            if (!isNaN(pLat) && !isNaN(pLng)) {
+              let color = "#198754";
+              let dashArray = null;
+              let weight = 2;
+              
+              if (m.status !== 1 && m.status !== "1") {
+                color = "#dc3545";
+                dashArray = "5, 10";
+                weight = 3;
+              } else if (m.data_cable_type) {
+                if (m.data_cable_type.includes("光缆")) {
+                  color = "#fd7e14";
+                } else if (m.data_cable_type.includes("网线")) {
+                  color = "#0d6efd";
+                } else if (m.data_cable_type.includes("复合缆")) {
+                  color = "#6f42c1";
+                }
+              }
+              
+              const line = window.L.polyline([[pLat, pLng], [lat, lng]], {
+                color,
+                dashArray,
+                weight
+              }).addTo(this.map);
+              this.topologyLines.push(line);
+            }
+          }
+        }
+
+        // 独立供电链路
+        if (m.upstream_power_id) {
+          const powerParent = allMonitors.find(p => p.id === m.upstream_power_id);
+          if (powerParent) {
+            const pLat = parseFloat(powerParent.latitude);
+            const pLng = parseFloat(powerParent.longitude);
+            if (!isNaN(pLat) && !isNaN(pLng)) {
+              const line = window.L.polyline([[pLat, pLng], [lat, lng]], {
+                color: "#ffc107",
+                dashArray: "10, 10",
+                weight: 2
+              }).addTo(this.map);
+              this.topologyLines.push(line);
+            }
+          }
+        }
       });
 
       if (validCount > 0 && firstLoad) {
