@@ -283,6 +283,7 @@ export default {
               // 定制 Leaflet Popup 样式，覆盖默认白底
               const statusDotColor = isNodeDown ? '#dc3545' : '#198754';
               const statusText = isNodeDown ? '节点异常' : '运行正常';
+              const hostHref = hostVal && hostVal.startsWith('http') ? hostVal : (hostVal ? 'http://' + hostVal : '#');
               const popupContent = `
                   <div style="font-family: system-ui, -apple-system, sans-serif; min-width: 220px; border-radius: 6px; overflow: hidden;">
                       <!-- 头部：暗黑高亮 + 状态呼吸指示灯 -->
@@ -298,28 +299,28 @@ export default {
                       <div style="padding: 12px 15px; background: #fff;">
                           <table style="width: 100%; font-size: 13px; color: #3f4254; border-collapse: collapse;">
                               <tr>
-                                  <td style="padding: 5px 0; color: #7e8299; width: 70px; border-bottom: 1px dashed #eff2f5;">IP/Host</td>
-                                  <td style="padding: 5px 0; font-weight: 500; word-break: break-all; border-bottom: 1px dashed #eff2f5;">${hostDisplay}</td>
-                              </tr>
-                              <tr>
-                                  <td style="padding: 5px 0; color: #7e8299; border-bottom: 1px dashed #eff2f5;">MAC地址</td>
-                                  <td style="padding: 5px 0; font-weight: 600; font-family: monospace; font-size: 12px; color: #009ef7; border-bottom: 1px dashed #eff2f5;">${macDisplay}</td>
+                                  <td style="padding: 5px 0; color: #7e8299; width: 70px; border-bottom: 1px dashed #eff2f5;">管理后台</td>
+                                  <td style="padding: 5px 0; font-weight: 500; word-break: break-all; border-bottom: 1px dashed #eff2f5;"><a href="${hostHref}" target="_blank" style="color: #009ef7; text-decoration: none; font-weight: 700;">${hostDisplay} ↗</a></td>
                               </tr>
                               <tr>
                                   <td style="padding: 5px 0; color: #7e8299; border-bottom: 1px dashed #eff2f5;">数据链路</td>
                                   <td style="padding: 5px 0; font-weight: 500; border-bottom: 1px dashed #eff2f5;">${dataCableDisplay}</td>
                               </tr>
                               <tr>
-                                  <td style="padding: 5px 0; color: #7e8299;">供电链路</td>
-                                  <td style="padding: 5px 0; font-weight: 500;">${powerCableDisplay}</td>
+                                  <td style="padding: 5px 0; color: #7e8299; border-bottom: 1px dashed #eff2f5;">供电链路</td>
+                                  <td style="padding: 5px 0; font-weight: 500; border-bottom: 1px dashed #eff2f5;">${powerCableDisplay}</td>
+                              </tr>
+                              <tr>
+                                  <td style="padding: 5px 0; color: #7e8299;">MAC地址</td>
+                                  <td style="padding: 5px 0; font-weight: 600; font-family: monospace; font-size: 12px; color: #5e6278;">${macDisplay}</td>
                               </tr>
                           </table>
                           
-                          <!-- 底部导航按鈕：深色工业风长条按鈕 -->
+                          <!-- 底部导航按钮：深色工业风 flex 居中按钮 -->
                           <a href="https://www.google.com/maps/search/?api=1&query=${m.latitude},${m.longitude}" target="_blank" 
-                             style="display: block; margin-top: 12px; background: #1e1e2d; color: #fff;
-                                    text-align: center; padding: 9px 0; border-radius: 5px; text-decoration: none; 
-                                    font-size: 13px; font-weight: bold; letter-spacing: 0.5px;">
+                             style="display: flex; align-items: center; justify-content: center; gap: 6px; margin-top: 12px; padding: 10px;
+                                    background: #1e1e2d; color: #fff; border-radius: 4px; text-decoration: none; 
+                                    font-size: 12px; font-weight: 600;">
                               🧭 导航至此地点
                           </a>
                       </div>
