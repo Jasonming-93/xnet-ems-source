@@ -299,56 +299,46 @@ export default {
       });
 
       // 绘制物理拓扑线 (Data & Power)
-      const allMonitors = this.$root && this.$root.monitorList ? Object.values(this.$root.monitorList) : this.monitors;
-      
-      this.monitors.forEach((m) => {
-        const lat = parseFloat(m.latitude);
-        const lng = parseFloat(m.longitude);
-        if (isNaN(lat) || isNaN(lng)) return;
-
-        // 数据链路
-        if (m.upstream_data_id) {
-          const parent = allMonitors.find(p => p.id === m.upstream_data_id);
-          if (parent) {
-            const pLat = parseFloat(parent.latitude);
-            const pLng = parseFloat(parent.longitude);
-            if (!isNaN(pLat) && !isNaN(pLng)) {
-              let color = "#198754";
-              let dashArray = null;
-              let weight = 2;
-              
-              if (m.status !== 1 && m.status !== "1") {
-                color = "#dc3545";
-                dashArray = "5, 10";
-                weight = 3;
-              } else if (m.data_cable_type) {
-                if (m.data_cable_type.includes("光缆")) {
-                  color = "#fd7e14";
-                } else if (m.data_cable_type.includes("网线")) {
-                  color = "#0d6efd";
-                } else if (m.data_cable_type.includes("复合缆")) {
-                  color = "#6f42c1";
-                }
-              }
-              
-              const line = window.L.polyline([[pLat, pLng], [lat, lng]], {
-                color,
-                dashArray,
-                weight
-              }).addTo(this.map);
-              this.topologyLines.push(line);
-            }
-          }
+      try {
+        const monitorArray = Array.isArray(this.monitors) ? this.monitors : Object.values(this.monitors);
+        
+        // 如果有全局 $root.monitorList 则合并查找源，增强跨级节点的可见性
+        let searchArray = monitorArray;
+        if (this.$root && this.$root.monitorList) {
+           const rootArray = Array.isArray(this.$root.monitorList) ? this.$root.monitorList : Object.values(this.$root.monitorList);
+           searchArray = [...searchArray, ...rootArray];
         }
 
-        // 独立供电链路
-        if (m.upstream_power_id) {
-          const powerParent = allMonitors.find(p => p.id === m.upstream_power_id);
-          if (powerParent) {
-            const pLat = parseFloat(powerParent.latitude);
-            const pLng = parseFloat(powerParent.longitude);
-            if (!isNaN(pLat) && !isNaN(pLng)) {
-              const line = window.L.polyline([[pLat, pLng], [lat, lng]], {
+        this.monitors.forEach((m) => {
+          if (!m.latitude || !m.longitude) return;
+
+          // 查找数据上游
+          if (m.upstream_data_id) {
+            const parent = searchArray.find(x => x.id == m.upstream_data_id);
+
+            if (parent && parent.latitude && parent.longitude && m.latitude && m.longitude) {
+                // 决定颜色逻辑 (保留之前的判断)
+                let lineColor = '#198754'; // 默认绿
+                if (m.status !== 1) lineColor = '#dc3545'; // 宕机红
+                else if (m.data_cable_type && m.data_cable_type.includes('光缆')) lineColor = '#fd7e14';
+                else if (m.data_cable_type && m.data_cable_type.includes('网线')) lineColor = '#0d6efd';
+
+                const line = window.L.polyline([
+                    [parent.latitude, parent.longitude],
+                    [m.latitude, m.longitude]
+                ], { color: lineColor, weight: 3, dashArray: m.status !== 1 ? '5,10' : '' }).addTo(this.map);
+                this.topologyLines.push(line);
+            }
+          }
+
+          // 独立供电链路
+          if (m.upstream_power_id) {
+            const powerParent = searchArray.find(x => x.id == m.upstream_power_id);
+            if (powerParent && powerParent.latitude && powerParent.longitude && m.latitude && m.longitude) {
+              const line = window.L.polyline([
+                [powerParent.latitude, powerParent.longitude], 
+                [m.latitude, m.longitude]
+              ], {
                 color: "#ffc107",
                 dashArray: "10, 10",
                 weight: 2
@@ -356,8 +346,10 @@ export default {
               this.topologyLines.push(line);
             }
           }
-        }
-      });
+        });
+      } catch (e) {
+        console.error("画线失败", e);
+      }
 
       if (firstLoad) {
         if (this.markers && this.markers.length > 0) {
