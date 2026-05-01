@@ -251,7 +251,14 @@ export default {
               const isNodeDown = Number(currentStatus) === 0 || Number(currentStatus) === 2 || Number(currentStatus) === 3;
 
               // --- 1. 角色判定与免死金牌 ---
-              const role = m.device_role || 'standard';
+              let role = m.device_role || 'standard';
+              // [战术升级]：兼容 Uptime Kuma 原生标签 (Tags)
+              if (m.tags && Array.isArray(m.tags)) {
+                  const tagStr = JSON.stringify(m.tags).toLowerCase();
+                  if (tagStr.includes('starlink')) role = 'starlink';
+                  else if (tagStr.includes('power_node')) role = 'power_node';
+                  else if (tagStr.includes('ring_switch')) role = 'ring_switch';
+              }
               const roleMap = { 'power_node': '⚡ 独立供电', 'ring_switch': '🟣 全光环网', 'starlink': '🛰️ 星链终端', 'standard': '🟢 标准接入' };
               const roleName = roleMap[role] || '未知设备';
 
