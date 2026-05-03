@@ -55,6 +55,7 @@ import {
     faCertificate,
     faFolder,
     faFolderOpen,
+    faMapMarkedAlt,
 } from "@fortawesome/free-solid-svg-icons";
 
 library.add(
@@ -107,6 +108,7 @@ library.add(
     faCertificate,
     faFolder,
     faFolderOpen,
+    faMapMarkedAlt,
 );
 
 export { FontAwesomeIcon };

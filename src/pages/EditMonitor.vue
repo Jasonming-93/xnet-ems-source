@@ -165,6 +165,65 @@
                                 />
                             </div>
 
+                            <!-- URL -->
+                            <div
+                                v-if="
+                                    monitor.type === 'websocket-upgrade' ||
+                                    monitor.type === 'http' ||
+                                    monitor.type === 'keyword' ||
+                                    monitor.type === 'json-query' ||
+                                    monitor.type === 'real-browser'
+                                "
+                                class="my-3"
+                            >
+                                <label for="url" class="form-label">{{ $t("URL") }}</label>
+                                <input
+                                    id="url"
+                                    v-model="monitor.url"
+                                    type="url"
+                                    class="form-control"
+                                    :pattern="monitor.type !== 'websocket-upgrade' ? 'https?://.+' : 'wss?://.+'"
+                                    required
+                                    data-testid="url-input"
+                                />
+                            </div>
+
+                            <!-- Hostname -->
+                            <!-- TCP Port / Ping / DNS / Steam / MQTT / Radius / Tailscale Ping / SNMP / SMTP / SIP Options only -->
+                            <div
+                                v-if="
+                                    monitor.type === 'port' ||
+                                    monitor.type === 'ping' ||
+                                    monitor.type === 'dns' ||
+                                    monitor.type === 'steam' ||
+                                    monitor.type === 'gamedig' ||
+                                    monitor.type === 'mqtt' ||
+                                    monitor.type === 'radius' ||
+                                    monitor.type === 'tailscale-ping' ||
+                                    monitor.type === 'smtp' ||
+                                    monitor.type === 'snmp' ||
+                                    monitor.type === 'sip-options'
+                                "
+                                class="my-3"
+                            >
+                                <label for="hostname" class="form-label">{{ $t("Hostname") }}</label>
+                                <input
+                                    id="hostname"
+                                    v-model="monitor.hostname"
+                                    type="text"
+                                    class="form-control"
+                                    required
+                                    data-testid="hostname-input"
+                                />
+                                <div v-if="monitor.type === 'mqtt'" class="form-text">
+                                    <i18n-t tag="p" keypath="mqttHostnameTip">
+                                        <template #hostnameFormat>
+                                            <code>[mqtt,ws,wss]://hostname</code>
+                                        </template>
+                                    </i18n-t>
+                                </div>
+                            </div>
+
                             <!-- 物理资产信息：地理坐标 / MAC / 设备状态 -->
                             <div class="my-3">
                                 <div class="row g-3">
@@ -206,14 +265,13 @@
                                                 <button
                                                     id="btn-geolocate"
                                                     type="button"
-                                                    class="btn btn-outline-primary"
+                                                    class="btn btn-outline-primary px-3"
                                                     :disabled="geolocating"
                                                     :title="geolocating ? $t('Loading') : $t('autoLocate')"
                                                     @click="autoLocate"
                                                 >
-                                                    <span v-if="geolocating" class="spinner-border spinner-border-sm me-1" role="status"></span>
-                                                    <font-awesome-icon v-else icon="map-marker-alt" />
-                                                    {{ geolocating ? $t("Loading") : $t("autoLocate") }}
+                                                    <span v-if="geolocating" class="spinner-border spinner-border-sm" role="status"></span>
+                                                    <font-awesome-icon v-else icon="map-marked-alt" />
                                                 </button>
                                             </div>
                                         </div>
@@ -250,65 +308,80 @@
 
                                     <!-- 设备物理角色 -->
                                     <div class="col-md-6 mt-3">
-                                        <label class="form-label">设备物理角色</label>
+                                        <label class="form-label">{{ $t('device_role') }}</label>
                                         <select v-model="monitor.device_role" class="form-select">
-                                            <option value="standard">普通接入节点</option>
-                                            <option value="power_node">独立供电锚点</option>
-                                            <option value="ring_switch">全光环网交换机</option>
+                                            <option value="standard">{{ $t('role_standard') }} 📶</option>
+                                            <option value="pppoe_onu">{{ $t('role_pppoe_onu') }} 📶</option>
+                                            <option value="power_node">{{ $t('role_power_node') }} ⚡</option>
+                                            <option value="standard_switch">{{ $t('role_standard_switch') }} 💠</option>
+                                            <option value="router">{{ $t('role_router') }} 🥏</option>
+                                            <option value="starlink">{{ $t('role_starlink') }} 🛰️</option>
                                         </select>
                                     </div>
-                                    <div class="col-md-6 mt-3"></div>
+                                    <!-- PPPoE 用户名：仅当角色为 pppoe_onu 时显示 -->
+                                    <div class="col-md-6 mt-3">
+                                        <template v-if="monitor.device_role === 'pppoe_onu'">
+                                            <label for="pppoe-username" class="form-label">{{ $t('pppoe_username') }}</label>
+                                            <input
+                                                id="pppoe-username"
+                                                v-model="monitor.pppoe_username"
+                                                type="text"
+                                                class="form-control"
+                                                :placeholder="$t('pppoe_username')"
+                                            />
+                                        </template>
+                                    </div>
 
                                     <!-- 上游数据节点 -->
                                     <div class="col-md-6 mt-3">
-                                        <label class="form-label">上游数据节点</label>
+                                        <label class="form-label">{{ $t('upstream_data_node') }}</label>
                                         <select v-model="monitor.upstream_data_id" class="form-select">
-                                            <option :value="null">— 无上游 / 顶级节点 —</option>
+                                            <option :value="null">{{ $t('no_upstream_node') }}</option>
                                             <option v-for="m in $root.monitorList" :key="m.id" :value="m.id">{{ m.name }}</option>
                                         </select>
                                     </div>
 
                                     <!-- 数据线缆规格 -->
                                     <div class="col-md-6 mt-3">
-                                        <label class="form-label">数据线缆规格</label>
+                                        <label class="form-label">{{ $t('data_cable_spec') }}</label>
                                         <input
                                             v-model="monitor.data_cable_type"
                                             type="text"
                                             class="form-control"
                                             list="dataCableTypes"
-                                            placeholder="选择或输入规格"
+                                            :placeholder="$t('select_or_input_spec')"
                                         />
                                         <datalist id="dataCableTypes">
-                                            <option value="2芯光缆"></option>
-                                            <option value="4芯光缆"></option>
-                                            <option value="8芯纯网线"></option>
-                                            <option value="4电4网"></option>
-                                            <option value="光电复合缆"></option>
+                                            <option :value="$t('optics_2_core')"></option>
+                                            <option :value="$t('optics_4_core')"></option>
+                                            <option :value="$t('eth_8_core')"></option>
+                                            <option :value="$t('hybrid_4p_4e')"></option>
+                                            <option :value="$t('hybrid_optic_power')"></option>
                                         </datalist>
                                     </div>
 
                                     <!-- 外接供电节点 -->
                                     <div class="col-md-6 mt-3">
-                                        <label class="form-label">外接供电节点</label>
+                                        <label class="form-label">{{ $t('upstream_power_node') }}</label>
                                         <select v-model="monitor.upstream_power_id" class="form-select">
-                                            <option :value="null">— 独立市电 / 本机供电 —</option>
+                                            <option :value="null">{{ $t('no_upstream_power') }}</option>
                                             <option v-for="m in $root.monitorList" :key="m.id" :value="m.id">{{ m.name }}</option>
                                         </select>
                                     </div>
 
                                     <!-- 电源线缆规格 -->
                                     <div class="col-md-6 mt-3">
-                                        <label class="form-label">电源线缆规格</label>
+                                        <label class="form-label">{{ $t('power_cable_spec') }}</label>
                                         <input
                                             v-model="monitor.power_cable_type"
                                             type="text"
                                             class="form-control"
                                             list="powerCableTypes"
-                                            placeholder="选择或输入规格"
+                                            :placeholder="$t('select_or_input_spec')"
                                         />
                                         <datalist id="powerCableTypes">
-                                            <option value="2芯电源线"></option>
-                                            <option value="4芯电源线"></option>
+                                            <option :value="$t('power_2_core')"></option>
+                                            <option :value="$t('power_4_core')"></option>
                                         </datalist>
                                     </div>
                                 </div>
@@ -326,29 +399,6 @@
                                         {{ $t("Down") }}
                                     </button>
                                 </div>
-                            </div>
-
-                            <!-- URL -->
-                            <div
-                                v-if="
-                                    monitor.type === 'websocket-upgrade' ||
-                                    monitor.type === 'http' ||
-                                    monitor.type === 'keyword' ||
-                                    monitor.type === 'json-query' ||
-                                    monitor.type === 'real-browser'
-                                "
-                                class="my-3"
-                            >
-                                <label for="url" class="form-label">{{ $t("URL") }}</label>
-                                <input
-                                    id="url"
-                                    v-model="monitor.url"
-                                    type="url"
-                                    class="form-control"
-                                    :pattern="monitor.type !== 'websocket-upgrade' ? 'https?://.+' : 'wss?://.+'"
-                                    required
-                                    data-testid="url-input"
-                                />
                             </div>
 
                             <!-- Websocket Subprotocol Docs: https://www.iana.org/assignments/websocket/websocket.xml#subprotocol-name -->
@@ -604,42 +654,6 @@
                                     ></HiddenInput>
                                 </div>
                             </template>
-
-                            <!-- Hostname -->
-                            <!-- TCP Port / Ping / DNS / Steam / MQTT / Radius / Tailscale Ping / SNMP / SMTP / SIP Options only -->
-                            <div
-                                v-if="
-                                    monitor.type === 'port' ||
-                                    monitor.type === 'ping' ||
-                                    monitor.type === 'dns' ||
-                                    monitor.type === 'steam' ||
-                                    monitor.type === 'gamedig' ||
-                                    monitor.type === 'mqtt' ||
-                                    monitor.type === 'radius' ||
-                                    monitor.type === 'tailscale-ping' ||
-                                    monitor.type === 'smtp' ||
-                                    monitor.type === 'snmp' ||
-                                    monitor.type === 'sip-options'
-                                "
-                                class="my-3"
-                            >
-                                <label for="hostname" class="form-label">{{ $t("Hostname") }}</label>
-                                <input
-                                    id="hostname"
-                                    v-model="monitor.hostname"
-                                    type="text"
-                                    class="form-control"
-                                    required
-                                    data-testid="hostname-input"
-                                />
-                                <div v-if="monitor.type === 'mqtt'" class="form-text">
-                                    <i18n-t tag="p" keypath="mqttHostnameTip">
-                                        <template #hostnameFormat>
-                                            <code>[mqtt,ws,wss]://hostname</code>
-                                        </template>
-                                    </i18n-t>
-                                </div>
-                            </div>
 
                             <!-- Globalping -->
                             <template v-if="monitor.type === 'globalping'">
@@ -3099,6 +3113,7 @@ const monitorDefaults = {
     data_cable_type: null,
     upstream_power_id: null,
     power_cable_type: null,
+    pppoe_username: null,
 };
 
 export default {
@@ -3733,44 +3748,44 @@ message HealthCheckResponse {
     },
     methods: {
         /**
-         * 一键定位：调用浏览器 Geolocation API 自动填充经纬度
+         * 一键定位：调用浏览器 Geolocation API 自动填充经纬度，失败时自动降级到 IP 定位
          * @returns {void}
          */
-        autoLocate() {
+        async autoLocate() {
+            this.geolocating = true;
+            this.geoError = null;
+
             try {
                 if (!navigator || !navigator.geolocation) {
-                    this.geoError = this.$t("navigator.geolocation is not available (secure context required).");
+                    this.geoError = this.$t("geo_error_no_api");
+                    this.geolocating = false;
                     return;
                 }
-                this.geolocating = true;
-                this.geoError = null;
+
                 navigator.geolocation.getCurrentPosition(
                     (position) => {
-                        this.monitor.latitude = parseFloat(position.coords.latitude.toFixed(6));
-                        this.monitor.longitude = parseFloat(position.coords.longitude.toFixed(6));
+                        this.monitor.latitude = parseFloat(position.coords.latitude.toFixed(8));
+                        this.monitor.longitude = parseFloat(position.coords.longitude.toFixed(8));
+                        this.geoError = null;
                         this.geolocating = false;
                     },
                     (err) => {
                         this.geolocating = false;
-                        switch (err.code) {
-                            case err.PERMISSION_DENIED:
-                                this.geoError = "Permission denied.";
-                                break;
-                            case err.POSITION_UNAVAILABLE:
-                                this.geoError = "Position unavailable.";
-                                break;
-                            case err.TIMEOUT:
-                                this.geoError = "Timeout.";
-                                break;
-                            default:
-                                this.geoError = "定位失败（请手动输入坐标或确保使用 HTTPS 访问）";
+                        if (err.code === 1) {
+                            this.geoError = this.$t("geo_error_permission_denied");
+                        } else if (err.code === 2) {
+                            this.geoError = this.$t("geo_error_position_unavailable");
+                        } else if (err.code === 3) {
+                            this.geoError = this.$t("geo_error_timeout");
+                        } else {
+                            this.geoError = this.$t("geo_error_unknown") + ` (${err.message})`;
                         }
                     },
-                    { timeout: 10000, enableHighAccuracy: true }
+                    { timeout: 10000, enableHighAccuracy: true, maximumAge: 0 }
                 );
             } catch (err) {
                 this.geolocating = false;
-                this.geoError = err.message || "Failed to access geolocation.";
+                this.geoError = this.$t("geo_error_unknown") + ` (${err.message})`;
             }
         },
 

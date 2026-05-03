@@ -100,6 +100,7 @@ class Monitor extends BeanModel {
             data_cable_type: this.data_cable_type,
             upstream_power_id: this.upstream_power_id,
             power_cable_type: this.power_cable_type,
+            pppoe_username: this.pppoe_username ?? null,
         };
 
         if (this.sendUrl) {
@@ -237,6 +238,7 @@ class Monitor extends BeanModel {
             data_cable_type: this.data_cable_type,
             upstream_power_id: this.upstream_power_id,
             power_cable_type: this.power_cable_type,
+            pppoe_username: this.pppoe_username ?? null,
         };
 
         if (includeSensitiveData) {

@@ -775,6 +775,7 @@ let needSetup = false;
                 bean.data_cable_type = monitor.data_cable_type || null;
                 bean.upstream_power_id = monitor.upstream_power_id || null;
                 bean.power_cable_type = monitor.power_cable_type || null;
+                bean.pppoe_username = monitor.pppoe_username || null;
                 bean.user_id = socket.userID;
 
                 bean.validate();
@@ -968,6 +969,7 @@ let needSetup = false;
                 bean.data_cable_type = monitor.data_cable_type || null;
                 bean.upstream_power_id = monitor.upstream_power_id || null;
                 bean.power_cable_type = monitor.power_cable_type || null;
+                bean.pppoe_username = monitor.pppoe_username || null;
 
                 bean.validate();
 

@@ -251,10 +251,10 @@
                     </button>
                     <img 
                         :src="logoURL || '/icon.svg'" 
-                        @error="$event.target.src='/icon.svg'; $event.target.onerror = function() { this.style.display='none'; }" 
                         alt="logo" 
                         class="logo me-2" 
                         :class="logoClass" 
+                        @error="$event.target.src='/icon.svg'; $event.target.onerror = function() { style.display='none'; }" 
                     />
                     <font-awesome-icon v-if="enableEditMode" class="icon-upload" icon="upload" />
                 </span>
@@ -506,7 +506,7 @@
                 />
             </div>
 
-            <div class="mb-5" v-if="!editMode">
+            <div v-if="!editMode" class="mb-5">
                 <div class="bg-white overflow-hidden" style="min-height: 500px; border: 1px solid #dee2e6; border-radius: 10px; box-shadow: 0 .125rem .25rem rgba(0,0,0,.075);">
                     <GeoMap :monitors="allMonitors" />
                 </div>
@@ -616,6 +616,7 @@
 
 <script>
 import GeoMap from "../components/GeoMap.vue";
+import { buildStandardDeviceList } from "../adapters/deviceAdapter.js";
 import axios from "axios";
 import dayjs from "dayjs";
 import duration from "dayjs/plugin/duration";
@@ -728,33 +729,18 @@ export default {
         };
     },
     computed: {
+        /**
+         * 通过数据适配层 (deviceAdapter) 将 Kuma 原始数据转换为标准化设备列表。
+         * GeoMap 只消费此标准化输出，不再直接访问 $root 中的任何 Kuma 原始数据。
+         */
         allMonitors() {
-            let list = [];
-            for (let group of this.$root.publicGroupList) {
-                if (group.monitorList) {
-                    // 遍历当前分组的每一个设备
-                    group.monitorList.forEach(m => {
-                        // 优先去全局列表找包含完整物理资产的设备，兜底使用当前 m
-                        let fullMonitorData = this.$root.monitorList[m.id] || m;
-                        
-                        const lat = parseFloat(fullMonitorData.latitude);
-                        const lng = parseFloat(fullMonitorData.longitude);
-
-                        if (!isNaN(lat) && !isNaN(lng)) {
-                            list.push({
-                                ...m,
-                                latitude: lat,
-                                longitude: lng,
-                                physicalStatus: fullMonitorData.physicalStatus || fullMonitorData.physical_status,
-                                macAddress: fullMonitorData.macAddress || fullMonitorData.mac_address,
-                                district: fullMonitorData.district || '未分配区域',
-                                tags: fullMonitorData.tags || []
-                            });
-                        }
-                    });
-                }
-            }
-            return list;
+            return buildStandardDeviceList({
+                publicGroupList:       this.$root.publicGroupList,
+                monitorList:           this.$root.monitorList,
+                publicLastHeartbeatList: this.$root.publicLastHeartbeatList,
+                lastHeartbeatList:     this.$root.lastHeartbeatList,
+                uptimeList:            this.$root.uptimeList,
+            });
         },
         logoURL() {
             if (!this.imgDataUrl) {
