@@ -83,6 +83,16 @@ class Monitor extends BeanModel {
      * @returns {Promise<object>} Object ready to parse
      */
     async toPublicJSON(showTags = false, certExpiry = false) {
+        let assetBean = await R.findOne("monitor_assets", " monitor_id = ? ", [this.id]);
+        let cables = {};
+        if (assetBean && assetBean.cables) {
+            try { 
+                cables = JSON.parse(assetBean.cables); 
+            } catch (e) {
+                // ignore
+            }
+        }
+
         let obj = {
             id: this.id,
             name: this.name,
@@ -90,17 +100,17 @@ class Monitor extends BeanModel {
             type: this.type,
             hostname: this.hostname,
             url: this.url,
-            latitude: this.latitude,
-            longitude: this.longitude,
-            mac_address: this.mac_address,
-            physical_status: this.physical_status,
-            district: this.district,
-            device_role: this.device_role,
-            upstream_data_id: this.upstream_data_id,
-            data_cable_type: this.data_cable_type,
-            upstream_power_id: this.upstream_power_id,
-            power_cable_type: this.power_cable_type,
-            pppoe_username: this.pppoe_username ?? null,
+            latitude: assetBean?.lat ?? null,
+            longitude: assetBean?.lng ?? null,
+            mac_address: assetBean?.mac_address ?? null,
+            physical_status: assetBean?.physical_status ?? null,
+            district: assetBean?.district ?? null,
+            device_role: assetBean?.role ?? 'standard',
+            upstream_data_id: cables.upstream_data_id ?? null,
+            data_cable_type: cables.data_cable_type ?? null,
+            upstream_power_id: cables.upstream_power_id ?? null,
+            power_cable_type: cables.power_cable_type ?? null,
+            pppoe_username: assetBean?.pppoe_username ?? null,
         };
 
         if (this.sendUrl) {
@@ -226,20 +236,30 @@ class Monitor extends BeanModel {
             saveResponse: this.getSaveResponse(),
             saveErrorResponse: this.getSaveErrorResponse(),
             responseMaxLength: this.response_max_length ?? RESPONSE_BODY_LENGTH_DEFAULT,
-
-            // Physical asset fields
-            latitude: this.latitude ?? null,
-            longitude: this.longitude ?? null,
-            macAddress: this.mac_address ?? null,
-            physicalStatus: this.physical_status ?? null,
-            district: this.district ?? null,
-            device_role: this.device_role,
-            upstream_data_id: this.upstream_data_id,
-            data_cable_type: this.data_cable_type,
-            upstream_power_id: this.upstream_power_id,
-            power_cable_type: this.power_cable_type,
-            pppoe_username: this.pppoe_username ?? null,
         };
+
+        let assetBean = preloadData.assets ? preloadData.assets.get(this.id) : null;
+        let cables = {};
+        if (assetBean && assetBean.cables) {
+            try { 
+                cables = JSON.parse(assetBean.cables); 
+            } catch (e) {
+                // ignore
+            }
+        }
+
+        // Physical asset fields
+        data.latitude = assetBean?.lat ?? null;
+        data.longitude = assetBean?.lng ?? null;
+        data.macAddress = assetBean?.mac_address ?? null;
+        data.physicalStatus = assetBean?.physical_status ?? null;
+        data.district = assetBean?.district ?? null;
+        data.device_role = assetBean?.role ?? 'standard';
+        data.upstream_data_id = cables.upstream_data_id ?? null;
+        data.data_cable_type = cables.data_cable_type ?? null;
+        data.upstream_power_id = cables.upstream_power_id ?? null;
+        data.power_cable_type = cables.power_cable_type ?? null;
+        data.pppoe_username = assetBean?.pppoe_username ?? null;
 
         if (includeSensitiveData) {
             data = {
@@ -1925,6 +1945,7 @@ class Monitor extends BeanModel {
         const activeStatusMap = new Map();
         const forceInactiveMap = new Map();
         const pathsMap = new Map();
+        const assetsMap = new Map();
 
         if (monitorData.length > 0) {
             const monitorIDs = monitorData.map((monitor) => monitor.id);
@@ -1941,6 +1962,8 @@ class Monitor extends BeanModel {
                 monitorData.map((monitor) => Monitor.isParentActive(monitor.id))
             );
             const paths = await Promise.all(monitorData.map((monitor) => Monitor.getAllPath(monitor.id, monitor.name)));
+            const assets = await R.find("monitor_assets", ` monitor_id IN (${monitorIDs.join(",")})`);
+            Object.values(assets).forEach(asset => assetsMap.set(asset.monitor_id, asset));
 
             notifications.forEach((row) => {
                 if (!notificationsMap.has(row.monitor_id)) {
@@ -1991,6 +2014,7 @@ class Monitor extends BeanModel {
             activeStatus: activeStatusMap,
             forceInactive: forceInactiveMap,
             paths: pathsMap,
+            assets: assetsMap,
         };
     }
 
