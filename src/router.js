@@ -11,8 +11,6 @@ import List from "./pages/List.vue";
 const Settings = () => import("./pages/Settings.vue");
 import Setup from "./pages/Setup.vue";
 import StatusPage from "./pages/StatusPage.vue";
-import StatusDashboard from "./pages/StatusDashboard.vue";
-import StatusMap from "./pages/StatusMap.vue";
 import Entry from "./pages/Entry.vue";
 import ManageStatusPage from "./pages/ManageStatusPage.vue";
 import AddStatusPage from "./pages/AddStatusPage.vue";
@@ -178,26 +176,14 @@ const routes = [
     {
         path: "/status-page",
         component: StatusPage,
-        children: [
-            { path: "", component: StatusDashboard },
-            { path: "map", component: StatusMap }
-        ]
     },
     {
         path: "/status",
         component: StatusPage,
-        children: [
-            { path: "", component: StatusDashboard },
-            { path: "map", component: StatusMap }
-        ]
     },
     {
         path: "/status/:slug",
         component: StatusPage,
-        children: [
-            { path: "", component: StatusDashboard },
-            { path: "map", component: StatusMap }
-        ]
     },
     {
         path: "/:pathMatch(.*)*",

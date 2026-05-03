@@ -4,7 +4,6 @@ import jwtDecode from "jwt-decode";
 import Favico from "favico.js";
 import dayjs from "dayjs";
 import mitt from "mitt";
-import { useMonitorStore } from "../stores/monitorStore.js";
 
 import { DOWN, MAINTENANCE, PENDING, UP } from "../util.ts";
 import {
@@ -105,9 +104,6 @@ export default {
 
             this.socket.initedSocketIO = true;
 
-            // --- 初始化 Pinia Store ---
-            const monitorStore = useMonitorStore();
-
             let protocol = location.protocol + "//";
 
             let url;
@@ -150,20 +146,20 @@ export default {
 
             socket.on("monitorList", (data) => {
                 this.assignMonitorUrlParser(data);
-                // 写入 Pinia Store（带 Object.freeze 脱水），同步到 $root.monitorList
-                monitorStore.setMonitorList(data);
-                this.monitorList = monitorStore.monitorList;
+                this.monitorList = data;
             });
 
             socket.on("updateMonitorIntoList", (data) => {
                 this.assignMonitorUrlParser(data);
-                monitorStore.updateMonitors(data);
-                this.monitorList = monitorStore.monitorList;
+                Object.entries(data).forEach(([monitorID, updatedMonitor]) => {
+                    this.monitorList[monitorID] = updatedMonitor;
+                });
             });
 
             socket.on("deleteMonitorFromList", (monitorID) => {
-                monitorStore.deleteMonitor(monitorID);
-                this.monitorList = monitorStore.monitorList;
+                if (this.monitorList[monitorID]) {
+                    delete this.monitorList[monitorID];
+                }
             });
 
             socket.on("monitorTypeList", (data) => {
@@ -206,23 +202,30 @@ export default {
             });
 
             socket.on("heartbeat", (data) => {
-                // 通过 Store 管理心跳，带长度上限控制
-                monitorStore.pushHeartbeat(data);
-                this.heartbeatList = monitorStore.heartbeatList;
+                if (!(data.monitorID in this.heartbeatList)) {
+                    this.heartbeatList[data.monitorID] = [];
+                }
 
-                // 重要状态变更时弹出 toast 通知
+                this.heartbeatList[data.monitorID].push(data);
+
+                if (this.heartbeatList[data.monitorID].length >= 150) {
+                    this.heartbeatList[data.monitorID].shift();
+                }
+
+                // Add to important list if it is important
+                // Also toast
                 if (data.important) {
-                    if (monitorStore.monitorList[data.monitorID] !== undefined) {
+                    if (this.monitorList[data.monitorID] !== undefined) {
                         if (data.status === 0) {
-                            toast.error(`[${monitorStore.monitorList[data.monitorID].name}] [DOWN] ${data.msg}`, {
+                            toast.error(`[${this.monitorList[data.monitorID].name}] [DOWN] ${data.msg}`, {
                                 timeout: getToastErrorTimeout(),
                             });
                         } else if (data.status === 1) {
-                            toast.success(`[${monitorStore.monitorList[data.monitorID].name}] [Up] ${data.msg}`, {
+                            toast.success(`[${this.monitorList[data.monitorID].name}] [Up] ${data.msg}`, {
                                 timeout: getToastSuccessTimeout(),
                             });
                         } else {
-                            toast(`[${monitorStore.monitorList[data.monitorID].name}] ${data.msg}`);
+                            toast(`[${this.monitorList[data.monitorID].name}] ${data.msg}`);
                         }
                     }
 
@@ -231,23 +234,23 @@ export default {
             });
 
             socket.on("heartbeatList", (monitorID, data, overwrite = false) => {
-                monitorStore.setHeartbeatList(monitorID, data, overwrite);
-                this.heartbeatList = monitorStore.heartbeatList;
+                if (!(monitorID in this.heartbeatList) || overwrite) {
+                    this.heartbeatList[monitorID] = data;
+                } else {
+                    this.heartbeatList[monitorID] = data.concat(this.heartbeatList[monitorID]);
+                }
             });
 
             socket.on("avgPing", (monitorID, data) => {
                 this.avgPingList[monitorID] = data;
-                monitorStore.avgPingList[monitorID] = data;
             });
 
             socket.on("uptime", (monitorID, type, data) => {
                 this.uptimeList[`${monitorID}_${type}`] = data;
-                monitorStore.uptimeList[`${monitorID}_${type}`] = data;
             });
 
             socket.on("certInfo", (monitorID, data) => {
                 this.tlsInfoList[monitorID] = JSON.parse(data);
-                monitorStore.tlsInfoList[monitorID] = JSON.parse(data);
             });
 
             socket.on("domainInfo", (monitorID, daysRemaining, expiresOn) => {

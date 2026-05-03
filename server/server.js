@@ -764,6 +764,18 @@ let needSetup = false;
                 if (monitor.retryOnlyOnStatusCodeFailure !== undefined) {
                     bean.retry_only_on_status_code_failure = monitor.retryOnlyOnStatusCodeFailure;
                 }
+                // Physical asset field mappings
+                bean.mac_address = monitor.macAddress ?? null;
+                bean.physical_status = monitor.physicalStatus ?? null;
+                bean.latitude = monitor.latitude ?? null;
+                bean.longitude = monitor.longitude ?? null;
+                bean.district = monitor.district ?? null;
+                bean.device_role = monitor.device_role || 'standard';
+                bean.upstream_data_id = monitor.upstream_data_id || null;
+                bean.data_cable_type = monitor.data_cable_type || null;
+                bean.upstream_power_id = monitor.upstream_power_id || null;
+                bean.power_cable_type = monitor.power_cable_type || null;
+                bean.pppoe_username = monitor.pppoe_username || null;
                 bean.user_id = socket.userID;
 
                 bean.validate();
@@ -771,24 +783,8 @@ let needSetup = false;
                 console.log("Saving bean:", bean);
                 await R.store(bean);
 
-                // Save to monitor_assets
-                const assetData = {
-                    monitor_id: bean.id,
-                    lat: monitor.latitude ?? null,
-                    lng: monitor.longitude ?? null,
-                    mac_address: monitor.macAddress ?? null,
-                    physical_status: monitor.physicalStatus ?? null,
-                    district: monitor.district ?? null,
-                    role: monitor.device_role || 'standard',
-                    pppoe_username: monitor.pppoe_username || null,
-                    cables: JSON.stringify({
-                        upstream_data_id: monitor.upstream_data_id || null,
-                        data_cable_type: monitor.data_cable_type || null,
-                        upstream_power_id: monitor.upstream_power_id || null,
-                        power_cable_type: monitor.power_cable_type || null,
-                    })
-                };
-                await R.knex("monitor_assets").insert(assetData);
+                const checkDb = await R.getRow('SELECT device_role, upstream_data_id FROM monitor WHERE id = ?', [bean.id]);
+                console.log("[DB 终极核查] 存入后的真实数据库状态:", checkDb);
 
                 await updateMonitorNotification(bean.id, notificationIDList);
 
@@ -851,6 +847,11 @@ let needSetup = false;
                 bean.parent = monitor.parent;
                 bean.type = monitor.type;
                 bean.subtype = monitor.subtype;
+                
+                // 放行物理资产字段入库
+                bean.latitude = monitor.latitude;
+                bean.longitude = monitor.longitude;
+                bean.district = monitor.district;
                 bean.url = monitor.url;
                 bean.wsIgnoreSecWebsocketAcceptHeader = monitor.wsIgnoreSecWebsocketAcceptHeader;
                 bean.wsSubprotocol = monitor.wsSubprotocol;
@@ -957,34 +958,26 @@ let needSetup = false;
                 bean.ping_count = monitor.ping_count;
                 bean.ping_per_request_timeout = monitor.ping_per_request_timeout;
 
+                // Physical asset fields
+                bean.latitude = monitor.latitude ?? null;
+                bean.longitude = monitor.longitude ?? null;
+                bean.mac_address = monitor.macAddress ?? null;
+                bean.physical_status = monitor.physicalStatus ?? null;
+                bean.district = monitor.district ?? null;
+                bean.device_role = monitor.device_role || 'standard';
+                bean.upstream_data_id = monitor.upstream_data_id || null;
+                bean.data_cable_type = monitor.data_cable_type || null;
+                bean.upstream_power_id = monitor.upstream_power_id || null;
+                bean.power_cable_type = monitor.power_cable_type || null;
+                bean.pppoe_username = monitor.pppoe_username || null;
+
                 bean.validate();
 
                 console.log("Saving bean:", bean);
                 await R.store(bean);
 
-                // Update physical asset fields in monitor_assets
-                const assetData = {
-                    monitor_id: bean.id,
-                    lat: monitor.latitude ?? null,
-                    lng: monitor.longitude ?? null,
-                    mac_address: monitor.macAddress ?? null,
-                    physical_status: monitor.physicalStatus ?? null,
-                    district: monitor.district ?? null,
-                    role: monitor.device_role || 'standard',
-                    pppoe_username: monitor.pppoe_username || null,
-                    cables: JSON.stringify({
-                        upstream_data_id: monitor.upstream_data_id || null,
-                        data_cable_type: monitor.data_cable_type || null,
-                        upstream_power_id: monitor.upstream_power_id || null,
-                        power_cable_type: monitor.power_cable_type || null,
-                    })
-                };
-                const existingAsset = await R.getRow("SELECT monitor_id FROM monitor_assets WHERE monitor_id = ?", [bean.id]);
-                if (existingAsset) {
-                    await R.knex("monitor_assets").where("monitor_id", bean.id).update(assetData);
-                } else {
-                    await R.knex("monitor_assets").insert(assetData);
-                }
+                const checkDb = await R.getRow('SELECT device_role, upstream_data_id FROM monitor WHERE id = ?', [bean.id]);
+                console.log("[DB 终极核查] 存入后的真实数据库状态:", checkDb);
 
                 if (removeGroupChildren) {
                     await Monitor.unlinkAllChildren(monitor.id);
