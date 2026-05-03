@@ -35,17 +35,6 @@
 <script>
 import { getStatus } from "../engine/statusEngine.js";
 import { getTheme, getThemeByLevel, THEME_LEVELS } from "../design/themeSystem.js";
-import { createIcon } from "./map/IconFactory.js";
-
-let markerInstances = {};
-
-/**
- * P1 性能优化：拓扑连线缓存（Diff 机制）
- * key 格式: "${fromId}-${toId}-data" 或 "${fromId}-${toId}-power"
- * value: { base: Polyline, flow: Polyline, flowColor: string }
- */
-let lineInstances = {};
-
 /**
  * P0 漏洞修复：防 XSS 注入，转义动态变量
  * @param unsafe
@@ -111,6 +100,13 @@ export default {
     this.markers = [];
     this.myLocationMarker = null;
     this.markersLayer = null;
+    
+    // P1 修复：将全局模块变量改为组件实例变量，防止多组件实例冲突
+    this._markerInstances = {};
+    this._lineInstances = {};
+    
+    // 标记是否已经完成过初始缩放对焦
+    this._hasFitBounds = false;
   },
   mounted() {
     this.$nextTick(() => {
@@ -121,14 +117,14 @@ export default {
   beforeUnmount() {
     document.removeEventListener("visibilitychange", this.handleVisibilityChange);
     // 清理全部拓扑连线缓存
-    Object.values(lineInstances).forEach(({ base, flow }) => {
+    Object.values(this._lineInstances || {}).forEach(({ base, flow }) => {
       base.remove();
       flow.remove();
     });
-    lineInstances = {};
+    this._lineInstances = {};
     // 清理 marker 缓存
-    Object.values(markerInstances).forEach(m => m.remove());
-    markerInstances = {};
+    Object.values(this._markerInstances || {}).forEach(m => m.remove());
+    this._markerInstances = {};
     if (this.map) {
       this.map.remove();
     }
@@ -155,7 +151,7 @@ export default {
       }
 
       this.map.once("moveend", () => {
-        const targetMarker = markerInstances[monitorId];
+        const targetMarker = this._markerInstances[monitorId];
         if (targetMarker) {
           targetMarker.openPopup();
         }
@@ -288,11 +284,11 @@ export default {
       const currentValidIds = new Set(monitorArray.filter(m => m.lat && m.lng).map(m => String(m.id)));
 
       // Remove obsolete markers that are no longer valid
-      Object.keys(markerInstances).forEach(id => {
+      Object.keys(this._markerInstances).forEach(id => {
           if (!currentValidIds.has(id)) {
-              markerInstances[id].remove();
-              this.markers = this.markers.filter(m => m !== markerInstances[id]);
-              delete markerInstances[id];
+              this._markerInstances[id].remove();
+              this.markers = this.markers.filter(m => m !== this._markerInstances[id]);
+              delete this._markerInstances[id];
           }
       });
 
@@ -397,7 +393,7 @@ export default {
 
 
               const customIcon = window.L.divIcon({ className: '', html: iconHtml, iconSize: iSize, iconAnchor: iAnchor });
-              let marker = markerInstances[m.id];
+              let marker = this._markerInstances[m.id];
 
               if (marker) {
                   const currentLatLng = marker.getLatLng();
@@ -411,7 +407,7 @@ export default {
                       .bindPopup(popupContent, { maxWidth: 280, minWidth: 170, className: 'xnet-custom-popup' })
                       .addTo(this.map);
                   this.markers.push(marker);
-                  markerInstances[m.id] = marker;
+                  this._markerInstances[m.id] = marker;
               }
 
               // --- [P1 拓扑连线 Diff：数据链路] ---
@@ -433,11 +429,11 @@ export default {
                       if (!this._desiredLines) { this._desiredLines = new Set(); }
                       this._desiredLines.add(lineKey);
 
-                      if (lineInstances[lineKey]) {
+                      if (this._lineInstances[lineKey]) {
                           // 已存在：仅当颜色变化时才更新流动线颜色
-                          if (lineInstances[lineKey].flowColor !== energyColor) {
-                              lineInstances[lineKey].flow.setStyle({ color: energyColor });
-                              lineInstances[lineKey].flowColor = energyColor;
+                          if (this._lineInstances[lineKey].flowColor !== energyColor) {
+                              this._lineInstances[lineKey].flow.setStyle({ color: energyColor });
+                              this._lineInstances[lineKey].flowColor = energyColor;
                           }
                       } else {
                           // 新增：完整创建
@@ -448,7 +444,7 @@ export default {
                               color: energyColor, weight: 1, opacity: 1,
                               dashArray: '8, 8', className: 'xnet-data-flow'
                           }).addTo(this.map);
-                          lineInstances[lineKey] = { base: baseLine, flow: flowLine, flowColor: energyColor };
+                          this._lineInstances[lineKey] = { base: baseLine, flow: flowLine, flowColor: energyColor };
                       }
                   }
               }
@@ -468,11 +464,11 @@ export default {
                       if (!this._desiredLines) { this._desiredLines = new Set(); }
                       this._desiredLines.add(pwKey);
 
-                      if (lineInstances[pwKey]) {
+                      if (this._lineInstances[pwKey]) {
                           // 已存在：仅当颜色变化时才更新流动线颜色
-                          if (lineInstances[pwKey].flowColor !== pwEnergyColor) {
-                              lineInstances[pwKey].flow.setStyle({ color: pwEnergyColor });
-                              lineInstances[pwKey].flowColor = pwEnergyColor;
+                          if (this._lineInstances[pwKey].flowColor !== pwEnergyColor) {
+                              this._lineInstances[pwKey].flow.setStyle({ color: pwEnergyColor });
+                              this._lineInstances[pwKey].flowColor = pwEnergyColor;
                           }
                       } else {
                           // 新增：完整创建
@@ -483,7 +479,7 @@ export default {
                               color: pwEnergyColor, weight: 1, opacity: 1,
                               dashArray: '8, 8', className: 'xnet-data-flow'
                           }).addTo(this.map);
-                          lineInstances[pwKey] = { base: pwBase, flow: pwFlow, flowColor: pwEnergyColor };
+                          this._lineInstances[pwKey] = { base: pwBase, flow: pwFlow, flowColor: pwEnergyColor };
                       }
                   }
               }
@@ -493,23 +489,27 @@ export default {
       });
 
       // --- [P1 拓扑连线 Diff 清理：删除本轮不再需要的线段] ---
-      Object.keys(lineInstances).forEach(key => {
+      Object.keys(this._lineInstances).forEach(key => {
           if (!this._desiredLines || !this._desiredLines.has(key)) {
-              lineInstances[key].base.remove();
-              lineInstances[key].flow.remove();
-              delete lineInstances[key];
+              this._lineInstances[key].base.remove();
+              this._lineInstances[key].flow.remove();
+              delete this._lineInstances[key];
           }
       });
       delete this._desiredLines;
 
-      // --- [强制视角对焦] ---
-      if (firstLoad) {
-        if (this.markers && this.markers.length > 0) {
-            const group = window.L.featureGroup(this.markers);
-            this.map.fitBounds(group.getBounds(), { padding: [40, 40], maxZoom: 18 });
-        } else {
-            this.map.setView([2.0, 20.0], 3);
-        }
+      // --- [P2 强制视角对焦，确保有数据且在下一个 tick 处理边界] ---
+      if (firstLoad || (!this._hasFitBounds && this.markers.length > 0)) {
+          this.$nextTick(() => {
+              if (this.markers && this.markers.length > 0) {
+                  const group = window.L.featureGroup(this.markers);
+                  this.map.fitBounds(group.getBounds(), { padding: [40, 40], maxZoom: 18 });
+                  this._hasFitBounds = true; // 记录对焦完成，之后不再由于数据到达而重置视野
+              } else if (firstLoad) {
+                  // 如果第一次进来也没有任何标记，先放在默认中间点
+                  this.map.setView([2.0, 20.0], 3);
+              }
+          });
       }
     },
   },
