@@ -213,8 +213,8 @@ export default {
               const blueIcon = window.L.divIcon({
                 className: "xnet-map-marker-container",
                 html: '<div class="pulse-blue" style="width:100%; height:100%;"></div>',
-                iconSize: [16, 16],
-                iconAnchor: [8, 8],
+                iconSize: [10, 10],
+                iconAnchor: [5, 5],
               });
               this.myLocationMarker = window.L.marker(pos, {
                 icon: blueIcon,
@@ -290,13 +290,13 @@ export default {
               // --- 1. 角色判定 (从标准化设备模型读取 role) ---
               const role = m.role;
               const roleMap = { 
-                  'power_node': `⚡ ${this.$t('role_power_node')}`, 
-                  'ring_switch': `💠 ${this.$t('role_standard_switch')}`, 
-                  'standard_switch': `💠 ${this.$t('role_standard_switch')}`, 
-                  'router': `🥏 ${this.$t('role_router')}`,
-                  'starlink': `🛰️ ${this.$t('role_starlink')}`, 
-                  'pppoe_onu': `📶 ${this.$t('role_pppoe_onu')}`,
-                  'standard': `📶 ${this.$t('role_standard')}` 
+                  'power_node': this.$t('role_power_node'), 
+                  'ring_switch': this.$t('role_ring_switch'), 
+                  'standard_switch': this.$t('role_standard_switch'), 
+                  'router': this.$t('role_router'),
+                  'starlink': this.$t('role_starlink'), 
+                  'pppoe_onu': this.$t('role_pppoe_onu'),
+                  'standard': this.$t('role_standard') 
               };
               const roleName = roleMap[role] || this.$t('Unknown');
 

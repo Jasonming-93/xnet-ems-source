@@ -310,12 +310,12 @@
                                     <div class="col-md-6 mt-3">
                                         <label class="form-label">{{ $t('device_role') }}</label>
                                         <select v-model="monitor.device_role" class="form-select">
-                                            <option value="standard">{{ $t('role_standard') }} 📶</option>
-                                            <option value="pppoe_onu">{{ $t('role_pppoe_onu') }} 📶</option>
-                                            <option value="power_node">{{ $t('role_power_node') }} ⚡</option>
-                                            <option value="standard_switch">{{ $t('role_standard_switch') }} 💠</option>
-                                            <option value="router">{{ $t('role_router') }} 🥏</option>
-                                            <option value="starlink">{{ $t('role_starlink') }} 🛰️</option>
+                                            <option value="standard">{{ $t('role_standard') }}</option>
+                                            <option value="pppoe_onu">{{ $t('role_pppoe_onu') }}</option>
+                                            <option value="power_node">{{ $t('role_power_node') }}</option>
+                                            <option value="standard_switch">{{ $t('role_standard_switch') }}</option>
+                                            <option value="router">{{ $t('role_router') }}</option>
+                                            <option value="starlink">{{ $t('role_starlink') }}</option>
                                         </select>
                                     </div>
                                     <!-- PPPoE 用户名：仅当角色为 pppoe_onu 时显示 -->
