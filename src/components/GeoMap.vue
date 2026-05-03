@@ -133,6 +133,7 @@ export default {
     Object.values(this._popupInstances || {}).forEach(({ container }) => render(null, container));
     this._popupInstances = {};
     if (this.map) {
+      if (this._saveMapState) { this.map.off('moveend', this._saveMapState); }
       this.map.remove();
     }
     if (this.watchId) {
@@ -200,12 +201,34 @@ export default {
         }
       );
 
-      // 默认先用街道图
+      // 地图视角记忆：从 localStorage 恢复最后的中心点和缩放级别
+      let savedCenter = [2.0, 20.0];
+      let savedZoom = 3;
+      try {
+        const saved = JSON.parse(localStorage.getItem('xnet_map_state'));
+        if (saved && Array.isArray(saved.center) && typeof saved.zoom === 'number') {
+          savedCenter = saved.center;
+          savedZoom = saved.zoom;
+        }
+      } catch (_) { /* 解析失败直接用默认值 */ }
+
       this.map = L.map("leaflet-map", {
-        center: [2.0, 20.0],
-        zoom: 3,
+        center: savedCenter,
+        zoom: savedZoom,
         layers: [satellite],
       });
+
+      // 每次地图移动结束后，将视角保存到 localStorage
+      this._saveMapState = () => {
+        try {
+          const c = this.map.getCenter();
+          localStorage.setItem('xnet_map_state', JSON.stringify({
+            center: [c.lat, c.lng],
+            zoom: this.map.getZoom()
+          }));
+        } catch (_) { /* 存储失败静默忽略 */ }
+      };
+      this.map.on('moveend', this._saveMapState);
 
       // 图层切换控件
       const baseMaps = {
