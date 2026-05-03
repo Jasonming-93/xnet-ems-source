@@ -772,22 +772,23 @@ let needSetup = false;
                 await R.store(bean);
 
                 // Save to monitor_assets
-                let assetBean = R.dispense("monitor_assets");
-                assetBean.monitor_id = bean.id;
-                assetBean.lat = monitor.latitude ?? null;
-                assetBean.lng = monitor.longitude ?? null;
-                assetBean.mac_address = monitor.macAddress ?? null;
-                assetBean.physical_status = monitor.physicalStatus ?? null;
-                assetBean.district = monitor.district ?? null;
-                assetBean.role = monitor.device_role || 'standard';
-                assetBean.pppoe_username = monitor.pppoe_username || null;
-                assetBean.cables = JSON.stringify({
-                    upstream_data_id: monitor.upstream_data_id || null,
-                    data_cable_type: monitor.data_cable_type || null,
-                    upstream_power_id: monitor.upstream_power_id || null,
-                    power_cable_type: monitor.power_cable_type || null,
-                });
-                await R.store(assetBean);
+                const assetData = {
+                    monitor_id: bean.id,
+                    lat: monitor.latitude ?? null,
+                    lng: monitor.longitude ?? null,
+                    mac_address: monitor.macAddress ?? null,
+                    physical_status: monitor.physicalStatus ?? null,
+                    district: monitor.district ?? null,
+                    role: monitor.device_role || 'standard',
+                    pppoe_username: monitor.pppoe_username || null,
+                    cables: JSON.stringify({
+                        upstream_data_id: monitor.upstream_data_id || null,
+                        data_cable_type: monitor.data_cable_type || null,
+                        upstream_power_id: monitor.upstream_power_id || null,
+                        power_cable_type: monitor.power_cable_type || null,
+                    })
+                };
+                await R.knex("monitor_assets").insert(assetData);
 
                 await updateMonitorNotification(bean.id, notificationIDList);
 
@@ -962,25 +963,28 @@ let needSetup = false;
                 await R.store(bean);
 
                 // Update physical asset fields in monitor_assets
-                let assetBean = await R.findOne("monitor_assets", " monitor_id = ? ", [bean.id]);
-                if (!assetBean) {
-                    assetBean = R.dispense("monitor_assets");
-                    assetBean.monitor_id = bean.id;
+                const assetData = {
+                    monitor_id: bean.id,
+                    lat: monitor.latitude ?? null,
+                    lng: monitor.longitude ?? null,
+                    mac_address: monitor.macAddress ?? null,
+                    physical_status: monitor.physicalStatus ?? null,
+                    district: monitor.district ?? null,
+                    role: monitor.device_role || 'standard',
+                    pppoe_username: monitor.pppoe_username || null,
+                    cables: JSON.stringify({
+                        upstream_data_id: monitor.upstream_data_id || null,
+                        data_cable_type: monitor.data_cable_type || null,
+                        upstream_power_id: monitor.upstream_power_id || null,
+                        power_cable_type: monitor.power_cable_type || null,
+                    })
+                };
+                const existingAsset = await R.getRow("SELECT monitor_id FROM monitor_assets WHERE monitor_id = ?", [bean.id]);
+                if (existingAsset) {
+                    await R.knex("monitor_assets").where("monitor_id", bean.id).update(assetData);
+                } else {
+                    await R.knex("monitor_assets").insert(assetData);
                 }
-                assetBean.lat = monitor.latitude ?? null;
-                assetBean.lng = monitor.longitude ?? null;
-                assetBean.mac_address = monitor.macAddress ?? null;
-                assetBean.physical_status = monitor.physicalStatus ?? null;
-                assetBean.district = monitor.district ?? null;
-                assetBean.role = monitor.device_role || 'standard';
-                assetBean.pppoe_username = monitor.pppoe_username || null;
-                assetBean.cables = JSON.stringify({
-                    upstream_data_id: monitor.upstream_data_id || null,
-                    data_cable_type: monitor.data_cable_type || null,
-                    upstream_power_id: monitor.upstream_power_id || null,
-                    power_cable_type: monitor.power_cable_type || null,
-                });
-                await R.store(assetBean);
 
                 if (removeGroupChildren) {
                     await Monitor.unlinkAllChildren(monitor.id);
