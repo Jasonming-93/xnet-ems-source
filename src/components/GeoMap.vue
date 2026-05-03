@@ -38,6 +38,22 @@ import { getTheme, getThemeByLevel, THEME_LEVELS } from "../design/themeSystem.j
 
 let markerInstances = {};
 
+/**
+ * P0 漏洞修复：防 XSS 注入，转义动态变量
+ * @param unsafe
+ */
+function escapeHtml(unsafe) {
+    if (unsafe == null) {
+        return '';
+    }
+    return String(unsafe)
+         .replace(/&/g, "&amp;")
+         .replace(/</g, "&lt;")
+         .replace(/>/g, "&gt;")
+         .replace(/"/g, "&quot;")
+         .replace(/'/g, "&#039;");
+}
+
 export default {
   props: ["monitors"],
   data() {
@@ -235,18 +251,28 @@ export default {
         return;
       }
       
-      if (this.markers && this.markers.length > 0) {
-        this.markers.forEach(m => m.remove());
+      if (!this.markers) {
+        this.markers = [];
       }
-      this.markers = [];
-      markerInstances = {};
+      if (!this.topologyLines) {
+        this.topologyLines = [];
+      }
 
-      if (this.topologyLines) {
-        this.topologyLines.forEach((line) => line.remove());
-      }
+      // Clean up topology lines
+      this.topologyLines.forEach((line) => line.remove());
       this.topologyLines = [];
 
       const monitorArray = Array.isArray(this.monitors) ? this.monitors : Object.values(this.monitors || {});
+      const currentValidIds = new Set(monitorArray.filter(m => m.lat && m.lng).map(m => String(m.id)));
+
+      // Remove obsolete markers that are no longer valid
+      Object.keys(markerInstances).forEach(id => {
+          if (!currentValidIds.has(id)) {
+              markerInstances[id].remove();
+              this.markers = this.markers.filter(m => m !== markerInstances[id]);
+              delete markerInstances[id];
+          }
+      });
 
       monitorArray.forEach(m => {
           try {
@@ -381,10 +407,11 @@ export default {
               }
 
               // --- 3. 动态拼接物资卡片 (从标准化模型读取) ---
-              const rawHost = String(m.hostname || '');
+              const safeName = escapeHtml(m.name);
+              const rawHost = escapeHtml(String(m.hostname || ''));
               const safeUrl = rawHost ? (rawHost.startsWith('http') ? rawHost : 'http://' + rawHost) : 'javascript:void(0);';
               const hostDisplay = rawHost.replace(/https?:\/\//, '') || this.$t('not_configured');
-              const macDisplay = m.mac || this.$t('not_entered');
+              const macDisplay = escapeHtml(m.mac) || this.$t('not_entered');
               const cableMap = {
                   '2芯光缆': this.$t('optics_2_core'),
                   '4芯光缆': this.$t('optics_4_core'),
@@ -405,16 +432,17 @@ export default {
 
               // 1. PPPoE 用户名（仅 pppoe_onu 且有值时）
               if (role === 'pppoe_onu' && m.pppoeUser) {
-                  tableRows += `<tr><td ${tdLabel}>${this.$t('pppoe_username')}</td><td style="padding: 5px 0; font-weight: 600; font-family: monospace; border-bottom: 1px dashed #eff2f5;">${m.pppoeUser}</td></tr>`;
+                  const safePppoeUser = escapeHtml(m.pppoeUser);
+                  tableRows += `<tr><td ${tdLabel}>${this.$t('pppoe_username')}</td><td style="padding: 5px 0; font-weight: 600; font-family: monospace; border-bottom: 1px dashed #eff2f5;">${safePppoeUser}</td></tr>`;
               }
               // 2. 管理后台
               if (role !== 'power_node') {
                   tableRows += `<tr><td ${tdLabel}>${this.$t('admin_dashboard')}</td><td ${tdValue}><a href="${safeUrl}" target="_blank" style="color: #009ef7; text-decoration: none; font-weight: bold; font-family: monospace;">${hostDisplay} ↗</a></td></tr>`;
               }
               // 3. 数据链路
-              tableRows += `<tr><td ${tdLabel}>${this.$t('data_link')}</td><td ${tdValue}>${dataCableDisplay}</td></tr>`;
+              tableRows += `<tr><td ${tdLabel}>${this.$t('data_link')}</td><td ${tdValue}>${escapeHtml(dataCableDisplay)}</td></tr>`;
               // 4. 供电链路
-              tableRows += `<tr><td ${tdLabel}>${this.$t('power_link')}</td><td ${tdValue}>${powerCableDisplay}</td></tr>`;
+              tableRows += `<tr><td ${tdLabel}>${this.$t('power_link')}</td><td ${tdValue}>${escapeHtml(powerCableDisplay)}</td></tr>`;
               // 5. MAC 地址最后
               if (role !== 'power_node') {
                   tableRows += `<tr><td style="padding: 5px 0; color: #7e8299; white-space: nowrap; vertical-align: top;">${this.$t('mac_address')}</td><td style="padding: 5px 0; font-weight: 500; font-family: monospace; color: #5e6278;">${macDisplay}</td></tr>`;
@@ -427,7 +455,7 @@ export default {
                   <div style="font-family: system-ui, -apple-system, sans-serif; min-width: 210px; margin: 0; background: #fff; border-radius: 6px; overflow: hidden;">
                       <!-- Header -->
                       <div style="background: #1e1e2d; color: #fff; padding: 10px 14px; position: relative;">
-                          <div style="font-size: 14px; font-weight: bold; line-height: 1.2; word-break: break-all; padding-right: 28px;">${m.name}</div>
+                          <div style="font-size: 14px; font-weight: bold; line-height: 1.2; word-break: break-all; padding-right: 28px;">${safeName}</div>
                           <div style="font-size: 11px; color: #a1a5b7; margin-top: 5px; display: flex; align-items: center; gap: 5px; flex-wrap: wrap;">
                               <span style="width: 7px; height: 7px; border-radius: 50%; background: ${theme.badgeColor}; flex-shrink: 0; display:inline-block;"></span>
                               <span>${this.$t(theme.i18nKey)}</span>
@@ -450,11 +478,22 @@ export default {
 
 
               const customIcon = window.L.divIcon({ className: '', html: iconHtml, iconSize: iSize, iconAnchor: iAnchor });
-              const marker = window.L.marker([m.lat, m.lng], { icon: customIcon })
-                  .bindPopup(popupContent, { maxWidth: 280, minWidth: 170, className: 'xnet-custom-popup' })
-                  .addTo(this.map);
-              this.markers.push(marker);
-              markerInstances[m.id] = marker;
+              let marker = markerInstances[m.id];
+
+              if (marker) {
+                  const currentLatLng = marker.getLatLng();
+                  if (currentLatLng.lat !== m.lat || currentLatLng.lng !== m.lng) {
+                      marker.setLatLng([m.lat, m.lng]);
+                  }
+                  marker.setIcon(customIcon);
+                  marker.setPopupContent(popupContent);
+              } else {
+                  marker = window.L.marker([m.lat, m.lng], { icon: customIcon })
+                      .bindPopup(popupContent, { maxWidth: 280, minWidth: 170, className: 'xnet-custom-popup' })
+                      .addTo(this.map);
+                  this.markers.push(marker);
+                  markerInstances[m.id] = marker;
+              }
 
               // --- [拓扑连线：从标准化模型的 upstream 字段查找] ---
               if (m.upstream.dataId) {
