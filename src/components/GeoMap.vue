@@ -40,6 +40,13 @@ import { createIcon } from "./map/IconFactory.js";
 let markerInstances = {};
 
 /**
+ * P1 性能优化：拓扑连线缓存（Diff 机制）
+ * key 格式: "${fromId}-${toId}-data" 或 "${fromId}-${toId}-power"
+ * value: { base: Polyline, flow: Polyline, flowColor: string }
+ */
+let lineInstances = {};
+
+/**
  * P0 漏洞修复：防 XSS 注入，转义动态变量
  * @param unsafe
  */
@@ -91,9 +98,12 @@ export default {
     monitors: {
       deep: true,
       handler() {
-        setTimeout(() => {
+        if (this._renderTimer) {
+          clearTimeout(this._renderTimer);
+        }
+        this._renderTimer = setTimeout(() => {
           this.updateMarkers(false);
-        }, 500);
+        }, 300);
       },
     },
   },
@@ -101,7 +111,6 @@ export default {
     this.markers = [];
     this.myLocationMarker = null;
     this.markersLayer = null;
-    this.topologyLines = [];
   },
   mounted() {
     this.$nextTick(() => {
@@ -111,6 +120,15 @@ export default {
   },
   beforeUnmount() {
     document.removeEventListener("visibilitychange", this.handleVisibilityChange);
+    // 清理全部拓扑连线缓存
+    Object.values(lineInstances).forEach(({ base, flow }) => {
+      base.remove();
+      flow.remove();
+    });
+    lineInstances = {};
+    // 清理 marker 缓存
+    Object.values(markerInstances).forEach(m => m.remove());
+    markerInstances = {};
     if (this.map) {
       this.map.remove();
     }
@@ -241,9 +259,19 @@ export default {
                   70% { box-shadow: 0 0 0 8px rgba(220, 53, 69, 0); }
                   100% { box-shadow: 0 0 0 0 rgba(220, 53, 69, 0); }
               }
+              @keyframes xnet-pulse-yellow {
+                  0% { box-shadow: 0 0 0 0 rgba(255, 193, 7, 0.8); }
+                  70% { box-shadow: 0 0 0 8px rgba(255, 193, 7, 0); }
+                  100% { box-shadow: 0 0 0 0 rgba(255, 193, 7, 0); }
+              }
               .xnet-anim-down { animation: xnet-pulse-red 1.2s infinite !important; }
+              .xnet-anim-warning { animation: xnet-pulse-yellow 1.2s infinite !important; }
               .xnet-custom-popup .leaflet-popup-content-wrapper { padding: 0; overflow: hidden; border-radius: 6px; }
               .xnet-custom-popup .leaflet-popup-content { margin: 0; width: 100% !important; }
+              @media (max-width: 768px) {
+                  .xnet-custom-popup { width: 280px !important; margin-left: 0 !important; }
+                  .xnet-custom-popup .leaflet-popup-content { min-width: unset !important; }
+              }
           `;
           document.head.appendChild(style);
       }
@@ -255,13 +283,6 @@ export default {
       if (!this.markers) {
         this.markers = [];
       }
-      if (!this.topologyLines) {
-        this.topologyLines = [];
-      }
-
-      // Clean up topology lines
-      this.topologyLines.forEach((line) => line.remove());
-      this.topologyLines = [];
 
       const monitorArray = Array.isArray(this.monitors) ? this.monitors : Object.values(this.monitors || {});
       const currentValidIds = new Set(monitorArray.filter(m => m.lat && m.lng).map(m => String(m.id)));
@@ -305,9 +326,10 @@ export default {
 
               // --- 3. 动态拼接物资卡片 (从标准化模型读取) ---
               const safeName = escapeHtml(m.name);
-              const rawHost = escapeHtml(String(m.hostname || ''));
-              const safeUrl = rawHost ? (rawHost.startsWith('http') ? rawHost : 'http://' + rawHost) : 'javascript:void(0);';
-              const hostDisplay = rawHost.replace(/https?:\/\//, '') || this.$t('not_configured');
+              const unescapedHost = String(m.hostname || '');
+              const builtUrl = unescapedHost ? (unescapedHost.startsWith('http') ? unescapedHost : 'http://' + unescapedHost) : 'javascript:void(0);';
+              const safeUrl = escapeHtml(builtUrl);
+              const hostDisplay = escapeHtml(unescapedHost.replace(/https?:\/\//, '')) || this.$t('not_configured');
               const macDisplay = escapeHtml(m.mac) || this.$t('not_entered');
               const cableMap = {
                   '2芯光缆': this.$t('optics_2_core'),
@@ -392,7 +414,7 @@ export default {
                   markerInstances[m.id] = marker;
               }
 
-              // --- [拓扑连线：从标准化模型的 upstream 字段查找] ---
+              // --- [P1 拓扑连线 Diff：数据链路] ---
               if (m.upstream.dataId) {
                   const parent = monitorArray.find(x => x.id === m.upstream.dataId);
 
@@ -401,46 +423,84 @@ export default {
                       const parentTheme = getTheme(parentState);
                       const isLineCritical = theme.level === THEME_LEVELS.CRITICAL || parentTheme.level === THEME_LEVELS.CRITICAL;
                       const flowTheme = getThemeByLevel(isLineCritical ? THEME_LEVELS.CRITICAL : THEME_LEVELS.NORMAL);
-
-                      const physicalColor = '#2b2b2b';
-                      const energyColor   = flowTheme.flowColor;
+                      const energyColor = flowTheme.flowColor;
                       const latlngs = [[parent.lat, parent.lng], [m.lat, m.lng]];
+                      
+                      // 使用排序的 ID 避免双向绑定引起的拓扑环路(重复绘制)
+                      const sortedIds = [String(parent.id), String(m.id)].sort();
+                      const lineKey = `${sortedIds[0]}-${sortedIds[1]}-data`;
 
-                      const baseLine = window.L.polyline(latlngs, {
-                          color: physicalColor, weight: 1, opacity: 0.85, dashArray: ''
-                      }).addTo(this.map);
-                      this.topologyLines.push(baseLine);
-                      const flowLine = window.L.polyline(latlngs, {
-                          color: energyColor, weight: 1, opacity: 1,
-                          dashArray: '8, 8', className: 'xnet-data-flow'
-                      }).addTo(this.map);
-                      this.topologyLines.push(flowLine);
+                      if (!this._desiredLines) { this._desiredLines = new Set(); }
+                      this._desiredLines.add(lineKey);
+
+                      if (lineInstances[lineKey]) {
+                          // 已存在：仅当颜色变化时才更新流动线颜色
+                          if (lineInstances[lineKey].flowColor !== energyColor) {
+                              lineInstances[lineKey].flow.setStyle({ color: energyColor });
+                              lineInstances[lineKey].flowColor = energyColor;
+                          }
+                      } else {
+                          // 新增：完整创建
+                          const baseLine = window.L.polyline(latlngs, {
+                              color: '#2b2b2b', weight: 1, opacity: 0.85, dashArray: ''
+                          }).addTo(this.map);
+                          const flowLine = window.L.polyline(latlngs, {
+                              color: energyColor, weight: 1, opacity: 1,
+                              dashArray: '8, 8', className: 'xnet-data-flow'
+                          }).addTo(this.map);
+                          lineInstances[lineKey] = { base: baseLine, flow: flowLine, flowColor: energyColor };
+                      }
                   }
               }
 
-              // 独立供电链路
+              // --- [P1 拓扑连线 Diff：供电链路] ---
               if (m.upstream.powerId) {
                   const powerParent = monitorArray.find(x => x.id === m.upstream.powerId);
                   if (powerParent && powerParent.lat && powerParent.lng) {
-                      const pwLatlngs = [[powerParent.lat, powerParent.lng], [m.lat, m.lng]];
                       const pwFlowTheme = getThemeByLevel(theme.level === THEME_LEVELS.CRITICAL ? THEME_LEVELS.CRITICAL : THEME_LEVELS.NORMAL);
                       const pwEnergyColor = pwFlowTheme.flowColor;
+                      const pwLatlngs = [[powerParent.lat, powerParent.lng], [m.lat, m.lng]];
                       
-                      const pwBase = window.L.polyline(pwLatlngs, {
-                          color: '#2b2b2b', weight: 1, opacity: 0.85, dashArray: ''
-                      }).addTo(this.map);
-                      this.topologyLines.push(pwBase);
-                      const pwFlow = window.L.polyline(pwLatlngs, {
-                          color: pwEnergyColor, weight: 1, opacity: 1,
-                          dashArray: '8, 8', className: 'xnet-data-flow'
-                      }).addTo(this.map);
-                      this.topologyLines.push(pwFlow);
+                      // 使用排序的 ID 避免双向绑定引起的拓扑环路(重复绘制)
+                      const sortedIds = [String(powerParent.id), String(m.id)].sort();
+                      const pwKey = `${sortedIds[0]}-${sortedIds[1]}-power`;
+
+                      if (!this._desiredLines) { this._desiredLines = new Set(); }
+                      this._desiredLines.add(pwKey);
+
+                      if (lineInstances[pwKey]) {
+                          // 已存在：仅当颜色变化时才更新流动线颜色
+                          if (lineInstances[pwKey].flowColor !== pwEnergyColor) {
+                              lineInstances[pwKey].flow.setStyle({ color: pwEnergyColor });
+                              lineInstances[pwKey].flowColor = pwEnergyColor;
+                          }
+                      } else {
+                          // 新增：完整创建
+                          const pwBase = window.L.polyline(pwLatlngs, {
+                              color: '#2b2b2b', weight: 1, opacity: 0.85, dashArray: ''
+                          }).addTo(this.map);
+                          const pwFlow = window.L.polyline(pwLatlngs, {
+                              color: pwEnergyColor, weight: 1, opacity: 1,
+                              dashArray: '8, 8', className: 'xnet-data-flow'
+                          }).addTo(this.map);
+                          lineInstances[pwKey] = { base: pwBase, flow: pwFlow, flowColor: pwEnergyColor };
+                      }
                   }
               }
           } catch (err) {
               console.error(`节点 [${m.name}] 渲染异常，已被隔离:`, err);
           }
       });
+
+      // --- [P1 拓扑连线 Diff 清理：删除本轮不再需要的线段] ---
+      Object.keys(lineInstances).forEach(key => {
+          if (!this._desiredLines || !this._desiredLines.has(key)) {
+              lineInstances[key].base.remove();
+              lineInstances[key].flow.remove();
+              delete lineInstances[key];
+          }
+      });
+      delete this._desiredLines;
 
       // --- [强制视角对焦] ---
       if (firstLoad) {

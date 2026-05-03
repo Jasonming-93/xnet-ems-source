@@ -452,28 +452,65 @@
             ></div>
             <!-- eslint-enable vue/no-v-html-->
 
-            <!-- Navigation Tabs for Dashboard and Map -->
-            <div class="nav nav-tabs mb-4">
-                <router-link :to="slug ? `/status/${slug}` : '/status'" class="nav-link" active-class="active" exact>
-                    <font-awesome-icon icon="list" /> {{ $t("Dashboard") }}
-                </router-link>
-                <router-link :to="slug ? `/status/${slug}/map` : '/status/map'" class="nav-link" active-class="active" exact>
-                    <font-awesome-icon icon="map" /> {{ $t("Map View") }}
-                </router-link>
+            <div v-if="editMode" class="mb-4">
+                <div>
+                    <button class="btn btn-primary btn-add-group me-2" data-testid="add-group-button" @click="addGroup">
+                        <font-awesome-icon icon="plus" />
+                        {{ $t("Add Group") }}
+                    </button>
+                </div>
+
+                <div class="mt-3">
+                    <div v-if="sortedMonitorList.length > 0 && loadedData">
+                        <label>{{ $t("Add a monitor") }}:</label>
+                        <VueMultiselect
+                            v-model="selectedMonitor"
+                            :options="sortedMonitorList"
+                            :multiple="false"
+                            :searchable="true"
+                            :placeholder="$t('Add a monitor')"
+                            label="name"
+                            trackBy="name"
+                            class="mt-3"
+                            data-testid="monitor-select"
+                        >
+                            <template #option="{ option }">
+                                <div class="d-inline-flex">
+                                    <span>
+                                        {{ option.pathName }}
+                                        <Tag v-for="tag in option.tags" :key="tag" :item="tag" :size="'sm'" />
+                                    </span>
+                                </div>
+                            </template>
+                        </VueMultiselect>
+                    </div>
+                    <div v-else class="text-center">
+                        {{ $t("No monitors available.") }}
+                        <router-link to="/add">{{ $t("Add one") }}</router-link>
+                    </div>
+                </div>
             </div>
 
-            <!-- Route Views for Dashboard and Map -->
-            <router-view 
-                :edit-mode="editMode"
-                :enable-edit-mode="enableEditMode"
-                :config="config"
-                :sorted-monitor-list="sortedMonitorList"
-                :loaded-data="loadedData"
-                :selected-monitor="selectedMonitor"
-                :all-monitors="allMonitors"
-                @add-group="addGroup"
-                @update:selected-monitor="selectedMonitor = $event"
-            />
+            <div class="mb-4">
+                <div v-if="$root.publicGroupList.length === 0 && loadedData" class="text-center">
+                    <!-- 👀 Nothing here, please add a group or a monitor. -->
+                    👀 {{ $t("statusPageNothing") }}
+                </div>
+
+
+                <PublicGroupList
+                    :edit-mode="enableEditMode"
+                    :show-tags="config.showTags"
+                    :show-certificate-expiry="config.showCertificateExpiry"
+                    :show-only-last-heartbeat="config.showOnlyLastHeartbeat"
+                />
+            </div>
+
+            <div v-if="!editMode" class="mb-5">
+                <div class="bg-white overflow-hidden xnet-map-wrapper">
+                    <GeoMap :monitors="allMonitors" />
+                </div>
+            </div>
 
             <!-- Past Incidents -->
             <div v-if="pastIncidentCount > 0" class="past-incidents-section mb-4">
@@ -578,8 +615,8 @@
 </template>
 
 <script>
-
-import { useMonitorStore } from "../stores/monitorStore.js";
+import GeoMap from "../components/GeoMap.vue";
+import { buildStandardDeviceList } from "../adapters/deviceAdapter.js";
 import axios from "axios";
 import dayjs from "dayjs";
 import duration from "dayjs/plugin/duration";
@@ -596,7 +633,7 @@ import { useToast } from "vue-toastification";
 import { marked } from "marked";
 import DOMPurify from "dompurify";
 import Confirm from "../components/Confirm.vue";
-import Editable from "../components/Editable.vue";
+import PublicGroupList from "../components/PublicGroupList.vue";
 import MaintenanceTime from "../components/MaintenanceTime.vue";
 import IncidentHistory from "../components/IncidentHistory.vue";
 import IncidentManageModal from "../components/IncidentManageModal.vue";
@@ -610,6 +647,8 @@ import {
     UP,
     MAINTENANCE,
 } from "../util.ts";
+import Tag from "../components/Tag.vue";
+import VueMultiselect from "vue-multiselect";
 
 const toast = useToast();
 dayjs.extend(duration);
@@ -625,11 +664,14 @@ const favicon = new Favico({
 
 export default {
     components: {
+        GeoMap,
+        PublicGroupList,
         ImageCropUpload,
         Confirm,
         PrismEditor,
-        Editable,
         MaintenanceTime,
+        Tag,
+        VueMultiselect,
         IncidentHistory,
         IncidentManageModal,
         IncidentEditForm,
@@ -655,12 +697,6 @@ export default {
             required: false,
             default: null,
         },
-    },
-
-    setup() {
-        return {
-            monitorStore: useMonitorStore(),
-        };
     },
 
     data() {
@@ -694,12 +730,17 @@ export default {
     },
     computed: {
         /**
-         * 通过 Pinia monitorStore getter 获取标准化设备列表。
-         * Store 内部使用 Object.freeze 对原始数据进行脱水，节省 Vue 追踪内存。
-         * @returns {Array} 标准设备数组
+         * 通过数据适配层 (deviceAdapter) 将 Kuma 原始数据转换为标准化设备列表。
+         * GeoMap 只消费此标准化输出，不再直接访问 $root 中的任何 Kuma 原始数据。
          */
         allMonitors() {
-            return this.monitorStore.allMonitors;
+            return buildStandardDeviceList({
+                publicGroupList:       this.$root.publicGroupList,
+                monitorList:           this.$root.monitorList,
+                publicLastHeartbeatList: this.$root.publicLastHeartbeatList,
+                lastHeartbeatList:     this.$root.lastHeartbeatList,
+                uptimeList:            this.$root.uptimeList,
+            });
         },
         logoURL() {
             if (!this.imgDataUrl) {
@@ -1772,6 +1813,19 @@ footer {
 
     .incident-list-box {
         padding: 0;
+    }
+}
+
+.xnet-map-wrapper {
+    min-height: 500px;
+    border: 1px solid #dee2e6;
+    border-radius: 10px;
+    box-shadow: 0 .125rem .25rem rgba(0,0,0,.075);
+}
+
+@media (max-width: 768px) {
+    .xnet-map-wrapper {
+        min-height: calc(100vh - 120px);
     }
 }
 </style>
