@@ -107,6 +107,7 @@ export default {
     // P1 修复：将全局模块变量改为组件实例变量，防止多组件实例冲突
     this._markerInstances = {};
     this._lineInstances = {};
+    this._popupInstances = {}; // 缓存每台设备的 popup 容器，避免每次心跳重建 Vue VNode
     
     // 标记是否已经完成过初始缩放对焦
     this._hasFitBounds = false;
@@ -128,6 +129,9 @@ export default {
     // 清理 marker 缓存
     Object.values(this._markerInstances || {}).forEach(m => m.remove());
     this._markerInstances = {};
+    // 清理 popup 缓存
+    Object.values(this._popupInstances || {}).forEach(({ container }) => render(null, container));
+    this._popupInstances = {};
     if (this.map) {
       this.map.remove();
     }
@@ -327,19 +331,24 @@ export default {
               // --- 2. 动态图标定制渲染 (从工厂获取) ---
               const { iconHtml, iSize, iAnchor } = createIcon(role, theme);
 
-              // --- 3. 动态拼接物资卡片 (已解耦为 MapPopup.vue 组件) ---
-              // 创建 Vue 虚拟节点并注入当前组件上下文（为了让 $t 生效）
-              const vnode = createVNode(MapPopup, {
-                  monitor: m,
-                  theme: theme,
-                  roleName: roleName
-              });
-              vnode.appContext = this.$.appContext;
-
-              // 渲染到独立的 DOM 容器中供 Leaflet 使用
-              const popupContainer = document.createElement('div');
-              render(vnode, popupContainer);
-              const popupContent = popupContainer;
+              // --- 3. Popup 卡片渲染（带实例缓存，避免热循环中全量重建 VNode）---
+              let popupContent;
+              if (this._popupInstances[m.id]) {
+                  // 已缓存：复用容器，直接重新渲染更新后的 props
+                  const cached = this._popupInstances[m.id];
+                  popupContent = cached.container;
+                  const updatedVnode = createVNode(MapPopup, { monitor: m, theme: theme, roleName: roleName });
+                  updatedVnode.appContext = this.$.appContext;
+                  render(updatedVnode, cached.container);
+              } else {
+                  // 首次：创建容器并渲染
+                  const container = document.createElement('div');
+                  const vnode = createVNode(MapPopup, { monitor: m, theme: theme, roleName: roleName });
+                  vnode.appContext = this.$.appContext;
+                  render(vnode, container);
+                  this._popupInstances[m.id] = { container };
+                  popupContent = container;
+              }
 
 
               const customIcon = window.L.divIcon({ className: '', html: iconHtml, iconSize: iSize, iconAnchor: iAnchor });
@@ -351,7 +360,7 @@ export default {
                       marker.setLatLng([m.lat, m.lng]);
                   }
                   marker.setIcon(customIcon);
-                  marker.setPopupContent(popupContent);
+                  // popup 容器是同一个 DOM 对象，内容已由 render() 直接更新，无需 setPopupContent
               } else {
                   marker = window.L.marker([m.lat, m.lng], { icon: customIcon })
                       .bindPopup(popupContent, { maxWidth: 280, minWidth: 170, className: 'xnet-custom-popup' })
