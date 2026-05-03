@@ -35,6 +35,7 @@
 <script>
 import { getStatus } from "../engine/statusEngine.js";
 import { getTheme, getThemeByLevel, THEME_LEVELS } from "../design/themeSystem.js";
+import { createIcon } from "./map/IconFactory.js";
 /**
  * P0 漏洞修复：防 XSS 注入，转义动态变量
  * @param unsafe
@@ -283,6 +284,9 @@ export default {
       const monitorArray = Array.isArray(this.monitors) ? this.monitors : Object.values(this.monitors || {});
       const currentValidIds = new Set(monitorArray.filter(m => m.lat && m.lng).map(m => String(m.id)));
 
+      if (!this._markerInstances) this._markerInstances = {};
+      if (!this._lineInstances) this._lineInstances = {};
+
       // Remove obsolete markers that are no longer valid
       Object.keys(this._markerInstances).forEach(id => {
           if (!currentValidIds.has(id)) {
@@ -411,7 +415,7 @@ export default {
               }
 
               // --- [P1 拓扑连线 Diff：数据链路] ---
-              if (m.upstream.dataId) {
+              if (m.upstream && m.upstream.dataId) {
                   const parent = monitorArray.find(x => x.id === m.upstream.dataId);
 
                   if (parent && parent.lat && parent.lng) {
@@ -450,7 +454,7 @@ export default {
               }
 
               // --- [P1 拓扑连线 Diff：供电链路] ---
-              if (m.upstream.powerId) {
+              if (m.upstream && m.upstream.powerId) {
                   const powerParent = monitorArray.find(x => x.id === m.upstream.powerId);
                   if (powerParent && powerParent.lat && powerParent.lng) {
                       const pwFlowTheme = getThemeByLevel(theme.level === THEME_LEVELS.CRITICAL ? THEME_LEVELS.CRITICAL : THEME_LEVELS.NORMAL);
