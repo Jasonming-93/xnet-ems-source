@@ -209,8 +209,8 @@ export default {
 
       // 图层切换控件
       const baseMaps = {
-        "街道地图": osm,
-        "卫星地图": satellite,
+        [this.$t('map_layer_street')]: osm,
+        [this.$t('map_layer_satellite')]: satellite,
       };
 
       L.control.layers(baseMaps, null, { position: "bottomleft" }).addTo(this.map);
@@ -240,7 +240,7 @@ export default {
               this.myLocationMarker = window.L.marker(pos, {
                 icon: blueIcon,
               }).addTo(this.map);
-              this.myLocationMarker.bindPopup("<b>My Location</b>");
+              this.myLocationMarker.bindPopup(`<b>${this.$t('map_my_location')}</b>`);
             } else {
               this.myLocationMarker.setLatLng(pos);
             }
@@ -622,8 +622,8 @@ export default {
 }
 
 #leaflet-map {
-  min-height: 500px !important;
-  height: 500px !important;
+  min-height: 400px !important;
+  height: calc(100vh - 220px) !important;
   width: 100% !important;
   z-index: 100;
   background-color: #e8e8e8;

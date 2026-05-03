@@ -1685,6 +1685,9 @@
     "node_abnormal": "节点异常",
     "node_normal": "运行正常",
     "navigate_here": "导航至此地点",
+    "map_layer_street": "街道地图",
+    "map_layer_satellite": "卫星地图",
+    "map_my_location": "我的位置",
     "role_router": "路由器节点",
     "pppoe_username": "PPPoE 用户名"
 }
