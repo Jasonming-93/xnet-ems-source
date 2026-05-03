@@ -1655,6 +1655,7 @@
     "geo_error_timeout": "定位失败：获取位置请求超时，请重试",
     "geo_error_unknown": "定位失败",
     "role_power_node": "供电节点",
+    "role_ats_power_node": "ATS 电源节点",
     "role_ring_switch": "全光环网交换机",
     "role_standard_switch": "交换机节点",
     "role_starlink": "星链上网节点",

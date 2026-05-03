@@ -313,6 +313,7 @@
                                             <option value="standard">{{ $t('role_standard') }}</option>
                                             <option value="pppoe_onu">{{ $t('role_pppoe_onu') }}</option>
                                             <option value="power_node">{{ $t('role_power_node') }}</option>
+                                            <option value="ats_power_node">{{ $t('role_ats_power_node') }}</option>
                                             <option value="standard_switch">{{ $t('role_standard_switch') }}</option>
                                             <option value="router">{{ $t('role_router') }}</option>
                                             <option value="starlink">{{ $t('role_starlink') }}</option>

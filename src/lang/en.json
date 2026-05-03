@@ -1546,6 +1546,7 @@
     "pending": "Pending",
     "role_standard": "Hotspot ONU Node",
     "role_power_node": "Power Node",
+    "role_ats_power_node": "ATS Power Node",
     "role_ring_switch": "Ring Switch",
     "role_standard_switch": "Switch Node",
     "role_starlink": "Starlink Node",

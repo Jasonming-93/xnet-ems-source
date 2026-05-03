@@ -312,6 +312,7 @@ export default {
               const role = m.role;
               const roleMap = { 
                   'power_node': this.$t('role_power_node'), 
+                  'ats_power_node': this.$t('role_ats_power_node'),
                   'ring_switch': this.$t('role_ring_switch'), 
                   'standard_switch': this.$t('role_standard_switch'), 
                   'router': this.$t('role_router'),

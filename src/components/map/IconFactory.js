@@ -18,6 +18,11 @@ export function createIcon(role, theme) {
         iconHtml = `<div style="width: 17px; height: 17px; background: #ffc107; border-radius: 3px; display: flex; align-items: center; justify-content: center; font-size: 12px; font-weight: bold; color: black; border: 1px solid white; box-shadow: 0 1px 3px rgba(0,0,0,0.4);">⚡</div>`;
         iSize = [17, 17]; 
         iAnchor = [8, 8];
+    } else if (role === 'ats_power_node') {
+        // ATS 电源切换节点：稍微大一点的特殊电源块，显示 ATS
+        iconHtml = `<div style="width: 24px; height: 18px; background: #fd7e14; border-radius: 4px; display: flex; align-items: center; justify-content: center; font-size: 10px; font-weight: 900; color: white; border: 1.5px solid white; box-shadow: 0 2px 4px rgba(0,0,0,0.4); text-shadow: 0 1px 1px rgba(0,0,0,0.5);">ATS</div>`;
+        iSize = [24, 18]; 
+        iAnchor = [12, 9];
     } else if (role === 'ring_switch' || role === 'standard_switch') {
         // 交换机：精仿 Cisco 3D 蓝色方块风格（带状态规则联动）
         const sColorTop = theme.switch.top;
