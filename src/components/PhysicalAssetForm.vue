@@ -127,11 +127,7 @@
                     :placeholder="$t('select_or_input_spec')"
                 />
                 <datalist id="dataCableTypes">
-                    <option :value="$t('optics_2_core')"></option>
-                    <option :value="$t('optics_4_core')"></option>
-                    <option :value="$t('eth_8_core')"></option>
-                    <option :value="$t('hybrid_4p_4e')"></option>
-                    <option :value="$t('hybrid_optic_power')"></option>
+                    <option v-for="key in DATA_CABLE_TYPES" :key="key" :value="key">{{ $t(key) }}</option>
                 </datalist>
             </div>
 
@@ -155,8 +151,7 @@
                     :placeholder="$t('select_or_input_spec')"
                 />
                 <datalist id="powerCableTypes">
-                    <option :value="$t('power_2_core')"></option>
-                    <option :value="$t('power_4_core')"></option>
+                    <option v-for="key in POWER_CABLE_TYPES" :key="key" :value="key">{{ $t(key) }}</option>
                 </datalist>
             </div>
         </div>
@@ -164,6 +159,7 @@
 </template>
 
 <script>
+import { DATA_CABLE_TYPES, POWER_CABLE_TYPES } from "../constants/cableTypes.js";
 export default {
     name: "PhysicalAssetForm",
     props: {
@@ -177,6 +173,8 @@ export default {
         return {
             geolocating: false,
             geoError: null,
+            DATA_CABLE_TYPES,
+            POWER_CABLE_TYPES,
         };
     },
     computed: {

@@ -96,24 +96,16 @@ export default {
         macDisplay() {
             return this.monitor.mac || this.$t('not_entered');
         },
-        cableMap() {
-            return {
-                '2芯光缆': this.$t('optics_2_core'),
-                '4芯光缆': this.$t('optics_4_core'),
-                '8芯纯网线': this.$t('eth_8_core'),
-                '4电4网': this.$t('hybrid_4p_4e'),
-                '光电复合缆': this.$t('hybrid_optic_power'),
-                '2芯电源线': this.$t('power_2_core'),
-                '4芯电源线': this.$t('power_4_core')
-            };
-        },
         dataCableDisplay() {
-            const links = this.monitor.links || {};
-            return this.cableMap[links.data] || links.data || this.$t('none');
+            const key = (this.monitor.links || {}).data;
+            if (!key) return this.$t('none');
+            // 枚举 key 直接翻译；非枚举的自由文本原样显示
+            return this.$te(key) ? this.$t(key) : key;
         },
         powerCableDisplay() {
-            const links = this.monitor.links || {};
-            return this.cableMap[links.power] || links.power || this.$t('none');
+            const key = (this.monitor.links || {}).power;
+            if (!key) return this.$t('none');
+            return this.$te(key) ? this.$t(key) : key;
         }
     }
 };
