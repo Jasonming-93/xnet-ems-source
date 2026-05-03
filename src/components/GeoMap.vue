@@ -36,6 +36,8 @@
 import { getStatus } from "../engine/statusEngine.js";
 import { getTheme, getThemeByLevel, THEME_LEVELS } from "../design/themeSystem.js";
 import { createIcon } from "./map/IconFactory.js";
+import { createVNode, render } from "vue";
+import MapPopup from "./map/MapPopup.vue";
 /**
  * P0 漏洞修复：防 XSS 注入，转义动态变量
  * @param unsafe
@@ -325,76 +327,19 @@ export default {
               // --- 2. 动态图标定制渲染 (从工厂获取) ---
               const { iconHtml, iSize, iAnchor } = createIcon(role, theme);
 
-              // --- 3. 动态拼接物资卡片 (从标准化模型读取) ---
-              const safeName = escapeHtml(m.name);
-              const unescapedHost = String(m.hostname || '');
-              const builtUrl = unescapedHost ? (unescapedHost.startsWith('http') ? unescapedHost : 'http://' + unescapedHost) : 'javascript:void(0);';
-              const safeUrl = escapeHtml(builtUrl);
-              const hostDisplay = escapeHtml(unescapedHost.replace(/https?:\/\//, '')) || this.$t('not_configured');
-              const macDisplay = escapeHtml(m.mac) || this.$t('not_entered');
-              const cableMap = {
-                  '2芯光缆': this.$t('optics_2_core'),
-                  '4芯光缆': this.$t('optics_4_core'),
-                  '8芯纯网线': this.$t('eth_8_core'),
-                  '4电4网': this.$t('hybrid_4p_4e'),
-                  '光电复合缆': this.$t('hybrid_optic_power'),
-                  '2芯电源线': this.$t('power_2_core'),
-                  '4芯电源线': this.$t('power_4_core')
-              };
-              const dataCableDisplay = cableMap[m.links.data] || m.links.data || this.$t('none');
-              const powerCableDisplay = cableMap[m.links.power] || m.links.power || this.$t('none');
+              // --- 3. 动态拼接物资卡片 (已解耦为 MapPopup.vue 组件) ---
+              // 创建 Vue 虚拟节点并注入当前组件上下文（为了让 $t 生效）
+              const vnode = createVNode(MapPopup, {
+                  monitor: m,
+                  theme: theme,
+                  roleName: roleName
+              });
+              vnode.appContext = this.$.appContext;
 
-              // 按需渲染表格行：哑设备(供电/交换)隐藏管理后台和 MAC 地址
-              const tdLabel = `style="padding: 5px 0; color: #7e8299; width: 80px; white-space: nowrap; border-bottom: 1px dashed #eff2f5; vertical-align: top;"`;
-              const tdValue = `style="padding: 5px 0; font-weight: 500; border-bottom: 1px dashed #eff2f5;"`;
-
-              let tableRows = '';
-
-              // 1. PPPoE 用户名（仅 pppoe_onu 且有值时）
-              if (role === 'pppoe_onu' && m.pppoeUser) {
-                  const safePppoeUser = escapeHtml(m.pppoeUser);
-                  tableRows += `<tr><td ${tdLabel}>${this.$t('pppoe_username')}</td><td style="padding: 5px 0; font-weight: 600; font-family: monospace; border-bottom: 1px dashed #eff2f5;">${safePppoeUser}</td></tr>`;
-              }
-              // 2. 管理后台
-              if (role !== 'power_node') {
-                  tableRows += `<tr><td ${tdLabel}>${this.$t('admin_dashboard')}</td><td ${tdValue}><a href="${safeUrl}" target="_blank" style="color: #009ef7; text-decoration: none; font-weight: bold; font-family: monospace;">${hostDisplay} ↗</a></td></tr>`;
-              }
-              // 3. 数据链路
-              tableRows += `<tr><td ${tdLabel}>${this.$t('data_link')}</td><td ${tdValue}>${escapeHtml(dataCableDisplay)}</td></tr>`;
-              // 4. 供电链路
-              tableRows += `<tr><td ${tdLabel}>${this.$t('power_link')}</td><td ${tdValue}>${escapeHtml(powerCableDisplay)}</td></tr>`;
-              // 5. MAC 地址最后
-              if (role !== 'power_node') {
-                  tableRows += `<tr><td style="padding: 5px 0; color: #7e8299; white-space: nowrap; vertical-align: top;">${this.$t('mac_address')}</td><td style="padding: 5px 0; font-weight: 500; font-family: monospace; color: #5e6278;">${macDisplay}</td></tr>`;
-              }
-
-              // 导航链接
-              const mapsUrl = `https://www.google.com/maps/search/?api=1&query=${m.lat},${m.lng}`;
-
-              const popupContent = `
-                  <div style="font-family: system-ui, -apple-system, sans-serif; min-width: 210px; margin: 0; background: #fff; border-radius: 6px; overflow: hidden;">
-                      <!-- Header -->
-                      <div style="background: #1e1e2d; color: #fff; padding: 10px 14px; position: relative;">
-                          <div style="font-size: 14px; font-weight: bold; line-height: 1.2; word-break: break-all; padding-right: 28px;">${safeName}</div>
-                          <div style="font-size: 11px; color: #a1a5b7; margin-top: 5px; display: flex; align-items: center; gap: 5px; flex-wrap: wrap;">
-                              <span style="width: 7px; height: 7px; border-radius: 50%; background: ${theme.badgeColor}; flex-shrink: 0; display:inline-block;"></span>
-                              <span>${this.$t(theme.i18nKey)}</span>
-                              <span style="color:#4a4a6a;">·</span>
-                              <span style="white-space: nowrap;">${roleName}</span>
-                          </div>
-                          <!-- 导航图标按钮（右上角） -->
-                          <a href="${mapsUrl}" target="_blank"
-                             title="${this.$t('navigate_here')}"
-                             style="position: absolute; top: 10px; right: 10px; width: 24px; height: 24px; border-radius: 50%; background: rgba(255,255,255,0.12); display: flex; align-items: center; justify-content: center; text-decoration: none; font-size: 14px; line-height: 1; transition: background 0.2s;"
-                             onmouseover="this.style.background='rgba(255,255,255,0.25)'"
-                             onmouseout="this.style.background='rgba(255,255,255,0.12)'"
-                          >🧭</a>
-                      </div>
-                      <!-- Body -->
-                      <div style="padding: 8px 14px 10px;">
-                          <table style="width: 100%; font-size: 12px; color: #3f4254; border-collapse: collapse;">${tableRows}</table>
-                      </div>
-                  </div>`;
+              // 渲染到独立的 DOM 容器中供 Leaflet 使用
+              const popupContainer = document.createElement('div');
+              render(vnode, popupContainer);
+              const popupContent = popupContainer;
 
 
               const customIcon = window.L.divIcon({ className: '', html: iconHtml, iconSize: iSize, iconAnchor: iAnchor });
