@@ -100,6 +100,12 @@ const app = server.app;
 log.debug("server", "Importing Monitor");
 const Monitor = require("./model/monitor");
 const User = require("./model/user");
+const {
+    extractPhysicalAssetData,
+    cleanPhysicalFieldsFromMonitor,
+    insertMonitorAsset,
+    upsertMonitorAsset,
+} = require("./service/MonitorAssetsService");
 
 log.debug("server", "Importing Settings");
 const {
@@ -745,19 +751,14 @@ let needSetup = false;
                 monitor.rabbitmqNodes = JSON.stringify(monitor.rabbitmqNodes);
 
                 /*
-                 * List of frontend-only properties that should not be saved to the database.
-                 * Should clean up before saving to the database.
+                 * Extract physical asset fields before deleting them from monitor payload
                  */
-                const frontendOnlyProperties = [
-                    "humanReadableInterval",
-                    "globalpingdnsresolvetypeoptions",
-                    "responsecheck",
-                ];
-                for (const prop of frontendOnlyProperties) {
-                    if (prop in monitor) {
-                        delete monitor[prop];
-                    }
-                }
+                const physicalAssetData = extractPhysicalAssetData(monitor);
+
+                /*
+                 * Clean physical asset fields from monitor payload before ORM import
+                 */
+                cleanPhysicalFieldsFromMonitor(monitor);
 
                 bean.import(monitor);
                 // Map camelCase frontend property to snake_case database column
@@ -768,29 +769,10 @@ let needSetup = false;
 
                 bean.validate();
 
-                console.log("Saving bean:", bean);
                 await R.store(bean);
 
-                // Save physical asset fields to monitor_assets
-                let assetBean = R.dispense("monitor_assets");
-                assetBean.monitor_id = bean.id;
-                assetBean.lat = monitor.latitude ?? null;
-                assetBean.lng = monitor.longitude ?? null;
-                assetBean.role = monitor.device_role || 'standard';
-                assetBean.mac_address = monitor.macAddress ?? null;
-                assetBean.physical_status = monitor.physicalStatus ?? null;
-                assetBean.district = monitor.district ?? null;
-                assetBean.pppoe_username = monitor.pppoe_username ?? null;
-                assetBean.cables = JSON.stringify({
-                    upstream_data_id: monitor.upstream_data_id || null,
-                    data_cable_type: monitor.data_cable_type || null,
-                    upstream_power_id: monitor.upstream_power_id || null,
-                    power_cable_type: monitor.power_cable_type || null,
-                });
-                await R.store(assetBean);
-
-                const checkDb = await R.getRow('SELECT * FROM monitor_assets WHERE monitor_id = ?', [bean.id]);
-                console.log("[DB 终极核查] 存入后的真实数据库状态:", checkDb);
+                // [Service] Save physical asset data to monitor_assets table
+                await insertMonitorAsset(bean.id, physicalAssetData);
 
                 await updateMonitorNotification(bean.id, notificationIDList);
 
@@ -965,29 +947,8 @@ let needSetup = false;
                 console.log("Saving bean:", bean);
                 await R.store(bean);
 
-                // Update physical asset fields in monitor_assets
-                let assetBean = await R.findOne("monitor_assets", " monitor_id = ? ", [bean.id]);
-                if (!assetBean) {
-                    assetBean = R.dispense("monitor_assets");
-                    assetBean.monitor_id = bean.id;
-                }
-                assetBean.lat = monitor.latitude ?? null;
-                assetBean.lng = monitor.longitude ?? null;
-                assetBean.role = monitor.device_role || 'standard';
-                assetBean.mac_address = monitor.macAddress ?? null;
-                assetBean.physical_status = monitor.physicalStatus ?? null;
-                assetBean.district = monitor.district ?? null;
-                assetBean.pppoe_username = monitor.pppoe_username ?? null;
-                assetBean.cables = JSON.stringify({
-                    upstream_data_id: monitor.upstream_data_id || null,
-                    data_cable_type: monitor.data_cable_type || null,
-                    upstream_power_id: monitor.upstream_power_id || null,
-                    power_cable_type: monitor.power_cable_type || null,
-                });
-                await R.store(assetBean);
-
-                const checkDb = await R.getRow('SELECT * FROM monitor_assets WHERE monitor_id = ?', [bean.id]);
-                console.log("[DB 终极核查] 存入后的真实数据库状态:", checkDb);
+                // [Service] UPSERT physical asset data to monitor_assets table
+                await upsertMonitorAsset(bean.id, monitor);
 
                 if (removeGroupChildren) {
                     await Monitor.unlinkAllChildren(monitor.id);

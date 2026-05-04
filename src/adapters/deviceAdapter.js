@@ -39,6 +39,7 @@
  * @property {string}       mac         - MAC 地址
  * @property {string|null}  pppoeUser   - PPPoE 用户名
  * @property {Array}        tags        - 标签集合
+ * @property {string|null}  district    - 区域/地区标签
  */
 
 /**
@@ -99,6 +100,7 @@ export function toStandardDevice(rawMonitor, currentStatus, lastSeen, uptime) {
         hostname:  rawMonitor.hostname || rawMonitor.url || "",
         mac:       rawMonitor.mac || rawMonitor.macAddress || rawMonitor.mac_address || "",
         pppoeUser: rawMonitor.pppoe_username || null,
+        district:  rawMonitor.district || null,
         tags:      rawMonitor.tags || [],
     };
 }

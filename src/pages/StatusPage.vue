@@ -726,22 +726,17 @@ export default {
             incidentHistoryLoading: false,
             incidentHistoryNextCursor: null,
             incidentHistoryHasMore: false,
+            allMonitors: [],              // [P0] 节流更新的标准化设备列表
+            _throttledMonitorsTimer: null, // [P0] 节流计时器 ID
         };
     },
     computed: {
         /**
-         * 通过数据适配层 (deviceAdapter) 将 Kuma 原始数据转换为标准化设备列表。
-         * GeoMap 只消费此标准化输出，不再直接访问 $root 中的任何 Kuma 原始数据。
+         * [P0 性能修复]
+         * allMonitors 已从 computed 迁移为 data 属性，
+         * 通过下方的 watch 节流驱动，避免每次心跳都触发全量重建。
+         * 对外接口不变，GeoMap 仍消费 allMonitors。
          */
-        allMonitors() {
-            return buildStandardDeviceList({
-                publicGroupList:       this.$root.publicGroupList,
-                monitorList:           this.$root.monitorList,
-                publicLastHeartbeatList: this.$root.publicLastHeartbeatList,
-                lastHeartbeatList:     this.$root.lastHeartbeatList,
-                uptimeList:            this.$root.uptimeList,
-            });
-        },
         logoURL() {
             if (!this.imgDataUrl) {
                 return "/icon.svg";
@@ -930,6 +925,27 @@ export default {
     },
     watch: {
         /**
+         * [P0 性能修复] allMonitors 节流更新器
+         * 监听心跳、监控列表、可用率三个高频数据源，最多 1 秒触发 1 次重建。
+         * 采用 leading=true 模式：第一次变更立即执行，后续变更在节流窗口内批量合并。
+         */
+        "$root.publicLastHeartbeatList": {
+            deep: false, // 只监听对象引用变化，不做深度遍历，节省开销
+            handler() { this._scheduleMonitorsRebuild(); },
+        },
+        "$root.lastHeartbeatList": {
+            deep: false,
+            handler() { this._scheduleMonitorsRebuild(); },
+        },
+        "$root.monitorList": {
+            deep: false,
+            handler() { this._scheduleMonitorsRebuild(); },
+        },
+        "$root.publicGroupList": {
+            deep: false,
+            handler() { this._scheduleMonitorsRebuild(); },
+        },
+        /**
          * If connected to the socket and logged in, request private data of this statusPage
          * @param {boolean} loggedIn Is the client logged in?
          * @returns {void}
@@ -1010,8 +1026,18 @@ export default {
         // Special handle for dev
         this.baseURL = getResBaseURL();
     },
+    beforeUnmount() {
+        // [P0] 清理节流计时器，防止组件卸载后继续执行
+        if (this._throttledMonitorsTimer) {
+            clearTimeout(this._throttledMonitorsTimer);
+            this._throttledMonitorsTimer = null;
+        }
+    },
     async mounted() {
         this.slug = this.overrideSlug || this.$route.params.slug;
+
+        // [P0] 首次进入时立即构建一次设备列表（无需等心跳）
+        this._rebuildMonitors();
 
         if (!this.slug) {
             this.slug = "default";
@@ -1074,6 +1100,39 @@ export default {
         }
     },
     methods: {
+        /**
+         * [P0 性能修复] 实际执行设备列表重建的工作方法
+         * 直接读取 $root 数据源，更新节流缓冲区 allMonitors。
+         */
+        _rebuildMonitors() {
+            this.allMonitors = buildStandardDeviceList({
+                publicGroupList:        this.$root.publicGroupList,
+                monitorList:            this.$root.monitorList,
+                publicLastHeartbeatList: this.$root.publicLastHeartbeatList,
+                lastHeartbeatList:      this.$root.lastHeartbeatList,
+                uptimeList:             this.$root.uptimeList,
+            });
+        },
+
+        /**
+         * [P0 性能修复] Leading-edge throttle 调度器
+         * 第一次触发：立即执行（leading），然后开启 1s 冷却窗口。
+         * 冷却期内所有触发：合并为窗口末尾的一次补充执行（trailing）。
+         * 净效果：再多的心跳推送，GeoMap 每秒最多刷新 1 次。
+         */
+        _scheduleMonitorsRebuild() {
+            if (!this._throttledMonitorsTimer) {
+                // Leading: 立即执行
+                this._rebuildMonitors();
+                // 开启冷却窗口：1000ms 后释放，并执行一次 trailing 更新
+                this._throttledMonitorsTimer = setTimeout(() => {
+                    this._throttledMonitorsTimer = null;
+                    this._rebuildMonitors();
+                }, 1000);
+            }
+            // 冷却期内：丢弃，等窗口末尾的 trailing 执行即可
+        },
+
         /**
          * Get status page data
          * It should be preloaded in window.preloadData

@@ -224,8 +224,8 @@
                                 </div>
                             </div>
 
-                            <!-- 物理资产信息：地理坐标 / MAC / 设备状态 等 (已解耦为独立组件) -->
-                            <PhysicalAssetForm v-model="monitor" />
+                            <!-- 物理资产信息：地理坐标 / MAC / 设备状态 等 (分组类型不显示) -->
+                            <PhysicalAssetForm v-if="monitor.type !== 'group'" v-model="monitor" />
 
                             <!-- Manual Status switcher -->
                             <div v-if="monitor.type === 'manual'" class="mb-3">

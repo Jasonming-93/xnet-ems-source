@@ -19,10 +19,18 @@ export function createIcon(role, theme) {
         iSize = [17, 17]; 
         iAnchor = [8, 8];
     } else if (role === 'ats_power_node') {
-        // ATS 电源切换节点：稍微大一点的特殊电源块，显示 ATS
-        iconHtml = `<div style="width: 24px; height: 18px; background: #fd7e14; border-radius: 4px; display: flex; align-items: center; justify-content: center; font-size: 10px; font-weight: 900; color: white; border: 1.5px solid white; box-shadow: 0 2px 4px rgba(0,0,0,0.4); text-shadow: 0 1px 1px rgba(0,0,0,0.5);">ATS</div>`;
-        iSize = [24, 18]; 
-        iAnchor = [12, 9];
+        // ATS 电源切换节点：带环形切换箭头和中心闪电标志的圆圈
+        iconHtml = `<div class="${animClass}" style="position: relative; width: 26px; height: 26px; display: flex; align-items: center; justify-content: center;">
+            <svg width="26" height="26" viewBox="0 0 24 24" style="filter: drop-shadow(0px 2px 3px rgba(0,0,0,0.5));">
+                <circle cx="12" cy="12" r="11" fill="#ffc107" stroke="white" stroke-width="1.5"/>
+                <!-- 旋转切换箭头 (sync icon) -->
+                <path d="M12 4V1L8 5l4 4V6c3.31 0 6 2.69 6 6 0 1.01-.25 1.97-.7 2.8l1.46 1.46C19.54 15.03 20 13.57 20 12c0-4.42-3.58-8-8-8zm0 14c-3.31 0-6-2.69-6-6 0-1.01.25-1.97.7-2.8L5.24 7.74C4.46 8.97 4 10.43 4 12c0 4.42 3.58 8 8 8v3l4-4-4-4v3z" fill="rgba(0,0,0,0.4)" transform="translate(12, 12) scale(0.9) translate(-12, -12)"/>
+                <!-- 中心闪电 -->
+                <text x="12" y="16" font-size="11" text-anchor="middle" fill="black" font-weight="bold">⚡</text>
+            </svg>
+        </div>`;
+        iSize = [26, 26]; 
+        iAnchor = [13, 13];
     } else if (role === 'ring_switch' || role === 'standard_switch') {
         // 交换机：精仿 Cisco 3D 蓝色方块风格（带状态规则联动）
         const sColorTop = theme.switch.top;

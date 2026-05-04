@@ -5,7 +5,26 @@
     <!-- Radar Navigation Panel -->
     <div class="geomap-panel shadow" style="border-radius: 8px; overflow: hidden; background: #2b2b36; border: 1px solid rgba(255,255,255,0.1);">
       <div :style="showList ? 'border-bottom: 1px solid rgba(255,255,255,0.1); padding: 12px 14px;' : 'padding: 12px 14px;'">
-        <div class="geomap-panel-title" style="color: rgba(255, 255, 255, 0.85); font-size: 16px; font-weight: 600; text-align: center; margin-top: 2px; margin-bottom: 12px;">{{ $t('Monitors') }}: {{ monitors.length }}</div>
+        <!-- 标题行：监控数量 + 告警过滤开关 -->
+        <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px;">
+          <div class="geomap-panel-title" style="color: rgba(255, 255, 255, 0.85); font-size: 15px; font-weight: 600; margin: 0;">
+            {{ $t('Monitors') }}: {{ visibleMonitorCount }}
+          </div>
+          <!-- 告警过滤按钮 -->
+          <button
+            id="geomap-alert-filter-btn"
+            :title="showOnlyAlerts ? $t('Show All Devices') : $t('Show Only Alerts')"
+            @click="showOnlyAlerts = !showOnlyAlerts"
+            style="display: flex; align-items: center; gap: 5px; padding: 4px 9px; border-radius: 20px; border: none; cursor: pointer; font-size: 11px; font-weight: 700; transition: all 0.2s ease; outline: none;"
+            :style="showOnlyAlerts
+              ? 'background: rgba(220,53,69,0.9); color: white; box-shadow: 0 0 8px rgba(220,53,69,0.6);'
+              : 'background: rgba(255,255,255,0.1); color: rgba(255,255,255,0.6);'"
+          >
+            <span style="font-size: 9px;">●</span>
+            <span v-if="showOnlyAlerts">{{ alertCount }} {{ $t('alert') }}</span>
+            <span v-else>{{ alertCount > 0 ? alertCount : '' }} {{ $t('Alerts') }}</span>
+          </button>
+        </div>
         <input 
           v-model="searchQuery" 
           type="text" 
@@ -20,12 +39,17 @@
         <div 
           v-for="m in filteredMonitors" 
           :key="m.id" 
-          class="geomap-list-item p-2 border-bottom border-secondary"
+          class="geomap-list-item"
           @click="flyToDevice(m.lat, m.lng, m.id)"
         >
-          <div class="fw-bold text-light" style="font-size: 0.9rem;">{{ m.name }}</div>
+          <span class="list-item-dot" :style="{ background: m._theme ? m._theme.badgeColor : '#aaa' }"></span>
+          <div class="list-item-info">
+            <div class="list-item-name">{{ m.name }}</div>
+            <div v-if="m.district" class="list-item-sub">{{ m.district }}</div>
+          </div>
+          <span class="list-item-arrow">›</span>
         </div>
-        <div v-if="filteredMonitors.length === 0" class="p-3 text-center text-muted small">
+        <div v-if="filteredMonitors.length === 0" class="geomap-empty">
           {{ $t('No Monitors') }}
         </div>
       </div>
@@ -61,23 +85,37 @@ export default {
       watchId: null,
       searchQuery: "",
       mobileListOpen: false, // 移动端列表展开状态，点击列表项后自动折叠
+      showOnlyAlerts: false, // [P2] 告警过滤开关：开启后地图仅渲染非正常设备
     };
   },
   computed: {
+    // [P2] 计算告警设备数量（状态不为 1=up 的设备）
+    alertCount() {
+      return this.monitors.filter(m => m.lat && m.lng && m.status !== 1).length;
+    },
+    // [P2] 面板标题中显示的设备数：开启告警过滤时只显示告警数量，否则全量
+    visibleMonitorCount() {
+      return this.showOnlyAlerts ? this.alertCount : this.monitors.length;
+    },
     filteredMonitors() {
       const q = this.searchQuery.toLowerCase();
-      return this.monitors.filter((m) => {
-        if (!m.lat || !m.lng) {
-          return false;
-        }
-        if (!q) {
-          return true;
-        }
-        return (
-          (m.name && m.name.toLowerCase().includes(q)) ||
-          (m.hostname && m.hostname.toLowerCase().includes(q))
-        );
-      });
+      return this.monitors
+        .filter((m) => {
+          if (!m.lat || !m.lng) return false;
+          // [P2] 告警过滤：只保留非正常状态的设备
+          if (this.showOnlyAlerts && m.status === 1) return false;
+          if (!q) return true;
+          return (
+            (m.name     && m.name.toLowerCase().includes(q)) ||
+            (m.hostname && m.hostname.toLowerCase().includes(q)) ||
+            (m.district && m.district.toLowerCase().includes(q))
+          );
+        })
+        .map((m) => ({
+          ...m,
+          // 注入主题色供列表状态圆点使用，不侵入原始数据
+          _theme: getTheme(m.status),
+        }));
     },
     // 只有当搜索框内输入了内容时，才展示下拉列表
     showList() {
@@ -97,6 +135,10 @@ export default {
           this.updateMarkers(false);
         }, 300);
       },
+    },
+    // [P2] 告警过滤开关变化时，立即重绘地图标记
+    showOnlyAlerts() {
+      this.updateMarkers(false);
     },
   },
   created() {
@@ -332,6 +374,18 @@ export default {
                   return;
               }
 
+              // [P2] 告警过滤：开启时隐藏正常设备（status===1 表示 up）
+              const isUp = m.status === 1;
+              if (this.showOnlyAlerts && isUp) {
+                  // 如果该设备之前已有 marker，将其从地图上移除
+                  const existingMarker = this._markerInstances[String(m.id)];
+                  if (existingMarker) {
+                      existingMarker.remove();
+                      delete this._markerInstances[String(m.id)];
+                  }
+                  return;
+              }
+
               // [状态] 直接调用引擎获得确切状态
               const state = getStatus(m);
               // [视觉] 交由视觉设计系统分配匹配的 UI 主题
@@ -397,36 +451,59 @@ export default {
                   const parent = monitorArray.find(x => x.id === m.upstream.dataId);
 
                   if (parent && parent.lat && parent.lng) {
-                      const parentState = getStatus(parent);
-                      const parentTheme = getTheme(parentState);
-                      const isLineCritical = theme.level === THEME_LEVELS.CRITICAL || parentTheme.level === THEME_LEVELS.CRITICAL;
-                      const flowTheme = getThemeByLevel(isLineCritical ? THEME_LEVELS.CRITICAL : THEME_LEVELS.NORMAL);
+                      const parentState   = getStatus(parent);
+                      const parentTheme   = getTheme(parentState);
+
+                      // 任意一端 Down/Unknown → 告警链路（红色静止虚线）
+                      const isLineCritical =
+                          theme.level    === THEME_LEVELS.CRITICAL ||
+                          parentTheme.level === THEME_LEVELS.CRITICAL;
+
+                      const flowTheme   = getThemeByLevel(isLineCritical ? THEME_LEVELS.CRITICAL : THEME_LEVELS.NORMAL);
                       const energyColor = flowTheme.flowColor;
+                      // 断路时：基底线变暗红，流动线变红静止虚线
+                      const baseColor   = isLineCritical ? '#5c1a1a' : '#2b2b2b';
+                      const isBroken    = isLineCritical;
+
                       const latlngs = [[parent.lat, parent.lng], [m.lat, m.lng]];
-                      
-                      // 使用排序的 ID 避免双向绑定引起的拓扑环路(重复绘制)
                       const sortedIds = [String(parent.id), String(m.id)].sort();
-                      const lineKey = `${sortedIds[0]}-${sortedIds[1]}-data`;
+                      const lineKey   = `${sortedIds[0]}-${sortedIds[1]}-data`;
 
                       if (!this._desiredLines) { this._desiredLines = new Set(); }
                       this._desiredLines.add(lineKey);
 
                       if (this._lineInstances[lineKey]) {
-                          // 已存在：仅当颜色变化时才更新流动线颜色
-                          if (this._lineInstances[lineKey].flowColor !== energyColor) {
-                              this._lineInstances[lineKey].flow.setStyle({ color: energyColor });
-                              this._lineInstances[lineKey].flowColor = energyColor;
+                          const inst = this._lineInstances[lineKey];
+                          // 颜色或断路状态变化时才更新，避免不必要的 DOM 操作
+                          if (inst.flowColor !== energyColor || inst.isBroken !== isBroken) {
+                              inst.base.setStyle({ color: baseColor });
+                              inst.flow.setStyle({
+                                  color:     energyColor,
+                                  dashArray: isBroken ? '6, 8' : '8, 8',
+                                  opacity:   isBroken ? 0.85 : 1,
+                              });
+                              // 断路时停止流动动画，恢复时重启
+                              const el = inst.flow.getElement();
+                              if (el) {
+                                  el.classList.toggle('xnet-data-flow', !isBroken);
+                                  el.classList.toggle('xnet-link-broken', isBroken);
+                              }
+                              inst.flowColor = energyColor;
+                              inst.isBroken  = isBroken;
                           }
                       } else {
                           // 新增：完整创建
                           const baseLine = window.L.polyline(latlngs, {
-                              color: '#2b2b2b', weight: 1, opacity: 0.85, dashArray: ''
+                              color: baseColor, weight: 1, opacity: 0.85, dashArray: ''
                           }).addTo(this.map);
                           const flowLine = window.L.polyline(latlngs, {
-                              color: energyColor, weight: 1, opacity: 1,
-                              dashArray: '8, 8', className: 'xnet-data-flow'
+                              color:     energyColor,
+                              weight:    1,
+                              opacity:   isBroken ? 0.85 : 1,
+                              dashArray: isBroken ? '6, 8' : '8, 8',
+                              className: isBroken ? 'xnet-link-broken' : 'xnet-data-flow',
                           }).addTo(this.map);
-                          this._lineInstances[lineKey] = { base: baseLine, flow: flowLine, flowColor: energyColor };
+                          this._lineInstances[lineKey] = { base: baseLine, flow: flowLine, flowColor: energyColor, isBroken };
                       }
                   }
               }
@@ -435,33 +512,55 @@ export default {
               if (m.upstream && m.upstream.powerId) {
                   const powerParent = monitorArray.find(x => x.id === m.upstream.powerId);
                   if (powerParent && powerParent.lat && powerParent.lng) {
-                      const pwFlowTheme = getThemeByLevel(theme.level === THEME_LEVELS.CRITICAL ? THEME_LEVELS.CRITICAL : THEME_LEVELS.NORMAL);
-                      const pwEnergyColor = pwFlowTheme.flowColor;
+                      const pwParentState = getStatus(powerParent);
+                      const pwParentTheme = getTheme(pwParentState);
+
+                      // 任意一端 Down → 供电断路（红色静止虚线）
+                      const isPwCritical =
+                          theme.level       === THEME_LEVELS.CRITICAL ||
+                          pwParentTheme.level === THEME_LEVELS.CRITICAL;
+
+                      const pwFlowTheme    = getThemeByLevel(isPwCritical ? THEME_LEVELS.CRITICAL : THEME_LEVELS.NORMAL);
+                      const pwEnergyColor  = pwFlowTheme.flowColor;
+                      const pwBaseColor    = isPwCritical ? '#5c1a1a' : '#2b2b2b';
+                      const isPwBroken     = isPwCritical;
+
                       const pwLatlngs = [[powerParent.lat, powerParent.lng], [m.lat, m.lng]];
-                      
-                      // 使用排序的 ID 避免双向绑定引起的拓扑环路(重复绘制)
                       const sortedIds = [String(powerParent.id), String(m.id)].sort();
-                      const pwKey = `${sortedIds[0]}-${sortedIds[1]}-power`;
+                      const pwKey     = `${sortedIds[0]}-${sortedIds[1]}-power`;
 
                       if (!this._desiredLines) { this._desiredLines = new Set(); }
                       this._desiredLines.add(pwKey);
 
                       if (this._lineInstances[pwKey]) {
-                          // 已存在：仅当颜色变化时才更新流动线颜色
-                          if (this._lineInstances[pwKey].flowColor !== pwEnergyColor) {
-                              this._lineInstances[pwKey].flow.setStyle({ color: pwEnergyColor });
-                              this._lineInstances[pwKey].flowColor = pwEnergyColor;
+                          const inst = this._lineInstances[pwKey];
+                          if (inst.flowColor !== pwEnergyColor || inst.isBroken !== isPwBroken) {
+                              inst.base.setStyle({ color: pwBaseColor });
+                              inst.flow.setStyle({
+                                  color:     pwEnergyColor,
+                                  dashArray: isPwBroken ? '6, 8' : '8, 8',
+                                  opacity:   isPwBroken ? 0.85 : 1,
+                              });
+                              const el = inst.flow.getElement();
+                              if (el) {
+                                  el.classList.toggle('xnet-data-flow',  !isPwBroken);
+                                  el.classList.toggle('xnet-link-broken', isPwBroken);
+                              }
+                              inst.flowColor = pwEnergyColor;
+                              inst.isBroken  = isPwBroken;
                           }
                       } else {
-                          // 新增：完整创建
                           const pwBase = window.L.polyline(pwLatlngs, {
-                              color: '#2b2b2b', weight: 1, opacity: 0.85, dashArray: ''
+                              color: pwBaseColor, weight: 1, opacity: 0.85, dashArray: ''
                           }).addTo(this.map);
                           const pwFlow = window.L.polyline(pwLatlngs, {
-                              color: pwEnergyColor, weight: 1, opacity: 1,
-                              dashArray: '8, 8', className: 'xnet-data-flow'
+                              color:     pwEnergyColor,
+                              weight:    1,
+                              opacity:   isPwBroken ? 0.85 : 1,
+                              dashArray: isPwBroken ? '6, 8' : '8, 8',
+                              className: isPwBroken ? 'xnet-link-broken' : 'xnet-data-flow',
                           }).addTo(this.map);
-                          this._lineInstances[pwKey] = { base: pwBase, flow: pwFlow, flowColor: pwEnergyColor };
+                          this._lineInstances[pwKey] = { base: pwBase, flow: pwFlow, flowColor: pwEnergyColor, isBroken: isPwBroken };
                       }
                   }
               }
@@ -591,14 +690,21 @@ export default {
   border: 2px solid white;
 }
 
-/* 实时数据流线缆动效 (非 scoped，直接作用到 Leaflet SVG 节点) */
+/* 正常链路：流动动效 */
 .xnet-data-flow {
-  stroke-dasharray: 8 10; /* 8px 光带，10px 间隔 */
+  stroke-dasharray: 8 10;
   animation: xnet-flow-animation 1s linear infinite;
 }
 @keyframes xnet-flow-animation {
   from { stroke-dashoffset: 18; }
   to   { stroke-dashoffset: 0; }
+}
+
+/* 断路链路：静止红色虚线，无动画 */
+.xnet-link-broken {
+  stroke-dasharray: 6 8;
+  animation: none !important;
+  opacity: 0.85;
 }
 
 </style>
@@ -654,24 +760,106 @@ export default {
   visibility: visible !important;
 }
 
+/* ════════════════════════════════════════
+   列表项：重新设计，兼顾桌面与移动端
+   ════════════════════════════════════════ */
+.geomap-list-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 14px;
+  cursor: pointer;
+  border-bottom: 1px solid rgba(255,255,255,0.06);
+  transition: background-color 0.15s;
+  min-height: 44px; /* 确保触控热区 */
+}
+.geomap-list-item:hover {
+  background-color: rgba(255, 255, 255, 0.1);
+}
+.geomap-list-item:active {
+  background-color: rgba(255, 255, 255, 0.18);
+}
+
+.list-item-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+.list-item-info {
+  flex: 1;
+  min-width: 0;
+}
+.list-item-name {
+  font-size: 13px;
+  font-weight: 600;
+  color: rgba(255,255,255,0.9);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.list-item-sub {
+  font-size: 11px;
+  color: rgba(255,255,255,0.4);
+  margin-top: 2px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.list-item-arrow {
+  color: rgba(255,255,255,0.3);
+  font-size: 18px;
+  flex-shrink: 0;
+}
+.geomap-empty {
+  padding: 16px;
+  text-align: center;
+  color: rgba(255,255,255,0.35);
+  font-size: 13px;
+}
+
 @media (max-width: 768px) {
-  /* 移动端：顶部悬浮搜索框，不遮挡地图手势区域 */
+  /* 面板贴顶全宽，留左右边距 */
   .geomap-panel {
-    top: 15px !important;
+    top: 10px !important;
     bottom: auto !important;
-    left: 15px !important;
-    right: 15px !important;
+    left: 10px !important;
+    right: 10px !important;
     width: auto !important;
-    max-height: 60vh !important;
-    border-radius: 8px !important;
-    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.4) !important;
-    background: var(--theme-background, #1e1e22) !important; /* 兼容暗黑主题底色，防止透明度叠加失控 */
-    padding: 10px !important;
+    max-height: 55vh !important;
+    border-radius: 10px !important;
+    box-shadow: 0 6px 20px rgba(0, 0, 0, 0.5) !important;
+    background: #1e1e28 !important;
+    border: 1px solid rgba(255,255,255,0.12) !important;
+    padding: 0 !important; /* 移除外层 padding，子元素自行控制 */
   }
 
-  /* 移动端隐藏计数标题，节省纵向空间 */
+  /* 移动端标题保留（显示告警数量有用） */
   .geomap-panel-title {
-    display: none !important;
+    font-size: 13px !important;
+    color: rgba(255,255,255,0.7) !important;
+  }
+
+  /* 搜索框字号 16px，阻止 iOS Safari 自动缩放页面 */
+  .geomap-panel input[type="text"] {
+    font-size: 16px !important;
+    padding: 10px 14px !important;
+    border-radius: 8px !important;
+  }
+
+  /* 列表项在手机上加高，更好触控 */
+  .geomap-list-item {
+    min-height: 52px;
+    padding: 12px 16px;
+  }
+  .list-item-name {
+    font-size: 14px;
+  }
+  .list-item-sub {
+    font-size: 12px;
+  }
+  .list-item-arrow {
+    font-size: 22px;
   }
 }
 </style>
