@@ -8,23 +8,46 @@
         <!-- 标题行：监控数量 + 告警过滤开关 -->
         <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px;">
           <div class="geomap-panel-title" style="color: rgba(255, 255, 255, 0.85); font-size: 15px; font-weight: 600; margin: 0;">
-            {{ $t('Monitors') }}: {{ visibleMonitorCount }}
+            {{ $t('Monitors', visibleMonitorCount) }}
           </div>
           <!-- 告警过滤按钮 -->
           <button
             id="geomap-alert-filter-btn"
             :title="showOnlyAlerts ? $t('Show All Devices') : $t('Show Only Alerts')"
             @click="showOnlyAlerts = !showOnlyAlerts"
-            style="display: flex; align-items: center; gap: 5px; padding: 4px 9px; border-radius: 20px; border: none; cursor: pointer; font-size: 11px; font-weight: 700; transition: all 0.2s ease; outline: none;"
+            style="display: flex; align-items: center; gap: 5px; padding: 4px 9px; border-radius: 20px; border: none; cursor: pointer; font-size: 11px; font-weight: 700; transition: all 0.2s ease; outline: none; margin-right: 6px;"
             :style="showOnlyAlerts
               ? 'background: rgba(220,53,69,0.9); color: white; box-shadow: 0 0 8px rgba(220,53,69,0.6);'
               : 'background: rgba(255,255,255,0.1); color: rgba(255,255,255,0.6);'"
           >
             <span style="font-size: 9px;">●</span>
-            <span v-if="showOnlyAlerts">{{ alertCount }} {{ $t('alert') }}</span>
-            <span v-else>{{ alertCount > 0 ? alertCount : '' }} {{ $t('Alerts') }}</span>
+            <span v-if="showOnlyAlerts">{{ $t('alertCount', alertCount) }}</span>
+            <span v-else>{{ alertCount > 0 ? $t('alertCount', alertCount) : $t('Alerts') }}</span>
+          </button>
+
+          <!-- 拖拽编辑按钮 (自定义 Move 图标) -->
+          <button
+            id="geomap-drag-edit-btn"
+            :title="editMode ? $t('Exit Drag Mode') : $t('Enter Drag Mode')"
+            @click="toggleEditMode"
+            class="geomap-control-btn"
+            style="display: flex; align-items: center; justify-content: center; width: 34px; height: 34px; border-radius: 8px; border: 1px solid rgba(255,255,255,0.25); cursor: pointer; transition: all 0.25s cubic-bezier(0.4, 0, 0.2, 1); outline: none; background: rgba(30, 30, 45, 0.85); color: white;"
+            :style="editMode
+              ? 'background: #009ef7; border-color: #009ef7; box-shadow: 0 0 15px rgba(0,158,247,0.6); transform: scale(1.08);'
+              : 'box-shadow: 0 2px 8px rgba(0,0,0,0.5);'"
+          >
+            <svg v-if="!editMode" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+                <polyline points="5 9 2 12 5 15"></polyline>
+                <polyline points="9 5 12 2 15 5"></polyline>
+                <polyline points="15 19 12 22 9 19"></polyline>
+                <polyline points="19 9 22 12 19 15"></polyline>
+                <line x1="2" y1="12" x2="22" y2="12"></line>
+                <line x1="12" y1="2" x2="12" y2="22"></line>
+            </svg>
+            <font-awesome-icon v-else icon="check" style="font-size: 16px;" />
           </button>
         </div>
+
         <input 
           v-model="searchQuery" 
           type="text" 
@@ -59,24 +82,18 @@
 <script>
 import { getStatus } from "../engine/statusEngine.js";
 import { getTheme, getThemeByLevel, THEME_LEVELS } from "../design/themeSystem.js";
-import { createIcon } from "./map/IconFactory.js";
-import { createVNode, render } from "vue";
-import MapPopup from "./map/MapPopup.vue";
-/**
- * P0 漏洞修复：防 XSS 注入，转义动态变量
- * @param unsafe
- */
-function escapeHtml(unsafe) {
-    if (unsafe == null) {
-        return '';
-    }
-    return String(unsafe)
-         .replace(/&/g, "&amp;")
-         .replace(/</g, "&lt;")
-         .replace(/>/g, "&gt;")
-         .replace(/"/g, "&quot;")
-         .replace(/'/g, "&#039;");
-}
+import { TopologyLineSystem } from "./map/TopologyLineSystem.js";
+import { CanvasRenderer } from "./map/renderers/CanvasRenderer.js";
+import { DOMRenderer } from "./map/renderers/DOMRenderer.js";
+
+// ─── [Phase 1 Stabilization] 增量渲染旁路模块 ──────────────────────────────
+// 当 FeatureFlags.ENABLE_INCREMENTAL_MAP_RENDER = false 时，以下模块不参与任何逻辑
+import { FeatureFlags } from "../realtime-state/FeatureFlags.js";
+import { MarkerRegistry } from "../realtime-state/MarkerRegistry.js";
+import { DebugMetrics } from "../realtime-state/DebugMetrics.js";
+import { XNET_EVENTS } from "../realtime-state/RealtimeStateAdapter.js";
+import { IncrementalConsistencyValidator } from "../realtime-state/IncrementalConsistencyValidator.js";
+// ───────────────────────────────────────────────────────────────────────────
 
 export default {
   props: ["monitors"],
@@ -84,25 +101,24 @@ export default {
     return {
       watchId: null,
       searchQuery: "",
-      mobileListOpen: false, // 移动端列表展开状态，点击列表项后自动折叠
-      showOnlyAlerts: false, // [P2] 告警过滤开关：开启后地图仅渲染非正常设备
+      mobileListOpen: false,
+      showOnlyAlerts: false,
+      editMode: false,
     };
   },
   computed: {
-    // [P2] 计算告警设备数量（状态不为 1=up 的设备）
     alertCount() {
-      return this.monitors.filter(m => m.lat && m.lng && m.status !== 1).length;
+      return (this.monitors || []).filter(m => m.lat && m.lng && m.status !== 1).length;
     },
-    // [P2] 面板标题中显示的设备数：开启告警过滤时只显示告警数量，否则全量
     visibleMonitorCount() {
-      return this.showOnlyAlerts ? this.alertCount : this.monitors.length;
+      return this.showOnlyAlerts ? this.alertCount : (this.monitors || []).length;
     },
     filteredMonitors() {
       const q = this.searchQuery.toLowerCase();
-      return this.monitors
+      const monList = this.monitors || [];
+      return monList
         .filter((m) => {
           if (!m.lat || !m.lng) return false;
-          // [P2] 告警过滤：只保留非正常状态的设备
           if (this.showOnlyAlerts && m.status === 1) return false;
           if (!q) return true;
           return (
@@ -113,31 +129,37 @@ export default {
         })
         .map((m) => ({
           ...m,
-          // 注入主题色供列表状态圆点使用，不侵入原始数据
-          _theme: getTheme(m.status),
+          _theme: getTheme(getStatus(m)),
         }));
     },
-    // 只有当搜索框内输入了内容时，才展示下拉列表
     showList() {
       return this.searchQuery && this.searchQuery.trim().length > 0;
     },
   },
   watch: {
-    // 适配层输出的标准化设备列表变化时刷新地图标记
-    // 不再监听 $root.monitorList / $root.publicLastHeartbeatList
     monitors: {
-      deep: true,
-      handler() {
-        if (this._renderTimer) {
-          clearTimeout(this._renderTimer);
+      deep: false,
+      handler(newList) {
+        const fingerprint = (newList || [])
+          .map((m) => `${m.id}:${m.status}:${m.lat}:${m.lng}`)
+          .join('|');
+        if (fingerprint === this._lastMonitorFingerprint) {
+          return;
         }
+        this._lastMonitorFingerprint = fingerprint;
+        // ─── [Phase 1 旁路] 指纹变动时记录全量刷新次数
+        DebugMetrics.recordFullRefresh();
+        // ───────────────────────────────────────────────
+        if (this._renderTimer) clearTimeout(this._renderTimer);
         this._renderTimer = setTimeout(() => {
           this.updateMarkers(false);
         }, 300);
       },
     },
-    // [P2] 告警过滤开关变化时，立即重绘地图标记
     showOnlyAlerts() {
+      this.updateMarkers(false);
+    },
+    editMode() {
       this.updateMarkers(false);
     },
   },
@@ -145,35 +167,58 @@ export default {
     this.markers = [];
     this.myLocationMarker = null;
     this.markersLayer = null;
-    
-    // P1 修复：将全局模块变量改为组件实例变量，防止多组件实例冲突
-    this._markerInstances = {};
-    this._lineInstances = {};
-    this._popupInstances = {}; // 缓存每台设备的 popup 容器，避免每次心跳重建 Vue VNode
-    
-    // 标记是否已经完成过初始缩放对焦
+    this.markerRenderer = null;
+    this.lineSystem = null;
     this._hasFitBounds = false;
+    this._lastMonitorFingerprint = null;
+    // xnet:coords-updated — REST 路径（patchCoords / MapPopup 保存按钮）
+    this._boundOnCoordsUpdated = (e) => this._onCoordsUpdated(e.detail);
+    // xnet:position-delta — WebSocket Delta 路径（多客户端广播同步）
+    this._boundOnPositionDelta = (e) => this._onCoordsUpdated(e.detail);
+    // xnet:path-updated — REST 路径 (patchLinePath)
+    this._boundOnPathUpdated = (e) => this._onPathUpdated(e.detail);
+
+    // ─── [Phase 1] 增量渲染事件处理器（绑定到实例，确保 removeEventListener 可精准移除）
+    this._boundOnStatusChanged   = (e) => this._onIncrementalStatusChanged(e.detail);
+    this._boundOnPositionChanged = (e) => this._onIncrementalPositionChanged(e.detail);
+    this._boundOnCableUpdated    = (e) => this._onIncrementalCableUpdated(e.detail);
+    // ────────────────────────────────────────────────────────────────────────
   },
   mounted() {
     this.$nextTick(() => {
       this.initMap();
     });
     document.addEventListener("visibilitychange", this.handleVisibilityChange);
+    // 监听两条更新路径：REST保存 + WebSocket Delta广播
+    window.addEventListener("xnet:coords-updated", this._boundOnCoordsUpdated);
+    window.addEventListener("xnet:position-delta", this._boundOnPositionDelta);
+    window.addEventListener("xnet:path-updated", this._boundOnPathUpdated);
+
+    // ─── [Phase 1] 增量渲染事件监听（仅当 Flag 开启时生效，否则这些事件不会改变渲染行为）
+    window.addEventListener(XNET_EVENTS.STATUS_CHANGED,   this._boundOnStatusChanged);
+    window.addEventListener(XNET_EVENTS.POSITION_CHANGED, this._boundOnPositionChanged);
+    window.addEventListener(XNET_EVENTS.CABLE_UPDATED,    this._boundOnCableUpdated);
+    // ────────────────────────────────────────────────────────────────────────
+
+    // ─── [Phase 3] 启动增量一致性校验器
+    IncrementalConsistencyValidator.start(
+      () => this.$root.monitorList,
+      () => this.markerRenderer
+    );
   },
   beforeUnmount() {
+    window.removeEventListener("xnet:coords-updated", this._boundOnCoordsUpdated);
+    window.removeEventListener("xnet:position-delta", this._boundOnPositionDelta);
+    window.removeEventListener("xnet:path-updated", this._boundOnPathUpdated);
+    // ─── [Phase 1] 清理增量渲染监听器（防止 listener 泄漏）
+    window.removeEventListener(XNET_EVENTS.STATUS_CHANGED,   this._boundOnStatusChanged);
+    window.removeEventListener(XNET_EVENTS.POSITION_CHANGED, this._boundOnPositionChanged);
+    window.removeEventListener(XNET_EVENTS.CABLE_UPDATED,    this._boundOnCableUpdated);
+    IncrementalConsistencyValidator.stop();
+    // ────────────────────────────────────────────────────────────────────────
     document.removeEventListener("visibilitychange", this.handleVisibilityChange);
-    // 清理全部拓扑连线缓存
-    Object.values(this._lineInstances || {}).forEach(({ base, flow }) => {
-      base.remove();
-      flow.remove();
-    });
-    this._lineInstances = {};
-    // 清理 marker 缓存
-    Object.values(this._markerInstances || {}).forEach(m => m.remove());
-    this._markerInstances = {};
-    // 清理 popup 缓存
-    Object.values(this._popupInstances || {}).forEach(({ container }) => render(null, container));
-    this._popupInstances = {};
+    if (this.markerRenderer) this.markerRenderer.destroy();
+    if (this.lineSystem) this.lineSystem.destroy();
     if (this.map) {
       if (this._saveMapState) { this.map.off('moveend', this._saveMapState); }
       this.map.remove();
@@ -192,27 +237,15 @@ export default {
     flyToDevice(lat, lng, monitorId) {
       const safeLat = parseFloat(lat);
       const safeLng = parseFloat(lng);
-      if (isNaN(safeLat) || isNaN(safeLng) || (safeLat === 0 && safeLng === 0)) {
-        console.warn("该设备未配置有效的 GPS 坐标，无法导航");
-        return;
-      }
-      if (!this.map) {
-        return;
-      }
+      if (isNaN(safeLat) || isNaN(safeLng) || (safeLat === 0 && safeLng === 0)) return;
+      if (!this.map) return;
 
       this.map.once("moveend", () => {
-        const targetMarker = this._markerInstances[monitorId];
-        if (targetMarker) {
-          targetMarker.openPopup();
-        }
+        if (this.markerRenderer) this.markerRenderer.openPopup(monitorId);
       });
 
-      this.map.flyTo([safeLat, safeLng], 18, {
-        animate: true,
-        duration: 1.2,
-      });
+      this.map.flyTo([safeLat, safeLng], 18, { animate: true, duration: 1.2 });
 
-      // 移动端：点击设备后立即折叠列表，归还完整地图视野
       const isMobile = typeof window !== "undefined" && window.innerWidth <= 768;
       if (isMobile) {
         this.mobileListOpen = false;
@@ -224,26 +257,18 @@ export default {
         setTimeout(this.initMap, 500);
         return;
       }
-
       const L = window.L;
 
-      // 1. 街道图（OSM）
-      const osm = L.tileLayer(
-        "https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png",
-        {
-          attribution: "&copy; OpenStreetMap contributors",
-        }
-      );
+      const googleHybrid = L.tileLayer("https://mt1.google.com/vt/lyrs=y&x={x}&y={y}&z={z}", { 
+          attribution: "&copy; Google",
+          maxZoom: 20 
+      });
+      
+      const googleSatellite = L.tileLayer("https://mt1.google.com/vt/lyrs=s&x={x}&y={y}&z={z}", { 
+          attribution: "&copy; Google",
+          maxZoom: 20 
+      });
 
-      // 2. 卫星图（ESRI）
-      const satellite = L.tileLayer(
-        "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}",
-        {
-          attribution: "&copy; Esri",
-        }
-      );
-
-      // 地图视角记忆：从 localStorage 恢复最后的中心点和缩放级别
       let savedCenter = [2.0, 20.0];
       let savedZoom = 3;
       try {
@@ -252,37 +277,42 @@ export default {
           savedCenter = saved.center;
           savedZoom = saved.zoom;
         }
-      } catch (_) { /* 解析失败直接用默认值 */ }
+      } catch (_) {}
 
-      this.map = L.map("leaflet-map", {
-        center: savedCenter,
-        zoom: savedZoom,
-        layers: [satellite],
+      this.map = L.map("leaflet-map", { 
+          center: savedCenter, 
+          zoom: savedZoom, 
+          layers: [googleSatellite],
+          zoomControl: false
       });
 
-      // 每次地图移动结束后，将视角保存到 localStorage
+      L.control.zoom({ position: 'bottomright' }).addTo(this.map);
+
       this._saveMapState = () => {
         try {
           const c = this.map.getCenter();
-          localStorage.setItem('xnet_map_state', JSON.stringify({
-            center: [c.lat, c.lng],
-            zoom: this.map.getZoom()
-          }));
-        } catch (_) { /* 存储失败静默忽略 */ }
+          localStorage.setItem('xnet_map_state', JSON.stringify({ center: [c.lat, c.lng], zoom: this.map.getZoom() }));
+        } catch (_) {}
       };
       this.map.on('moveend', this._saveMapState);
 
-      // 图层切换控件
-      const baseMaps = {
-        [this.$t('map_layer_street')]: osm,
-        [this.$t('map_layer_satellite')]: satellite,
-      };
+      const lightMap = L.tileLayer("https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png", { 
+          attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors &copy; <a href="https://carto.com/attributions">CARTO</a>',
+          subdomains: 'abcd',
+          maxZoom: 20 
+      });
 
+      const baseMaps = { 
+          "Google Earth": googleHybrid,
+          [this.$t('map_layer_satellite')]: googleSatellite,
+          "Light Map": lightMap
+      };
+      
       L.control.layers(baseMaps, null, { position: "bottomleft" }).addTo(this.map);
 
-      setTimeout(() => {
-        this.map.invalidateSize();
-      }, 400);
+      // [Performance Fix] Use CanvasRenderer by default for high-concurrency
+      this.markerRenderer = new CanvasRenderer(this.map, this);
+      this.lineSystem = new TopologyLineSystem(this.map, this);
 
       this.updateMarkers(true);
       this.startTracking();
@@ -291,9 +321,7 @@ export default {
       if ("geolocation" in navigator) {
         this.watchId = navigator.geolocation.watchPosition(
           (position) => {
-            if (!this.map) {
-              return;
-            }
+            if (!this.map) return;
             const pos = [position.coords.latitude, position.coords.longitude];
             if (!this.myLocationMarker) {
               const blueIcon = window.L.divIcon({
@@ -302,300 +330,237 @@ export default {
                 iconSize: [10, 10],
                 iconAnchor: [5, 5],
               });
-              this.myLocationMarker = window.L.marker(pos, {
-                icon: blueIcon,
-              }).addTo(this.map);
+              this.myLocationMarker = window.L.marker(pos, { icon: blueIcon }).addTo(this.map);
               this.myLocationMarker.bindPopup(`<b>${this.$t('map_my_location')}</b>`);
             } else {
               this.myLocationMarker.setLatLng(pos);
             }
           },
-          (err) => {
-            console.warn("Geolocation warning:", err);
-          },
+          (err) => console.warn("Geolocation warning:", err),
           { enableHighAccuracy: true }
         );
       }
     },
+    toggleEditMode() {
+      this.editMode = !this.editMode;
+      if (this.editMode) {
+          // In edit mode, we might need DOMRenderer for drag/drop, but for 5000+ nodes it's better to stay in Canvas
+          // or implement canvas drag. For now, we stay in Canvas.
+          this.$root.toastInfo?.('已开启拖拽编辑模式');
+      } else {
+          this.$root.toastSuccess?.('已退出编辑模式');
+      }
+    },
     updateMarkers(firstLoad = false) {
-      if (!document.getElementById('xnet-map-styles')) {
-          const style = document.createElement('style');
-          style.id = 'xnet-map-styles';
-          style.innerHTML = `
-              @keyframes xnet-pulse-red {
-                  0% { box-shadow: 0 0 0 0 rgba(220, 53, 69, 0.8); }
-                  70% { box-shadow: 0 0 0 8px rgba(220, 53, 69, 0); }
-                  100% { box-shadow: 0 0 0 0 rgba(220, 53, 69, 0); }
-              }
-              @keyframes xnet-pulse-yellow {
-                  0% { box-shadow: 0 0 0 0 rgba(255, 193, 7, 0.8); }
-                  70% { box-shadow: 0 0 0 8px rgba(255, 193, 7, 0); }
-                  100% { box-shadow: 0 0 0 0 rgba(255, 193, 7, 0); }
-              }
-              .xnet-anim-down { animation: xnet-pulse-red 1.2s infinite !important; }
-              .xnet-anim-warning { animation: xnet-pulse-yellow 1.2s infinite !important; }
-              .xnet-custom-popup .leaflet-popup-content-wrapper { padding: 0; overflow: hidden; border-radius: 6px; }
-              .xnet-custom-popup .leaflet-popup-content { margin: 0; width: 100% !important; }
-              @media (max-width: 768px) {
-                  .xnet-custom-popup { width: 280px !important; margin-left: 0 !important; }
-                  .xnet-custom-popup .leaflet-popup-content { min-width: unset !important; }
-              }
-          `;
-          document.head.appendChild(style);
-      }
-
-      if (!this.map || document.hidden) {
-        return;
-      }
+      if (!this.map || document.hidden || !this.markerRenderer) return;
       
-      if (!this.markers) {
-        this.markers = [];
-      }
-
       const monitorArray = Array.isArray(this.monitors) ? this.monitors : Object.values(this.monitors || {});
-      const currentValidIds = new Set(monitorArray.filter(m => m.lat && m.lng).map(m => String(m.id)));
-
-      if (!this._markerInstances) this._markerInstances = {};
-      if (!this._lineInstances) this._lineInstances = {};
-
-      // Remove obsolete markers that are no longer valid
-      Object.keys(this._markerInstances).forEach(id => {
-          if (!currentValidIds.has(id)) {
-              this._markerInstances[id].remove();
-              this.markers = this.markers.filter(m => m !== this._markerInstances[id]);
-              delete this._markerInstances[id];
+ 
+      // ─── [Phase 1 旁路] 全量刷新时重置 MarkerRegistry（使其与地图实际状态同步）
+      if (!firstLoad) MarkerRegistry.reset();
+      // ─────────────────────────────────────────────────────────────
+      
+      const onMarkerSaved = (monitorId, lat, lng) => {
+          if (this.$root.updateMonitorCoordsLocally) {
+              this.$root.updateMonitorCoordsLocally(monitorId, lat, lng);
           }
-      });
-
-      monitorArray.forEach(m => {
-          try {
-              // [坐标防雷针]：适配层已过滤，双重保险
-              if (!m.lat || !m.lng) {
-                  return;
-              }
-
-              // [P2] 告警过滤：开启时隐藏正常设备（status===1 表示 up）
-              const isUp = m.status === 1;
-              if (this.showOnlyAlerts && isUp) {
-                  // 如果该设备之前已有 marker，将其从地图上移除
-                  const existingMarker = this._markerInstances[String(m.id)];
-                  if (existingMarker) {
-                      existingMarker.remove();
-                      delete this._markerInstances[String(m.id)];
-                  }
-                  return;
-              }
-
-              // [状态] 直接调用引擎获得确切状态
-              const state = getStatus(m);
-              // [视觉] 交由视觉设计系统分配匹配的 UI 主题
-              const theme = getTheme(state);
-
-              // --- 1. 角色判定 (从标准化设备模型读取 role) ---
-              const role = m.role;
-              const roleMap = { 
-                  'power_node': this.$t('role_power_node'), 
-                  'ats_power_node': this.$t('role_ats_power_node'),
-                  'ring_switch': this.$t('role_ring_switch'), 
-                  'standard_switch': this.$t('role_standard_switch'), 
-                  'router': this.$t('role_router'),
-                  'starlink': this.$t('role_starlink'), 
-                  'pppoe_onu': this.$t('role_pppoe_onu'),
-                  'standard': this.$t('role_standard') 
-              };
-              const roleName = roleMap[role] || this.$t('Unknown');
-
-              // --- 2. 动态图标定制渲染 (从工厂获取) ---
-              const { iconHtml, iSize, iAnchor } = createIcon(role, theme);
-
-              // --- 3. Popup 卡片渲染（带实例缓存，避免热循环中全量重建 VNode）---
-              let popupContent;
-              if (this._popupInstances[m.id]) {
-                  // 已缓存：复用容器，直接重新渲染更新后的 props
-                  const cached = this._popupInstances[m.id];
-                  popupContent = cached.container;
-                  const updatedVnode = createVNode(MapPopup, { monitor: m, theme: theme, roleName: roleName });
-                  updatedVnode.appContext = this.$.appContext;
-                  render(updatedVnode, cached.container);
-              } else {
-                  // 首次：创建容器并渲染
-                  const container = document.createElement('div');
-                  const vnode = createVNode(MapPopup, { monitor: m, theme: theme, roleName: roleName });
-                  vnode.appContext = this.$.appContext;
-                  render(vnode, container);
-                  this._popupInstances[m.id] = { container };
-                  popupContent = container;
-              }
-
-
-              const customIcon = window.L.divIcon({ className: '', html: iconHtml, iconSize: iSize, iconAnchor: iAnchor });
-              let marker = this._markerInstances[m.id];
-
-              if (marker) {
-                  const currentLatLng = marker.getLatLng();
-                  if (currentLatLng.lat !== m.lat || currentLatLng.lng !== m.lng) {
-                      marker.setLatLng([m.lat, m.lng]);
-                  }
-                  marker.setIcon(customIcon);
-                  // popup 容器是同一个 DOM 对象，内容已由 render() 直接更新，无需 setPopupContent
-              } else {
-                  marker = window.L.marker([m.lat, m.lng], { icon: customIcon })
-                      .bindPopup(popupContent, { maxWidth: 280, minWidth: 170, className: 'xnet-custom-popup' })
-                      .addTo(this.map);
-                  this.markers.push(marker);
-                  this._markerInstances[m.id] = marker;
-              }
-
-              // --- [P1 拓扑连线 Diff：数据链路] ---
-              if (m.upstream && m.upstream.dataId) {
-                  const parent = monitorArray.find(x => x.id === m.upstream.dataId);
-
-                  if (parent && parent.lat && parent.lng) {
-                      const parentState   = getStatus(parent);
-                      const parentTheme   = getTheme(parentState);
-
-                      // 任意一端 Down/Unknown → 告警链路（红色静止虚线）
-                      const isLineCritical =
-                          theme.level    === THEME_LEVELS.CRITICAL ||
-                          parentTheme.level === THEME_LEVELS.CRITICAL;
-
-                      const flowTheme   = getThemeByLevel(isLineCritical ? THEME_LEVELS.CRITICAL : THEME_LEVELS.NORMAL);
-                      const energyColor = flowTheme.flowColor;
-                      // 断路时：基底线变暗红，流动线变红静止虚线
-                      const baseColor   = isLineCritical ? '#5c1a1a' : '#2b2b2b';
-                      const isBroken    = isLineCritical;
-
-                      const latlngs = [[parent.lat, parent.lng], [m.lat, m.lng]];
-                      const sortedIds = [String(parent.id), String(m.id)].sort();
-                      const lineKey   = `${sortedIds[0]}-${sortedIds[1]}-data`;
-
-                      if (!this._desiredLines) { this._desiredLines = new Set(); }
-                      this._desiredLines.add(lineKey);
-
-                      if (this._lineInstances[lineKey]) {
-                          const inst = this._lineInstances[lineKey];
-                          // 颜色或断路状态变化时才更新，避免不必要的 DOM 操作
-                          if (inst.flowColor !== energyColor || inst.isBroken !== isBroken) {
-                              inst.base.setStyle({ color: baseColor });
-                              inst.flow.setStyle({
-                                  color:     energyColor,
-                                  dashArray: isBroken ? '6, 8' : '8, 8',
-                                  opacity:   isBroken ? 0.85 : 1,
-                              });
-                              // 断路时停止流动动画，恢复时重启
-                              const el = inst.flow.getElement();
-                              if (el) {
-                                  el.classList.toggle('xnet-data-flow', !isBroken);
-                                  el.classList.toggle('xnet-link-broken', isBroken);
-                              }
-                              inst.flowColor = energyColor;
-                              inst.isBroken  = isBroken;
-                          }
-                      } else {
-                          // 新增：完整创建
-                          const baseLine = window.L.polyline(latlngs, {
-                              color: baseColor, weight: 1, opacity: 0.85, dashArray: ''
-                          }).addTo(this.map);
-                          const flowLine = window.L.polyline(latlngs, {
-                              color:     energyColor,
-                              weight:    1,
-                              opacity:   isBroken ? 0.85 : 1,
-                              dashArray: isBroken ? '6, 8' : '8, 8',
-                              className: isBroken ? 'xnet-link-broken' : 'xnet-data-flow',
-                          }).addTo(this.map);
-                          this._lineInstances[lineKey] = { base: baseLine, flow: flowLine, flowColor: energyColor, isBroken };
-                      }
-                  }
-              }
-
-              // --- [P1 拓扑连线 Diff：供电链路] ---
-              if (m.upstream && m.upstream.powerId) {
-                  const powerParent = monitorArray.find(x => x.id === m.upstream.powerId);
-                  if (powerParent && powerParent.lat && powerParent.lng) {
-                      const pwParentState = getStatus(powerParent);
-                      const pwParentTheme = getTheme(pwParentState);
-
-                      // 任意一端 Down → 供电断路（红色静止虚线）
-                      const isPwCritical =
-                          theme.level       === THEME_LEVELS.CRITICAL ||
-                          pwParentTheme.level === THEME_LEVELS.CRITICAL;
-
-                      const pwFlowTheme    = getThemeByLevel(isPwCritical ? THEME_LEVELS.CRITICAL : THEME_LEVELS.NORMAL);
-                      const pwEnergyColor  = pwFlowTheme.flowColor;
-                      const pwBaseColor    = isPwCritical ? '#5c1a1a' : '#2b2b2b';
-                      const isPwBroken     = isPwCritical;
-
-                      const pwLatlngs = [[powerParent.lat, powerParent.lng], [m.lat, m.lng]];
-                      const sortedIds = [String(powerParent.id), String(m.id)].sort();
-                      const pwKey     = `${sortedIds[0]}-${sortedIds[1]}-power`;
-
-                      if (!this._desiredLines) { this._desiredLines = new Set(); }
-                      this._desiredLines.add(pwKey);
-
-                      if (this._lineInstances[pwKey]) {
-                          const inst = this._lineInstances[pwKey];
-                          if (inst.flowColor !== pwEnergyColor || inst.isBroken !== isPwBroken) {
-                              inst.base.setStyle({ color: pwBaseColor });
-                              inst.flow.setStyle({
-                                  color:     pwEnergyColor,
-                                  dashArray: isPwBroken ? '6, 8' : '8, 8',
-                                  opacity:   isPwBroken ? 0.85 : 1,
-                              });
-                              const el = inst.flow.getElement();
-                              if (el) {
-                                  el.classList.toggle('xnet-data-flow',  !isPwBroken);
-                                  el.classList.toggle('xnet-link-broken', isPwBroken);
-                              }
-                              inst.flowColor = pwEnergyColor;
-                              inst.isBroken  = isPwBroken;
-                          }
-                      } else {
-                          const pwBase = window.L.polyline(pwLatlngs, {
-                              color: pwBaseColor, weight: 1, opacity: 0.85, dashArray: ''
-                          }).addTo(this.map);
-                          const pwFlow = window.L.polyline(pwLatlngs, {
-                              color:     pwEnergyColor,
-                              weight:    1,
-                              opacity:   isPwBroken ? 0.85 : 1,
-                              dashArray: isPwBroken ? '6, 8' : '8, 8',
-                              className: isPwBroken ? 'xnet-link-broken' : 'xnet-data-flow',
-                          }).addTo(this.map);
-                          this._lineInstances[pwKey] = { base: pwBase, flow: pwFlow, flowColor: pwEnergyColor, isBroken: isPwBroken };
-                      }
-                  }
-              }
-          } catch (err) {
-              console.error(`节点 [${m.name}] 渲染异常，已被隔离:`, err);
-          }
-      });
-
-      // --- [P1 拓扑连线 Diff 清理：删除本轮不再需要的线段] ---
-      Object.keys(this._lineInstances).forEach(key => {
-          if (!this._desiredLines || !this._desiredLines.has(key)) {
-              this._lineInstances[key].base.remove();
-              this._lineInstances[key].flow.remove();
-              delete this._lineInstances[key];
-          }
-      });
-      delete this._desiredLines;
-
-      // --- [P2 强制视角对焦，确保有数据且在下一个 tick 处理边界] ---
+      };
+ 
+      const myLocationMarkerGetter = () => this.myLocationMarker;
+ 
+      if (!Array.isArray(monitorArray)) {
+          console.debug('[GeoMap] updateMarkers: monitors is not an array, skipping.');
+          return;
+      }
+ 
+      const t0 = performance.now();
+      this.markerRenderer.render(monitorArray, this.showOnlyAlerts, myLocationMarkerGetter, onMarkerSaved, this.editMode);
+      DebugMetrics.recordRenderTime(performance.now() - t0);
+      
+      this.markers = this.markerRenderer.getAllMarkerInstances();
+      DebugMetrics.setMarkerCount(this.markers.length);
+ 
+      if (this.lineSystem) {
+          this.lineSystem.renderAllLines(monitorArray, this.editMode);
+      }
+ 
       if (firstLoad || (!this._hasFitBounds && this.markers.length > 0)) {
           this.$nextTick(() => {
               if (this.markers && this.markers.length > 0) {
-                  const group = window.L.featureGroup(this.markers);
-                  this.map.fitBounds(group.getBounds(), { padding: [40, 40], maxZoom: 18 });
-                  this._hasFitBounds = true; // 记录对焦完成，之后不再由于数据到达而重置视野
+                  const bounds = window.L.latLngBounds(this.markers.map(m => [m.lat, m.lng]));
+                  this.map.fitBounds(bounds, { padding: [40, 40], maxZoom: 18 });
+                  this._hasFitBounds = true;
               } else if (firstLoad) {
-                  // 如果第一次进来也没有任何标记，先放在默认中间点
                   this.map.setView([2.0, 20.0], 3);
               }
           });
       }
     },
+    _onCoordsUpdated({ monitorId, lat, lng }) {
+        // [FIX-Root-Cause] 不再调用 updateMonitorCoordsLocally
+        // 原来：_onCoordsUpdated → updateMonitorCoordsLocally → socket.emit("updateMonitorPosition")
+        // 问题：socket 保存要求 checkLogin，在状态页（未登录）时返回 Permission denied
+        //       → 触发回滚 → monitorList 里的坐标被重置为旧值 → 下次渲染显示旧位置
+        //
+        // 正确做法：
+        // - REST 路径（patchCoords）已独立写入数据库，无需再 emit socket
+        // - 这里只需更新前端 monitorList 状态并触发重渲染即可
+        const idStr = String(monitorId);
+        if (this.$root.monitorList && this.$root.monitorList[idStr]) {
+            // 直接更新 monitorList 中的坐标（单向数据流：DB→前端状态→渲染）
+            this.$root.monitorList[idStr].lat = lat;
+            this.$root.monitorList[idStr].lng = lng;
+        }
+        // 触发地图重渲染（不重新 fitBounds，仅更新 marker 位置）
+        this.updateMarkers(false);
+    },
+    _onPathUpdated({ monitorId, cablePath }) {
+        const idStr = String(monitorId);
+        if (this.$root.monitorList && this.$root.monitorList[idStr]) {
+            this.$root.monitorList[idStr].cablePath = cablePath;
+        }
+        this.updateMarkers(false);
+    },
+
+    // ═══════════════════════════════════════════════════════════════════════
+    // [Phase 1] 增量渲染方法（双轨运行）
+    // 以下所有方法均在 ENABLE_INCREMENTAL_MAP_RENDER = false 时直接 return，
+    // 确保旧 watch(monitors) → updateMarkers() 全量路径不受任何干扰。
+    // ═══════════════════════════════════════════════════════════════════════
+
+    /**
+     * 单设备状态变化时的增量渲染处理器。
+     * [Phase 3] 直接调用 CanvasRenderer.updateSingleMarkerStatus():
+     *   - 仅修改这一个 marker 的颜色元数据
+     *   - 触发 RAF 重绘，不清图层，不重建索引
+     *   - 如果设备不在 Canvas 中(返回 false)，降级全量
+     */
+    _onIncrementalStatusChanged({ deviceId, status }) {
+        if (!FeatureFlags.ENABLE_INCREMENTAL_MAP_RENDER) return;
+        if (!this.markerRenderer || !deviceId) return;
+        try {
+            const t0  = performance.now();
+            const ok  = this.markerRenderer.updateSingleMarkerStatus(String(deviceId), status);
+            if (ok) {
+                MarkerRegistry.register(deviceId, { lastStatus: status });
+                DebugMetrics.recordIncrementalUpdate();
+                DebugMetrics.recordRenderTime(performance.now() - t0);
+            } else {
+                // 设备不在 Canvas 中（可能尚未加载完成），降级全量
+                this._fallbackFullRefresh("status:device-not-in-canvas");
+            }
+        } catch (e) {
+            console.warn("[GeoMap] 增量状态更新异常，降级全量刷新:", e);
+            this._fallbackFullRefresh("status:exception");
+        }
+    },
+
+    /**
+     * 单设备坐标变化时的增量渲染处理器。
+     * [Phase 3] 直接调用 CanvasRenderer.updateSingleMarkerPosition():
+     *   - 就地修改 marker 的 lat/lng
+     *   - 刷新空间索引（保持点击搜索精准）
+     *   - 触发 RAF 重绘
+     *   - 同步更新相关线缆（如果有 lineSystem）
+     */
+    _onIncrementalPositionChanged({ deviceId, lat, lng }) {
+        if (!FeatureFlags.ENABLE_INCREMENTAL_MAP_RENDER) return;
+        if (!this.markerRenderer || !deviceId) return;
+        try {
+            const t0 = performance.now();
+            const ok = this.markerRenderer.updateSingleMarkerPosition(String(deviceId), lat, lng);
+            if (ok) {
+                MarkerRegistry.register(deviceId, { lastLat: lat, lastLng: lng });
+                DebugMetrics.recordIncrementalUpdate();
+
+                // 同步更新该设备相关线缆（设备移动后线缆端点也要跟着移动）
+                if (this.lineSystem) {
+                    const deviceData = this.$root.monitorList?.[String(deviceId)];
+                    if (deviceData) {
+                        // 传入 idMap 以支持上游/下游线缆同步更新
+                        const idMap = this._buildIdMap();
+                        // 先将最新坐标临时写入 deviceData（仅用于线缆计算）
+                        const merged = { ...deviceData, lat, lng };
+                        this.lineSystem.updateSingleDeviceLines(String(deviceId), merged, idMap, this.editMode);
+                    }
+                }
+
+                DebugMetrics.recordRenderTime(performance.now() - t0);
+            } else {
+                this._fallbackFullRefresh("position:device-not-in-canvas");
+            }
+        } catch (e) {
+            console.warn("[GeoMap] 增量坐标更新异常，降级全量刷新:", e);
+            this._fallbackFullRefresh("position:exception");
+        }
+    },
+
+    /**
+     * 单设备线缆路径变化时的增量渲染处理器。
+     * [Phase 3] 直接调用 TopologyLineSystem.updateSingleDeviceLines():
+     *   - 建立 idMap 供精准端点查找
+     *   - 仅重绘该设备相关线缆，不影响其他线缆
+     *   - updateLine() 内部已有脚检查，无变化时不重绘
+     */
+    _onIncrementalCableUpdated({ deviceId, cablePath }) {
+        if (!FeatureFlags.ENABLE_INCREMENTAL_MAP_RENDER) return;
+        if (!this.lineSystem || !deviceId) return;
+        try {
+            const t0 = performance.now();
+            const deviceData = this.$root.monitorList?.[String(deviceId)];
+            if (!deviceData) {
+                this._fallbackFullRefresh("cable:no-device");
+                return;
+            }
+            // 建立全量 idMap，供 updateSingleDeviceLines 查找上下游节点
+            const idMap  = this._buildIdMap();
+            const merged = { ...deviceData, cablePath }; // 将最新路径合并进节点数据
+            const count  = this.lineSystem.updateSingleDeviceLines(String(deviceId), merged, idMap, this.editMode);
+            MarkerRegistry.register(deviceId, { cablePath });
+            DebugMetrics.recordIncrementalUpdate();
+            DebugMetrics.recordRenderTime(performance.now() - t0);
+            if (FeatureFlags.ENABLE_DEBUG_METRICS) {
+                console.debug(`[GeoMap][Incr] cable updated: device=${deviceId}, lines=${count}`);
+            }
+        } catch (e) {
+            console.warn("[GeoMap] 增量线缆更新异常，降级全量刷新:", e);
+            this._fallbackFullRefresh("cable:exception");
+        }
+    },
+
+    /**
+     * 建立 id → monitorData 的 Map（供线缆系统查找两端节点）。
+     * 使用 monitorList（Vue 状态）作为数据源，不加载任何额外模块。
+     * @returns {Map<string|number, object>}
+     */
+    _buildIdMap() {
+        const map = new Map();
+        const ml  = this.$root.monitorList || {};
+        for (const [id, m] of Object.entries(ml)) {
+            map.set(String(id), m);
+            map.set(Number(id), m); // 兼容数字 key 查找
+        }
+        return map;
+    },
+
+    /**
+     * Fallback：降级到旧版全量刷新。
+     * 任何增量更新失败时自动调用，保证地图状态始终正确。
+     * @param {string} reason - 降级原因（用于 Debug）
+     */
+    _fallbackFullRefresh(reason) {
+        const t0 = performance.now();
+        if (FeatureFlags.ENABLE_DEBUG_METRICS) {
+            console.info(`[GeoMap] Fallback 全量刷新 (原因: ${reason})`);
+        }
+        DebugMetrics.recordFullRefresh();
+        MarkerRegistry.reset(); // 清空注册表，下次全量重建
+        this.updateMarkers(false); // ← 旧逻辑，100% 不变
+        // 记录本次 Fallback 的原因与恢复耗时（供 fallbackReport() 查询）
+        DebugMetrics.recordFallback(reason, performance.now() - t0);
+    },
   },
-};
-</script>
+};</script>
 <style>
 /* Not scoped so leaflet L.divIcon can inherit them across portal */
 .xnet-map-marker-container {
@@ -690,22 +655,69 @@ export default {
   border: 2px solid white;
 }
 
-/* 正常链路：流动动效 */
+/* 正常链路：流动动效 + 投影增强 */
 .xnet-data-flow {
   stroke-dasharray: 8 10;
   animation: xnet-flow-animation 1s linear infinite;
+  filter: drop-shadow(0 1px 2px rgba(0,0,0,0.8));
 }
 @keyframes xnet-flow-animation {
   from { stroke-dashoffset: 18; }
   to   { stroke-dashoffset: 0; }
 }
 
+/* 无线涟漪环：从小到大扩展 + 淡出 */
+.xnet-wireless-ring {
+  transform-box:    fill-box;
+  transform-origin: center;
+  animation: xnet-ring-expand 2.1s ease-out infinite;
+  filter: drop-shadow(0 0 3px rgba(0,0,0,0.5));
+}
+/* 三环错相：每环间隔 1/3 周期 */
+.xnet-wireless-ring-1 { animation-delay: -0.7s; }
+.xnet-wireless-ring-2 { animation-delay: -1.4s; }
+
+@keyframes xnet-ring-expand {
+  0%   { transform: scale(0.04); stroke-opacity: 0.95; }
+  70%  { stroke-opacity: 0.4; }
+  100% { transform: scale(1);    stroke-opacity: 0; }
+}
+
+/* 断链无线：静止小红圈，无动画 */
+.xnet-wireless-ring-broken {
+  transform-box:    fill-box;
+  transform-origin: center;
+  transform: scale(0.3);
+  stroke-opacity: 0.5;
+}
 /* 断路链路：静止红色虚线，无动画 */
 .xnet-link-broken {
   stroke-dasharray: 6 8;
   animation: none !important;
   opacity: 0.85;
 }
+
+/* Popup 结构修正（Leaflet 全局样式，必须在非 scoped 块中声明）*/
+.xnet-custom-popup .leaflet-popup-content-wrapper { padding: 0; overflow: hidden; border-radius: 6px; }
+.xnet-custom-popup .leaflet-popup-content { margin: 0; width: 100% !important; }
+@media (max-width: 768px) {
+    .xnet-custom-popup { width: 280px !important; margin-left: 0 !important; }
+    .xnet-custom-popup .leaflet-popup-content { min-width: unset !important; }
+}
+
+/* 告警 Marker 脉冲动效 */
+@keyframes xnet-pulse-red {
+    0%   { box-shadow: 0 0 0 0 rgba(220, 53, 69, 0.8); }
+    70%  { box-shadow: 0 0 0 15px rgba(220, 53, 69, 0); }
+    100% { box-shadow: 0 0 0 0 rgba(220, 53, 69, 0); }
+}
+@keyframes xnet-pulse-yellow {
+    0%   { box-shadow: 0 0 0 0 rgba(255, 193, 7, 0.8); }
+    70%  { box-shadow: 0 0 0 15px rgba(255, 193, 7, 0); }
+    100% { box-shadow: 0 0 0 0 rgba(255, 193, 7, 0); }
+}
+.xnet-anim-down    { animation: xnet-pulse-red    1.2s infinite !important; }
+.xnet-anim-warning { animation: xnet-pulse-yellow 1.2s infinite !important; }
 
 </style>
 <style scoped>
@@ -863,4 +875,3 @@ export default {
   }
 }
 </style>
-

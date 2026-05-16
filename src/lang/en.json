@@ -1575,6 +1575,7 @@
     "mac_address": "MAC Address",
     "node_abnormal": "Node Abnormal",
     "node_normal": "Node Normal",
+    "node_warning": "Node Warning",
     "navigate_here": "Navigate to this location",
     "map_layer_street": "Street Map",
     "map_layer_satellite": "Satellite Map",
@@ -1586,5 +1587,7 @@
     "geo_error_permission_denied": "Location permission denied by browser or system.",
     "geo_error_position_unavailable": "Location information is unavailable (check network or GPS).",
     "geo_error_timeout": "Location request timed out. Please try again.",
-    "geo_error_unknown": "Location failed"
+    "geo_error_unknown": "Location failed",
+    "alertCount": "{n} Alerts",
+    "Alerts": "Alerts"
 }

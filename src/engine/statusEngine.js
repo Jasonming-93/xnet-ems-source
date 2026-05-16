@@ -18,12 +18,11 @@
  * @returns {string} 语义状态
  */
 function resolveSemantic(code) {
-    if (code === 1) {
-        return "up";
-    }
-    if (code === 0 || code === 2 || code === 3) {
-        return "down";
-    }
+    if (code === 1)  return "up";
+    if (code === 0)  return "down";
+    if (code === 2)  return "maintenance";
+    if (code === 3)  return "pending";
+    if (code === -1) return "paused";
     return "warning";
 }
 

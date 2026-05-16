@@ -299,77 +299,66 @@ class UptimeCalculator {
             return date;
         }
 
-        let dailyStatBean = await this.getDailyStatBean(dailyKey);
-        dailyStatBean.up = dailyData.up;
-        dailyStatBean.down = dailyData.down;
-        dailyStatBean.ping = dailyData.avgPing;
-        dailyStatBean.pingMin = dailyData.minPing;
-        dailyStatBean.pingMax = dailyData.maxPing;
-        {
-            // eslint-disable-next-line no-unused-vars
-            const { up, down, avgPing, minPing, maxPing, timestamp, ...extras } = dailyData;
-            if (Object.keys(extras).length > 0) {
-                dailyStatBean.extras = JSON.stringify(extras);
-            }
-        }
-        await R.store(dailyStatBean);
-
-        let currentDate = this.getCurrentDate();
-
-        // For migration mode, we don't need to store old hourly and minutely data, but we need 30-day's hourly data
-        // Run anyway for non-migration mode
-        if (!this.migrationMode || date.isAfter(currentDate.subtract(this.statHourlyKeepDay, "day"))) {
-            let hourlyStatBean = await this.getHourlyStatBean(hourlyKey);
-            hourlyStatBean.up = hourlyData.up;
-            hourlyStatBean.down = hourlyData.down;
-            hourlyStatBean.ping = hourlyData.avgPing;
-            hourlyStatBean.pingMin = hourlyData.minPing;
-            hourlyStatBean.pingMax = hourlyData.maxPing;
+        // Wrap all stat updates in a transaction to ensure consistency
+        await R.transaction(async () => {
+            let dailyStatBean = await this.getDailyStatBean(dailyKey);
+            dailyStatBean.up = dailyData.up;
+            dailyStatBean.down = dailyData.down;
+            dailyStatBean.ping = dailyData.avgPing;
+            dailyStatBean.pingMin = dailyData.minPing;
+            dailyStatBean.pingMax = dailyData.maxPing;
             {
                 // eslint-disable-next-line no-unused-vars
-                const { up, down, avgPing, minPing, maxPing, timestamp, ...extras } = hourlyData;
+                const { up, down, avgPing, minPing, maxPing, timestamp, ...extras } = dailyData;
                 if (Object.keys(extras).length > 0) {
-                    hourlyStatBean.extras = JSON.stringify(extras);
+                    dailyStatBean.extras = JSON.stringify(extras);
                 }
             }
-            await R.store(hourlyStatBean);
-        }
+            await R.store(dailyStatBean);
 
-        // For migration mode, we don't need to store old hourly and minutely data, but we need 24-hour's minutely data
-        // Run anyway for non-migration mode
-        if (!this.migrationMode || date.isAfter(currentDate.subtract(this.statMinutelyKeepHour, "hour"))) {
-            let minutelyStatBean = await this.getMinutelyStatBean(divisionKey);
-            minutelyStatBean.up = minutelyData.up;
-            minutelyStatBean.down = minutelyData.down;
-            minutelyStatBean.ping = minutelyData.avgPing;
-            minutelyStatBean.pingMin = minutelyData.minPing;
-            minutelyStatBean.pingMax = minutelyData.maxPing;
-            {
-                // eslint-disable-next-line no-unused-vars
-                const { up, down, avgPing, minPing, maxPing, timestamp, ...extras } = minutelyData;
-                if (Object.keys(extras).length > 0) {
-                    minutelyStatBean.extras = JSON.stringify(extras);
+            let currentDate = this.getCurrentDate();
+
+            // For migration mode, we don't need to store old hourly and minutely data, but we need 30-day's hourly data
+            // Run anyway for non-migration mode
+            if (!this.migrationMode || date.isAfter(currentDate.subtract(this.statHourlyKeepDay, "day"))) {
+                let hourlyStatBean = await this.getHourlyStatBean(hourlyKey);
+                hourlyStatBean.up = hourlyData.up;
+                hourlyStatBean.down = hourlyData.down;
+                hourlyStatBean.ping = hourlyData.avgPing;
+                hourlyStatBean.pingMin = hourlyData.minPing;
+                hourlyStatBean.pingMax = hourlyData.maxPing;
+                {
+                    // eslint-disable-next-line no-unused-vars
+                    const { up, down, avgPing, minPing, maxPing, timestamp, ...extras } = hourlyData;
+                    if (Object.keys(extras).length > 0) {
+                        hourlyStatBean.extras = JSON.stringify(extras);
+                    }
                 }
+                await R.store(hourlyStatBean);
             }
-            await R.store(minutelyStatBean);
-        }
 
-        // No need to remove old data in migration mode
-        if (!this.migrationMode) {
-            // Remove the old data
-            // TODO: Improvement: Convert it to a job?
-            log.debug("uptime_calc", "Remove old data");
-            await R.exec("DELETE FROM stat_minutely WHERE monitor_id = ? AND timestamp < ?", [
-                this.monitorID,
-                this.getMinutelyKey(currentDate.subtract(this.statMinutelyKeepHour, "hour"), false),
-            ]);
+            // For migration mode, we don't need to store old hourly and minutely data, but we need 24-hour's minutely data
+            // Run anyway for non-migration mode
+            if (!this.migrationMode || date.isAfter(currentDate.subtract(this.statMinutelyKeepHour, "hour"))) {
+                let minutelyStatBean = await this.getMinutelyStatBean(divisionKey);
+                minutelyStatBean.up = minutelyData.up;
+                minutelyStatBean.down = minutelyData.down;
+                minutelyStatBean.ping = minutelyData.avgPing;
+                minutelyStatBean.pingMin = minutelyData.minPing;
+                minutelyStatBean.pingMax = minutelyData.maxPing;
+                {
+                    // eslint-disable-next-line no-unused-vars
+                    const { up, down, avgPing, minPing, maxPing, timestamp, ...extras } = minutelyData;
+                    if (Object.keys(extras).length > 0) {
+                        minutelyStatBean.extras = JSON.stringify(extras);
+                    }
+                }
+                await R.store(minutelyStatBean);
+            }
+        });
 
-            await R.exec("DELETE FROM stat_hourly WHERE monitor_id = ? AND timestamp < ?", [
-                this.monitorID,
-                this.getHourlyKey(currentDate.subtract(this.statHourlyKeepDay, "day"), false),
-            ]);
-        }
-
+        // Deleting old data is now handled exclusively by the background cleanup job
+        // to prevent database locking during high-frequency heartbeat updates.
         return date;
     }
 

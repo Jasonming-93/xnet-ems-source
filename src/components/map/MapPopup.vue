@@ -2,20 +2,15 @@
     <div class="xnet-map-popup">
         <!-- Header -->
         <div class="popup-header">
-            <div class="monitor-name">{{ monitor.name }}</div>
-            <div class="monitor-meta">
-                <span class="status-badge" :style="{ background: theme.badgeColor }"></span>
-                <span>{{ $t(theme.i18nKey) }}</span>
-                <span class="separator">·</span>
-                <span class="role-name">{{ roleName }}</span>
+            <div style="display: flex; align-items: center; gap: 8px; padding-right: 18px; width: 100%; box-sizing: border-box;">
+                <span class="monitor-name" style="font-size: 13px; font-weight: bold; color: #fff; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 55%; line-height: 1;">
+                    {{ monitor.name }}
+                </span>
+                <span class="monitor-meta" style="font-size: 12px; color: #a1a5b7; display: flex; align-items: center; gap: 4px; white-space: nowrap; flex-shrink: 0; line-height: 1;">
+                    <span class="status-badge" :style="{ background: theme.badgeColor }"></span>
+                    <span>{{ roleName }}</span>
+                </span>
             </div>
-            <!-- 导航图标按钮（桌面端） -->
-            <a 
-                :href="mapsUrl" 
-                target="_blank"
-                :title="$t('navigate_here')"
-                class="nav-btn"
-            >🧭</a>
         </div>
 
         <!-- Body -->
@@ -50,6 +45,71 @@
                         <td class="td-value">{{ powerCableDisplay }}</td>
                     </tr>
                     
+                    <!-- 坐标行 -->
+                    <tr>
+                        <td class="td-label">{{ $t('geoCoordinates') || '坐标' }}</td>
+                        <td class="td-value" style="padding: 4px 0;">
+                            <!-- 定位成功 → 可编辑输入框 + 保存/取消 -->
+                            <template v-if="locatingState === 'ready_to_save'">
+                                <div style="display:flex;flex-direction:column;gap:4px;">
+                                    <div style="display:flex;gap:4px;align-items:center;">
+                                        <input
+                                            v-model="editLat"
+                                            type="number" step="0.000001"
+                                            placeholder="纬度"
+                                            style="width:100px;padding:3px 6px;font-size:11px;font-family:monospace;border:1px solid #50cd89;border-radius:4px;outline:none;"
+                                        />
+                                        <input
+                                            v-model="editLng"
+                                            type="number" step="0.000001"
+                                            placeholder="经度"
+                                            style="width:100px;padding:3px 6px;font-size:11px;font-family:monospace;border:1px solid #50cd89;border-radius:4px;outline:none;"
+                                        />
+                                        <button @click.stop="saveCoords" :disabled="locatingState==='saving'" class="icon-btn" style="color:#009ef7;" title="保存">
+                                            <span v-if="locatingState==='saving'" class="spinner-border spinner-border-sm" style="width:12px;height:12px;border-width:2px;"></span>
+                                            <font-awesome-icon v-else icon="save" />
+                                        </button>
+                                        <button @click.stop="cancelLocate" class="icon-btn" style="color:#a1a5b7;" title="取消">
+                                            <font-awesome-icon icon="times" />
+                                        </button>
+                                    </div>
+                                    <span style="font-size:10px;color:#e65100;">📍 IP粗定位，精度约10km，请手动微调后保存</span>
+                                </div>
+                            </template>
+
+                            <!-- 空闲态 → 显示坐标 + 定位图标 -->
+                            <template v-else>
+                                <div style="display:flex;align-items:center;gap:4px;">
+                                    <span class="font-monospace" style="font-size:11px;color:#7e8299;">
+                                        <template v-if="savedLat !== null">{{ savedLat }}, {{ savedLng }}</template>
+                                        <template v-else>{{ monitor.lat ? Number(monitor.lat).toFixed(5) : '—' }}, {{ monitor.lng ? Number(monitor.lng).toFixed(5) : '—' }}</template>
+                                    </span>
+                                    <span style="margin-left:auto;display:flex;align-items:center;gap:8px;">
+                                        <a
+                                            :href="mapsUrl"
+                                            target="_blank"
+                                            class="icon-btn"
+                                            style="color:#009ef7;text-decoration:none;display:inline-flex;align-items:center;"
+                                            :title="$t('navigate_here') || '导航至此位置'"
+                                        >
+                                            <font-awesome-icon icon="location-arrow" />
+                                        </a>
+                                        <button
+                                            @click.stop="doLocate"
+                                            :disabled="locatingState==='locating'"
+                                            class="icon-btn"
+                                            style="color:#50cd89;"
+                                            title="自动定位后手动微调"
+                                        >
+                                            <span v-if="locatingState==='locating'" class="spinner-border spinner-border-sm" style="width:13px;height:13px;border-width:2px;"></span>
+                                            <font-awesome-icon v-else icon="map-marked-alt" />
+                                        </button>
+                                    </span>
+                                </div>
+                            </template>
+                        </td>
+                    </tr>
+                    
                     <!-- MAC Address -->
                     <tr v-if="monitor.role !== 'power_node'">
                         <td class="td-label">{{ $t('mac_address') }}</td>
@@ -77,6 +137,8 @@
 </template>
 
 <script>
+import { patchCoords } from "../../engine/coordService.js";
+
 export default {
     name: "MapPopup",
     props: {
@@ -92,10 +154,31 @@ export default {
             type: String,
             required: true,
         },
+        getLocation: {
+            type: Function,
+            default: null,
+        },
+        onSaved: {
+            type: Function,
+            default: null,
+        },
+    },
+    data() {
+        return {
+            locatingState: 'idle', // idle | locating | ready_to_save | saving
+            editLat: '',
+            editLng: '',
+            // 保存成功后的本地坐标（防止 props 未刷新时显示旧値）
+            savedLat: null,
+            savedLng: null,
+        };
     },
     computed: {
+        // BUG-3 FIX: 提升为 computed，确保用户保存新坐标后地图链接实时更新
         mapsUrl() {
-            return `https://www.google.com/maps/search/?api=1&query=${this.monitor.lat},${this.monitor.lng}`;
+            const lat = this.savedLat !== null ? this.savedLat : this.monitor.lat;
+            const lng = this.savedLng !== null ? this.savedLng : this.monitor.lng;
+            return `https://www.google.com/maps/search/?api=1&query=${lat},${lng}`;
         },
         unescapedHost() {
             return String(this.monitor.hostname || '');
@@ -121,7 +204,103 @@ export default {
             if (!key) return this.$t('none');
             return this.$te(key) ? this.$t(key) : key;
         }
-    }
+    },
+    methods: {
+        /** 点击定位图标：① 蓝点 → ② GPS → ③ IP 三级兜底 */
+        async doLocate() {
+            this.locatingState = 'locating';
+
+            // ① 地图蓝点已有 GPS 坐标 → 直接用（瞬间，精度 5-20m）
+            // [重构] 优先使用 props，兼容遗留的 DOM 挂载黑魔法
+            const mapLoc = this.getLocation ? this.getLocation() : this.$el?.parentElement?._xnetGetLocation?.();
+            if (mapLoc) {
+                this.editLat = mapLoc.lat.toFixed(6);
+                this.editLng = mapLoc.lng.toFixed(6);
+                this.locatingState = 'ready_to_save';
+                return;
+            }
+
+            // ② 等待浏览器 GPS 定位（最多 8 秒，enableHighAccuracy）
+            if (navigator.geolocation) {
+                const gpsPos = await new Promise((resolve) => {
+                    let settled = false;
+                    const done = (val) => { if (!settled) { settled = true; resolve(val); } };
+                    const timer = setTimeout(() => done(null), 8000);
+                    navigator.geolocation.getCurrentPosition(
+                        (p) => { clearTimeout(timer); done(p); },
+                        () => { clearTimeout(timer); done(null); },
+                        { timeout: 8000, enableHighAccuracy: true, maximumAge: 0 }
+                    );
+                });
+
+                if (gpsPos && this.locatingState === 'locating') {
+                    this.editLat = gpsPos.coords.latitude.toFixed(6);
+                    this.editLng = gpsPos.coords.longitude.toFixed(6);
+                    this.locatingState = 'ready_to_save';
+                    return;
+                }
+            }
+
+            // ③ IP 粗定位兜底
+            if (this.locatingState === 'locating') {
+                await this._ipFallback();
+            }
+        },
+
+        async _ipFallback() {
+            try {
+                const resp = await fetch('https://ipapi.co/json/', { signal: AbortSignal.timeout(6000) });
+                if (!resp.ok) throw new Error('HTTP ' + resp.status);
+                const data = await resp.json();
+                if (!data.latitude || !data.longitude) throw new Error('no coords');
+                this.editLat = parseFloat(data.latitude).toFixed(6);
+                this.editLng = parseFloat(data.longitude).toFixed(6);
+                this.locatingState = 'ready_to_save';
+                // IP 粗定位成功后 Toast 提示精度
+                this.$root.toastWarn?.(`IP 粗定位（${data.city || ''}），精度约 10km，确认后请微调`);
+            } catch (_) {
+                this.locatingState = 'idle';
+                this.$root?.toastError?.('定位失败，请检查系统/浏览器位置权限');
+            }
+        },
+
+        cancelLocate() {
+            this.locatingState = 'idle';
+            this.editLat = '';
+            this.editLng = '';
+        },
+
+        async saveCoords() {
+            const lat = parseFloat(this.editLat);
+            const lng = parseFloat(this.editLng);
+            if (isNaN(lat) || isNaN(lng)) {
+                alert('坐标无效，请重新定位');
+                return;
+            }
+            this.locatingState = 'saving';
+
+            try {
+                // 委托 coordService 处理 REST + 缓存更新
+                await patchCoords(this.monitor.id, lat, lng);
+
+                this.savedLat = lat.toFixed(6);
+                this.savedLng = lng.toFixed(6);
+                this.locatingState = 'idle';
+
+                // 立即移动 marker（通过 prop 回调，兼容过渡期 DOM 黑魔法）
+                if (this.onSaved) {
+                    this.onSaved(this.monitor.id, lat, lng);
+                } else {
+                    this.$el?.parentElement?._xnetOnSaved?.(this.monitor.id, lat, lng);
+                }
+                this.$root?.toastSuccess?.('坐标已保存 ✓');
+            } catch (err) {
+                this.locatingState = 'ready_to_save';
+                const msg = `保存失败: ${err.message}`;
+                this.$root?.toastError ? this.$root.toastError(msg) : alert(msg);
+            }
+        },
+    },
 };
 </script>
 
@@ -151,9 +330,12 @@ export default {
 /* ─── Header ─── */
 .popup-header {
     background: #1e1e2d;
-    color: #fff;
-    padding: 12px 50px 12px 14px;
+    padding: 6px 12px;
     position: relative;
+    display: flex;
+    align-items: center;
+    min-height: 30px;
+    box-sizing: border-box;
 }
 
 .monitor-name {
@@ -183,26 +365,6 @@ export default {
 
 .separator { color: #4a4a6a; }
 .role-name  { white-space: nowrap; }
-
-/* 桌面端导航按钮：30×30 */
-.nav-btn {
-    position: absolute;
-    top: 50%;
-    right: 10px;
-    transform: translateY(-50%);
-    width: 30px;
-    height: 30px;
-    border-radius: 50%;
-    background: rgba(255, 255, 255, 0.12);
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    text-decoration: none;
-    font-size: 16px;
-    line-height: 1;
-    transition: background 0.2s;
-}
-.nav-btn:hover { background: rgba(255, 255, 255, 0.28); }
 
 /* ─── Body ─── */
 .popup-body {
@@ -244,6 +406,19 @@ export default {
     color: #5e6278;
     letter-spacing: 0.04em;
 }
+
+/* ─── 坐标行操作图标 ─── */
+.icon-btn {
+    background: none;
+    border: none;
+    cursor: pointer;
+    font-size: 15px;
+    padding: 2px;
+    line-height: 1;
+    transition: opacity 0.15s;
+}
+.icon-btn:disabled { opacity: 0.4; cursor: not-allowed; }
+.icon-btn:not(:disabled):hover { opacity: 0.7; }
 
 /* ─── 底部操作栏（默认隐藏，移动端激活） ─── */
 .popup-footer-mobile {

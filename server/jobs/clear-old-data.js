@@ -48,6 +48,14 @@ const clearOldData = async () => {
             // stat_daily
             await R.exec("DELETE FROM stat_daily WHERE timestamp < ? ", [timestamp]);
 
+            // [X-NET EMS] Batch Cleanup for Uptime Statistics
+            // Purge minutely data older than 24h and hourly data older than 30d
+            const minutelyTimestamp = dayjs().subtract(24, "hour").unix();
+            const hourlyTimestamp = dayjs().subtract(30, "day").unix();
+            
+            await R.exec("DELETE FROM stat_minutely WHERE timestamp < ?", [minutelyTimestamp]);
+            await R.exec("DELETE FROM stat_hourly WHERE timestamp < ?", [hourlyTimestamp]);
+
             if (Database.dbConfig.type === "sqlite") {
                 await R.exec("PRAGMA optimize;");
             }

@@ -2,7 +2,30 @@ const express = require("express");
 const https = require("https");
 const fs = require("fs");
 const http = require("http");
-const { Server } = require("socket.io");
+const { Server, Socket } = require("socket.io");
+const BroadcastOperator = require("socket.io/dist/broadcast-operator").BroadcastOperator;
+
+// ─── [Phase 4] WebSocket Sequence Injector ─────────────────────────────────────
+// Automatically appends { _seq, _ts } as the last argument to all outgoing events.
+// This allows the frontend WSMessageGuard to detect out-of-order and stale deltas,
+// while remaining 100% backward compatible (old clients just ignore the extra arg).
+let globalWsSeq = 0;
+function patchSocketEmit(proto) {
+    if (!proto || !proto.emit) return;
+    const originalEmit = proto.emit;
+    proto.emit = function (ev, ...args) {
+        // Only sequence application events (ignore internal io/socket events)
+        if (typeof ev === "string" && !ev.startsWith("newListener") && !ev.startsWith("removeListener")) {
+            globalWsSeq++;
+            args.push({ _seq: globalWsSeq, _ts: Date.now() });
+        }
+        return originalEmit.call(this, ev, ...args);
+    };
+}
+patchSocketEmit(Server.prototype);
+patchSocketEmit(Socket.prototype);
+if (BroadcastOperator) patchSocketEmit(BroadcastOperator.prototype);
+// ───────────────────────────────────────────────────────────────────────────────
 const { R } = require("redbean-node");
 const { log, isDev } = require("../src/util");
 const Database = require("./database");

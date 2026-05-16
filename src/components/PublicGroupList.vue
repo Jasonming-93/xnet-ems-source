@@ -378,20 +378,20 @@ export default {
             }
 
             const groupId = this.getGroupIdentifier(group);
-            const collapsed = this.getCollapsedList();
-            const index = collapsed.indexOf(groupId);
+            const expanded = this.getExpandedList();
+            const index = expanded.indexOf(groupId);
 
             if (index >= 0) {
-                collapsed.splice(index, 1);
+                expanded.splice(index, 1);
             } else {
-                collapsed.push(groupId);
+                expanded.push(groupId);
             }
 
             const query = { ...this.$route.query };
-            if (collapsed.length > 0) {
-                query.collapse = collapsed;
+            if (expanded.length > 0) {
+                query.expand = expanded;
             } else {
-                delete query.collapse;
+                delete query.expand;
             }
 
             this.$router.push({ query }).catch(() => {});
@@ -403,20 +403,19 @@ export default {
          * @returns {boolean} Whether the group is collapsed
          */
         isGroupCollapsed(group) {
-            return this.getCollapsedList().includes(this.getGroupIdentifier(group));
+            // 默认折叠（缩小），只有在 expand 列表中才展开
+            return !this.getExpandedList().includes(this.getGroupIdentifier(group));
         },
 
         /**
-         * Get list of collapsed group identifiers from the query param.
-         * Vue Router normalises repeated params (?collapse=1&collapse=2) into an array.
-         * @returns {string[]} Collapsed group identifiers
+         * Get list of expanded group identifiers from the query param.
+         * @returns {string[]} Expanded group identifiers
          */
-        getCollapsedList() {
-            const raw = this.$route.query.collapse;
+        getExpandedList() {
+            const raw = this.$route.query.expand;
             if (!raw) {
                 return [];
             }
-            // Normalise to array: a single query param is a string, repeated params are already an array
             return [].concat(raw);
         },
 

@@ -5,6 +5,23 @@ import Favico from "favico.js";
 import dayjs from "dayjs";
 import mitt from "mitt";
 
+// ─── [Phase 1 Stabilization] 旁路状态观察层 ────────────────────────────────
+import { RealtimeStateAdapter } from "../realtime-state/RealtimeStateAdapter.js";
+import { DebugMetrics } from "../realtime-state/DebugMetrics.js";
+import { FeatureFlags } from "../realtime-state/FeatureFlags.js";
+// ─── [Phase 2 Validation] 双轨校验层 + 长期运行观测器 ────────────────────
+import { DualTrackValidator } from "../realtime-state/DualTrackValidator.js";
+import { LongRunObserver } from "../realtime-state/LongRunObserver.js";
+// ─── [Phase 4 Production Hardening] 生产级稳定性层 ────────────────────────
+import { WSMessageGuard } from "../realtime-state/WSMessageGuard.js";
+import { WSQueueMonitor } from "../realtime-state/WSQueueMonitor.js";
+import { ReconnectRecoveryManager } from "../realtime-state/ReconnectRecoveryManager.js";
+import { ListenerAudit } from "../realtime-state/ListenerAudit.js";
+import { MemoryStabilityMonitor } from "../realtime-state/MemoryStabilityMonitor.js";
+import { StateVersionGuard } from "../realtime-state/StateVersionGuard.js";
+import { ChaosSimulator } from "../realtime-state/ChaosSimulator.js";
+// ─────────────────────────────────────────────────────────────────────────────
+
 import { DOWN, MAINTENANCE, PENDING, UP } from "../util.ts";
 import {
     getDevContainerServerHostname,
@@ -54,6 +71,8 @@ export default {
             dockerHostList: [],
             remoteBrowserList: [],
             statusPageListLoaded: false,
+            monitorListLoaded: false,
+            _wsUpdateBuffer: [],
             statusPageList: [],
             proxyList: [],
             connectionErrorMsg: `${this.$t("Cannot connect to the socket server.")} ${this.$t("Reconnecting...")}`,
@@ -119,6 +138,42 @@ export default {
 
             socket = io(url);
 
+            // ─── [Phase 4] 生产级护栏：乱序保护、队列监控与重连恢复 ──────────
+            ListenerAudit.auditSocket(socket);
+            MemoryStabilityMonitor.start();
+            ChaosSimulator.attach(socket);
+            WSQueueMonitor.start();
+
+            const originalOnevent = socket.onevent;
+            socket.onevent = function(packet) {
+                const args = packet.data || [];
+                const event = args[0];
+                const payloadArgs = args.slice(1);
+
+                WSQueueMonitor.recordIncoming();
+
+                // WSMessageGuard 会消费并移除最后一个参数 (如果它是 { _seq, _ts })
+                if (!WSMessageGuard.check(event, payloadArgs)) {
+                    WSQueueMonitor.recordDropped();
+                    return; // 乱序或重复，丢弃
+                }
+
+                // 重连期间丢弃增量包
+                const isDelta = ["updateMonitorIntoList", "heartbeat", "monitorPositionDelta", "monitorPathDelta"].includes(event);
+                if (isDelta && !ReconnectRecoveryManager.canProcessDelta()) {
+                    WSQueueMonitor.recordDropped();
+                    return; // 丢弃
+                }
+
+                // 恢复 args 并继续执行
+                packet.data = [event, ...payloadArgs];
+                const res = originalOnevent.call(this, packet);
+                
+                WSQueueMonitor.recordProcessed();
+                return res;
+            };
+            // ──────────────────────────────────────────────────────────────
+
             socket.on("info", (info) => {
                 this.info = info;
             });
@@ -147,18 +202,131 @@ export default {
             socket.on("monitorList", (data) => {
                 this.assignMonitorUrlParser(data);
                 this.monitorList = data;
+                this.monitorListLoaded = true;
+
+                // Flush any buffered updates that arrived during the sync phase
+                while (this._wsUpdateBuffer.length > 0) {
+                    const task = this._wsUpdateBuffer.shift();
+                    try { task(); } catch (e) { console.error("Error in buffered WS task:", e); }
+                }
+
+                // ─── [Phase 1 旁路] 全量 Snapshot 到达，同步更新 Adapter 缓存 ───
+                RealtimeStateAdapter.hydrate(data);
+                DebugMetrics.setMarkerCount(Object.keys(data).length);
+                // ─────────────────────────────────────────────────────────────
+
+                // ─── [Phase 4 旁路] 通知重连管理器 Snapshot 已就绪 ───────
+                ReconnectRecoveryManager.onSnapshotReceived();
+                // ─────────────────────────────────────────────────────────────
+
+                // ─── [Phase 2 旁路] 首次 Snapshot 到达后启动验证工具 ────────────────
+                // 防止重连时重复启动（_validationStarted 防重入关）
+                if (!this._validationStarted) {
+                    this._validationStarted = true;
+                    const monitorListGetter = () => this.monitorList;
+                    DualTrackValidator.start(monitorListGetter);
+                    LongRunObserver.start(() => this._wsUpdateBuffer?.length ?? 0);
+                    // 将 runtime() 注入 window.__XNET_DEBUG__，防止循环依赖问题
+                    if (typeof window !== "undefined" && window.__XNET_DEBUG__) {
+                        window.__XNET_DEBUG__.runtime = () => LongRunObserver.runtime();
+                    }
+                } else {
+                    // 重连后新 Snapshot 到达：游运观测器重设基线，双轨校验器继续运行
+                    if (FeatureFlags.ENABLE_DEBUG_METRICS) {
+                        console.info("[XNET][OBSERVER] 重连后 Snapshot 到达，观测器继续运行。");
+                    }
+                }
+                // ─────────────────────────────────────────────────────────────
             });
 
             socket.on("updateMonitorIntoList", (data) => {
-                this.assignMonitorUrlParser(data);
-                Object.entries(data).forEach(([monitorID, updatedMonitor]) => {
-                    this.monitorList[monitorID] = updatedMonitor;
-                });
+                const handler = () => {
+                    this.assignMonitorUrlParser(data);
+                    Object.entries(data).forEach(([monitorID, updatedMonitor]) => {
+                        // [Phase 4] State Rollback Protection
+                        if (!StateVersionGuard.canUpdate(monitorID)) return;
+
+                        this.monitorList[monitorID] = updatedMonitor;
+                    });
+                };
+                // [FIX-Medium-Backpressure] 防止 _wsUpdateBuffer 无界增长导致 OOM崩溃
+                if (!this.monitorListLoaded) {
+                    if (this._wsUpdateBuffer.length < 1000) {
+                        this._wsUpdateBuffer.push(handler);
+                    } else {
+                        console.warn("[XNetEMS] _wsUpdateBuffer overflow (>1000), dropping update task. monitorList Snapshot may have been lost.");
+                    }
+                } else {
+                    handler();
+                }
             });
 
             socket.on("deleteMonitorFromList", (monitorID) => {
-                if (this.monitorList[monitorID]) {
-                    delete this.monitorList[monitorID];
+                const handler = () => {
+                    if (this.monitorList[monitorID]) {
+                        delete this.monitorList[monitorID];
+                    }
+                };
+                if (!this.monitorListLoaded) {
+                    if (this._wsUpdateBuffer.length < 1000) {
+                        this._wsUpdateBuffer.push(handler);
+                    }
+                } else {
+                    handler();
+                }
+            });
+
+            // [NEW] 坐标 Delta 事件处理器
+            // 仅对 monitorList 中的对应项进行手术式局部更新，不触发全量重渲染
+            socket.on("monitorPositionDelta", (data) => {
+                const { monitorID, lat, lng } = data || {};
+                if (!monitorID) return;
+                DebugMetrics.recordWsEvent();
+                const handler = () => {
+                    if (this.monitorList[monitorID]) {
+                        this.monitorList[monitorID].lat = lat;
+                        this.monitorList[monitorID].lng = lng;
+                        // 通知地图引擎进行增量更新（非 Vue 组件可监听此事件）
+                        window.dispatchEvent(new CustomEvent("xnet:position-delta", {
+                            detail: { monitorId: monitorID, lat, lng }
+                        }));
+                    }
+                    // ─── [Phase 1 旁路] 通知 RealtimeStateAdapter ───
+                    RealtimeStateAdapter.updateDevice(monitorID, { lat, lng });
+                    // ─────────────────────────────────────────────────
+                };
+                if (!this.monitorListLoaded) {
+                    if (this._wsUpdateBuffer.length < 1000) {
+                        this._wsUpdateBuffer.push(handler);
+                    } else {
+                        DebugMetrics.recordDroppedEvents(1);
+                    }
+                } else {
+                    handler();
+                }
+                DebugMetrics.setWsQueueSize(this._wsUpdateBuffer.length);
+            });
+
+            // [NEW] 线缆路径 Delta 事件处理器
+            socket.on("monitorPathDelta", (data) => {
+                const { monitorID, cablePath } = data || {};
+                if (!monitorID) return;
+                DebugMetrics.recordWsEvent();
+                const handler = () => {
+                    if (this.monitorList[monitorID]) {
+                        this.monitorList[monitorID].cablePath = cablePath;
+                        window.dispatchEvent(new CustomEvent("xnet:path-delta", {
+                            detail: { monitorId: monitorID, cablePath }
+                        }));
+                    }
+                    // ─── [Phase 1 旁路] 通知 RealtimeStateAdapter ───
+                    RealtimeStateAdapter.updateDevice(monitorID, { cablePath });
+                    // ─────────────────────────────────────────────────
+                };
+                if (!this.monitorListLoaded) {
+                    if (this._wsUpdateBuffer.length < 1000) this._wsUpdateBuffer.push(handler);
+                } else {
+                    handler();
                 }
             });
 
@@ -202,34 +370,54 @@ export default {
             });
 
             socket.on("heartbeat", (data) => {
-                if (!(data.monitorID in this.heartbeatList)) {
-                    this.heartbeatList[data.monitorID] = [];
-                }
+                DebugMetrics.recordWsEvent();
+                const handler = () => {
+                    // [Phase 4] State Rollback Protection
+                    if (!StateVersionGuard.canUpdate(data.monitorID)) return;
 
-                this.heartbeatList[data.monitorID].push(data);
-
-                if (this.heartbeatList[data.monitorID].length >= 150) {
-                    this.heartbeatList[data.monitorID].shift();
-                }
-
-                // Add to important list if it is important
-                // Also toast
-                if (data.important) {
-                    if (this.monitorList[data.monitorID] !== undefined) {
-                        if (data.status === 0) {
-                            toast.error(`[${this.monitorList[data.monitorID].name}] [DOWN] ${data.msg}`, {
-                                timeout: getToastErrorTimeout(),
-                            });
-                        } else if (data.status === 1) {
-                            toast.success(`[${this.monitorList[data.monitorID].name}] [Up] ${data.msg}`, {
-                                timeout: getToastSuccessTimeout(),
-                            });
-                        } else {
-                            toast(`[${this.monitorList[data.monitorID].name}] ${data.msg}`);
-                        }
+                    if (!(data.monitorID in this.heartbeatList)) {
+                        this.heartbeatList[data.monitorID] = [];
                     }
 
-                    this.emitter.emit("newImportantHeartbeat", data);
+                    this.heartbeatList[data.monitorID].push(data);
+
+                    if (this.heartbeatList[data.monitorID].length >= 150) {
+                        this.heartbeatList[data.monitorID].shift();
+                    }
+
+                    // Add to important list if it is important
+                    // Also toast
+                    if (data.important) {
+                        if (this.monitorList[data.monitorID] !== undefined) {
+                            if (data.status === 0) {
+                                toast.error(`[${this.monitorList[data.monitorID].name}] [DOWN] ${data.msg}`, {
+                                    timeout: getToastErrorTimeout(),
+                                });
+                            } else if (data.status === 1) {
+                                toast.success(`[${this.monitorList[data.monitorID].name}] [Up] ${data.msg}`, {
+                                    timeout: getToastSuccessTimeout(),
+                                });
+                            } else {
+                                toast(`[${this.monitorList[data.monitorID].name}] ${data.msg}`);
+                            }
+                        }
+
+                        this.emitter.emit("newImportantHeartbeat", data);
+                    }
+
+                    // ─── [Phase 1 旁路] 通知 Adapter 状态变化（心跳驱动状态更新）───
+                    // 旧逻辑已在上方完整执行，这里不影响任何现有功能
+                    RealtimeStateAdapter.updateDevice(data.monitorID, { status: data.status });
+                    // ──────────────────────────────────────────────────────────────────
+                };
+                if (!this.monitorListLoaded) {
+                    if (this._wsUpdateBuffer.length < 1000) {
+                        this._wsUpdateBuffer.push(handler);
+                    } else {
+                        DebugMetrics.recordDroppedEvents(1);
+                    }
+                } else {
+                    handler();
                 }
             });
 
@@ -269,6 +457,8 @@ export default {
                 console.log("disconnect");
                 this.connectionErrorMsg = `${this.$t("Lost connection to the socket server.")} ${this.$t("Reconnecting...")}`;
                 this.socket.connected = false;
+                // [Phase 4] 暂停接收 Delta
+                ReconnectRecoveryManager.onDisconnect();
             });
 
             socket.on("connect", () => {
@@ -277,12 +467,30 @@ export default {
                 this.socket.connected = true;
                 this.showReverseProxyGuide = false;
 
+                // [FIX-High-Reconnect] 重置同步状态，强制重新拉取 Snapshot
+                // 必须清空 monitorList，防止断线期间被删除的设备塑造成幽灵节点
+                this.monitorListLoaded = false;
+                this.monitorList = {};
+
+                // [FIX-Medium-Backpressure] 清空缓冲队列，待 Snapshot 到达后重新充充
+                this._wsUpdateBuffer = [];
+
                 // Reset Heartbeat list if it is re-connect
                 if (this.socket.connectCount >= 2) {
                     this.clearData();
                 }
 
                 this.socket.firstConnect = false;
+
+                // ─── [Phase 1 旁路] 重连时清空 Adapter 缓存，等待新 Snapshot ───
+                RealtimeStateAdapter.clear();
+                DebugMetrics.recordReconnect();
+                // ─────────────────────────────────────────────────────────────
+
+                // ─── [Phase 4 旁路] 记录重连代数 ──────────────────────────────
+                WSMessageGuard.onReconnect();
+                ReconnectRecoveryManager.onReconnect();
+                // ─────────────────────────────────────────────────────────────
             });
 
             // cloudflared
@@ -729,6 +937,73 @@ export default {
          */
         getMonitorChartData(monitorID, period, callback) {
             socket.emit("getMonitorChartData", monitorID, period, callback);
+        },
+        /**
+         * 响应式更新本地监控列表中的设备坐标（乐观更新 + 回滚模式）
+         * @param {number|string} monitorId 设备ID
+         * @param {number} lat 纬度
+         * @param {number} lng 经度
+         */
+        updateMonitorCoordsLocally(monitorId, lat, lng) {
+            const idStr = String(monitorId);
+            if (!this.monitorList || !this.monitorList[idStr]) return;
+
+            // 乐观更新：将前端状态先处理採用新坐标，实现即时质感
+            const prevLat = this.monitorList[idStr].lat;
+            const prevLng = this.monitorList[idStr].lng;
+            this.monitorList[idStr].lat = lat;
+            this.monitorList[idStr].lng = lng;
+
+            // 通知地图引擎立即预览严格新坐标
+            window.dispatchEvent(new CustomEvent("xnet:position-delta", {
+                detail: { monitorId, lat, lng }
+            }));
+
+            // [CTO 指令] 实时同步到后端入库
+            // 服务端会通过 monitorPositionDelta 广播给所有客户端
+            socket.emit("updateMonitorPosition", monitorId, lat, lng, (res) => {
+                if (!res.ok) {
+                    // 回滚：服务端失败时还原本地坐标，防止 Stale State 永久残留
+                    console.error("[XNetEMS] Position sync failed, rolling back:", res.msg);
+                    if (this.monitorList[idStr]) {
+                        this.monitorList[idStr].lat = prevLat;
+                        this.monitorList[idStr].lng = prevLng;
+                        window.dispatchEvent(new CustomEvent("xnet:position-delta", {
+                            detail: { monitorId, lat: prevLat, lng: prevLng }
+                        }));
+                    }
+                }
+            });
+        },
+
+        /**
+         * 核心功能：快速更新线路走向并同步后端（乐观更新 + 回滚模式）
+         * @param {number|string} monitorId 设备ID
+         * @param {Array} pathData 坐标数组 [[lat, lng], ...]
+         */
+        updateLinePath(monitorId, pathData) {
+            const idStr = String(monitorId);
+            if (!this.monitorList || !this.monitorList[idStr]) return;
+
+            // 乐观更新
+            const prevPath = this.monitorList[idStr].cablePath;
+            this.monitorList[idStr].cablePath = pathData;
+
+            socket.emit("updateLinePath", monitorId, pathData, (res) => {
+                if (res.ok) {
+                    toast.success(this.$t("Path saved successfully!"));
+                } else {
+                    // 回滚线缆路径
+                    console.error("[XNetEMS] Path sync failed, rolling back:", res.msg);
+                    if (this.monitorList[idStr]) {
+                        this.monitorList[idStr].cablePath = prevPath;
+                        window.dispatchEvent(new CustomEvent("xnet:path-delta", {
+                            detail: { monitorId, cablePath: prevPath }
+                        }));
+                    }
+                    toast.error(res.msg);
+                }
+            });
         },
     },
 

@@ -14,8 +14,25 @@ class Group extends BeanModel {
         let monitorBeanList = await this.getMonitorList();
         let monitorList = [];
 
+        // [N+1 修复] 批量预加载当前组内所有设备的物理资产数据
+        // 原来：每个 monitor.toPublicJSON() 都单独查一次 monitor_assets（N次查询）
+        // 现在：一次性 IN 查询拿全组数据，建 Map 缓存后分发给各 monitor（1次查询）
+        const monitorIds = monitorBeanList.map((b) => b.id);
+        let assetMap = new Map();
+        if (monitorIds.length > 0) {
+            const placeholders = monitorIds.map(() => "?").join(",");
+            const assetRows = await R.getAll(
+                `SELECT * FROM monitor_assets WHERE monitor_id IN (${placeholders})`,
+                monitorIds
+            );
+            for (const row of assetRows) {
+                assetMap.set(row.monitor_id, row);
+            }
+        }
+
         for (let bean of monitorBeanList) {
-            monitorList.push(await bean.toPublicJSON(showTags, certExpiry));
+            const preloadedAsset = assetMap.get(bean.id) ?? null;
+            monitorList.push(await bean.toPublicJSON(showTags, certExpiry, preloadedAsset));
         }
 
         return {
@@ -25,6 +42,7 @@ class Group extends BeanModel {
             monitorList,
         };
     }
+
 
     /**
      * Get all monitors

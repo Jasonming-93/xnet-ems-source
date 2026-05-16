@@ -616,7 +616,8 @@
 
 <script>
 import GeoMap from "../components/GeoMap.vue";
-import { buildStandardDeviceList } from "../adapters/deviceAdapter.js";
+import { buildStandardDeviceList } from "../adapters/deviceMapper.js";
+import { resolveCoords, resolveLinePath } from "../engine/coordService.js";
 import axios from "axios";
 import dayjs from "dayjs";
 import duration from "dayjs/plugin/duration";
@@ -1014,29 +1015,48 @@ export default {
 
         // Browser change page
         // https://stackoverflow.com/questions/7317273/warn-user-before-leaving-web-page-with-unsaved-changes
-        window.addEventListener("beforeunload", (e) => {
+        this._beforeUnloadHandler = (e) => {
             if (this.editMode) {
                 (e || window.event).returnValue = leavePageMsg;
                 return leavePageMsg;
             } else {
                 return null;
             }
-        });
+        };
+        window.addEventListener("beforeunload", this._beforeUnloadHandler);
 
         // Special handle for dev
         this.baseURL = getResBaseURL();
     },
     beforeUnmount() {
-        // [P0] 清理节流计时器，防止组件卸载后继续执行
+        // [P0] 清理所有计时器，防止组件卸载后继续执行
         if (this._throttledMonitorsTimer) {
             clearTimeout(this._throttledMonitorsTimer);
             this._throttledMonitorsTimer = null;
+        }
+        // LEAK-2 FIX: 清理心跳轮询 interval
+        if (feedInterval) {
+            clearInterval(feedInterval);
+            feedInterval = null;
+        }
+        // LEAK-2 FIX: 清理倒计时 interval
+        if (this.updateCountdown) {
+            clearInterval(this.updateCountdown);
+        }
+        // LEAK-3 FIX: 清理 window 事件监听
+        if (this._beforeUnloadHandler) {
+            window.removeEventListener("beforeunload", this._beforeUnloadHandler);
+            this._beforeUnloadHandler = null;
         }
     },
     async mounted() {
         this.slug = this.overrideSlug || this.$route.params.slug;
 
         // [P0] 首次进入时立即构建一次设备列表（无需等心跳）
+        // NOTE(P5): xnet:deviceSnapshot is reserved for future backend wiring.
+        // socket.js intentionally skips socket init on /status* pages, so
+        // getSocket() returns undefined here. Until backend emits the event,
+        // the legacy heartbeat pipeline below is the ONLY data path.
         this._rebuildMonitors();
 
         if (!this.slug) {
@@ -1057,23 +1077,12 @@ export default {
 
                 this.maintenanceList = res.data.maintenanceList;
                 this.$root.publicGroupList = res.data.publicGroupList;
-
-                this.loading = false;
-
-                feedInterval = setInterval(
-                    () => {
-                        this.updateHeartbeatList();
-                    },
-                    Math.max(5, this.config.autoRefreshInterval) * 1000
-                );
-
                 this.incident = res.data.incident;
-                this.maintenanceList = res.data.maintenanceList;
-                this.$root.publicGroupList = res.data.publicGroupList;
 
                 this.loading = false;
 
-                // Configure auto-refresh loop
+                // LEAK-1 FIX: 只创建一个 interval（原代码重复创建了两次）
+                if (feedInterval) clearInterval(feedInterval);
                 feedInterval = setInterval(
                     () => {
                         this.updateHeartbeatList();
@@ -1106,12 +1115,16 @@ export default {
          */
         _rebuildMonitors() {
             this.allMonitors = buildStandardDeviceList({
-                publicGroupList:        this.$root.publicGroupList,
-                monitorList:            this.$root.monitorList,
+                publicGroupList:         this.$root.publicGroupList,
+                monitorList:             this.$root.monitorList,
                 publicLastHeartbeatList: this.$root.publicLastHeartbeatList,
-                lastHeartbeatList:      this.$root.lastHeartbeatList,
-                uptimeList:             this.$root.uptimeList,
+                lastHeartbeatList:       this.$root.lastHeartbeatList,
+                uptimeList:              this.$root.uptimeList,
+                // 坐标和连线决策唯一入口：View 层不做判断，全部委托 Resolver
+                coordsResolver: (id, rawLat, rawLng) => resolveCoords(id, rawLat, rawLng),
+                pathResolver:   (id, rawPath) => resolveLinePath(id, rawPath),
             });
+            console.log("[DEBUG-XNET] _rebuildMonitors done. allMonitors length:", this.allMonitors.length);
         },
 
         /**

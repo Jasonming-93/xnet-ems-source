@@ -87,20 +87,29 @@ function extractPhysicalAssetData(monitor) {
         upstream_power_id: monitor.upstream_power_id || null,
         power_cable_type:  monitor.power_cable_type  || null,
         pppoe_username:  monitor.pppoe_username  ?? null,
+        line_path:       Array.isArray(monitor.cablePath) ? JSON.stringify(monitor.cablePath) : "[]",
     };
 }
 
 /**
  * 前端 monitor payload 中不应写入 monitor 核心表的物理资产字段清单。
  * 在 addMonitor / editMonitor 的 bean.import(monitor) 之前必须调用此函数清洗。
+ *
+ * 特别注意：克隆时前端通过 getMonitor → toJSON() 获取完整对象，其中包含
+ * 大量 camelCase 别名字段（如 retryOnlyOnStatusCodeFailure、wsIgnoreSecWebsocketAcceptHeader）
+ * 以及仅供前端展示的字段（path、childrenIDs 等）。若不清洗，bean.import() 会将这些
+ * 字段当作数据库列写入，导致 SQLite INSERT 报 unknown column 错误。
+ *
  * @param {object} monitor - 前端传来的完整 monitor 对象（会被原地修改）
  */
 function cleanPhysicalFieldsFromMonitor(monitor) {
     const frontendOnlyProperties = [
+        // ── 纯前端 UI 字段 ──────────────────────────────────────
         "humanReadableInterval",
         "globalpingdnsresolvetypeoptions",
         "responsecheck",
-        // 物理资产字段（已迁移到 monitor_assets 表）
+
+        // ── 物理资产字段（已迁移到 monitor_assets 表）────────────
         "latitude",
         "longitude",
         "macAddress",
@@ -114,6 +123,19 @@ function cleanPhysicalFieldsFromMonitor(monitor) {
         "upstream_power_id",
         "power_cable_type",
         "pppoe_username",
+
+        // ── 仅前端展示字段或嵌套关联字段（不对应 monitor 表列）────────
+        "path",
+        "pathName",
+        "childrenIDs",
+        "forceInactive",
+        "maintenance",
+        "screenshot",
+        "includeSensitiveData",
+        "tags",             // 导致克隆时 SQL 报错的罪魁祸首
+        "cablePath",        // 拓扑路径数据
+        
+        // 注意：不应移除 camelCase 字段（如 ignoreTls），因为 redbean-node 会自动将其转为 snake_case 列名 (ignore_tls)
     ];
     for (const prop of frontendOnlyProperties) {
         if (prop in monitor) {
@@ -133,10 +155,11 @@ async function insertMonitorAsset(monitorId, assetData) {
         data_cable_type:   assetData.data_cable_type,
         upstream_power_id: assetData.upstream_power_id,
         power_cable_type:  assetData.power_cable_type,
+        path:              assetData.cablePath || [],
     });
 
     await R.exec(
-        "INSERT INTO monitor_assets (monitor_id, lat, lng, role, mac_address, physical_status, district, pppoe_username, cables) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        "INSERT INTO monitor_assets (monitor_id, lat, lng, role, mac_address, physical_status, district, pppoe_username, cables, line_path) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
         [
             monitorId,
             assetData.latitude,
@@ -147,6 +170,7 @@ async function insertMonitorAsset(monitorId, assetData) {
             assetData.district,
             assetData.pppoe_username,
             cablesJson,
+            assetData.line_path,
         ]
     );
 }
@@ -168,6 +192,7 @@ async function upsertMonitorAsset(monitorId, monitor) {
         data_cable_type:   monitor.data_cable_type   || null,
         upstream_power_id: monitor.upstream_power_id || null,
         power_cable_type:  monitor.power_cable_type  || null,
+        path:              monitor.cablePath          || [],
     });
 
     const exists = await R.getCell(
@@ -175,9 +200,11 @@ async function upsertMonitorAsset(monitorId, monitor) {
         [monitorId]
     );
 
+    const linePathJson = Array.isArray(monitor.cablePath) ? JSON.stringify(monitor.cablePath) : "[]";
+
     if (exists > 0) {
         await R.exec(
-            "UPDATE monitor_assets SET lat=?, lng=?, role=?, mac_address=?, physical_status=?, district=?, pppoe_username=?, cables=? WHERE monitor_id=?",
+            "UPDATE monitor_assets SET lat=?, lng=?, role=?, mac_address=?, physical_status=?, district=?, pppoe_username=?, cables=?, line_path=? WHERE monitor_id=?",
             [
                 lat,
                 lng,
@@ -187,12 +214,13 @@ async function upsertMonitorAsset(monitorId, monitor) {
                 monitor.district       ?? null,
                 monitor.pppoe_username ?? null,
                 cablesJson,
+                linePathJson,
                 monitorId,
             ]
         );
     } else {
         await R.exec(
-            "INSERT INTO monitor_assets (monitor_id, lat, lng, role, mac_address, physical_status, district, pppoe_username, cables) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            "INSERT INTO monitor_assets (monitor_id, lat, lng, role, mac_address, physical_status, district, pppoe_username, cables, line_path) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
             [
                 monitorId,
                 lat,
@@ -203,9 +231,23 @@ async function upsertMonitorAsset(monitorId, monitor) {
                 monitor.district       ?? null,
                 monitor.pppoe_username ?? null,
                 cablesJson,
+                linePathJson,
             ]
         );
     }
+}
+
+/**
+ * 核心功能：快速更新线路路径
+ * @param {number} monitorId
+ * @param {Array} pathData - 坐标数组 [[lat, lng], ...]
+ */
+async function updateLinePath(monitorId, pathData) {
+    const pathJson = JSON.stringify(pathData || []);
+    await R.exec(
+        "UPDATE monitor_assets SET line_path = ? WHERE monitor_id = ?",
+        [pathJson, monitorId]
+    );
 }
 
 /**
@@ -224,6 +266,7 @@ module.exports = {
     cleanPhysicalFieldsFromMonitor,
     insertMonitorAsset,
     upsertMonitorAsset,
+    updateLinePath,
     deleteMonitorAsset,
     // 导出内部工具供单元测试使用
     _sanitizeCoord: sanitizeCoord,

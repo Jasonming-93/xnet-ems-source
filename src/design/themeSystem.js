@@ -14,9 +14,12 @@
  */
 
 export const THEME_LEVELS = {
-    NORMAL: 'normal',
-    CRITICAL: 'critical',
-    WARNING: 'warning',
+    NORMAL:      'normal',
+    CRITICAL:    'critical',
+    WARNING:     'warning',
+    MAINTENANCE: 'maintenance',
+    PENDING:     'pending',
+    PAUSED:      'paused',
 };
 
 const UI_PALETTE = {
@@ -31,6 +34,8 @@ const UI_PALETTE = {
         starlink: '#1e1e2d',
         pppoe: '#1a5c1a',
         hotspot: '#5cb85c',
+        power: '#198754',
+        bridge: '#818cf8',
     },
     [THEME_LEVELS.CRITICAL]: {
         level: THEME_LEVELS.CRITICAL,
@@ -43,6 +48,8 @@ const UI_PALETTE = {
         starlink: '#dc3545',
         pppoe: '#8b0000',
         hotspot: '#dc3545',
+        power: '#dc3545',
+        bridge: '#dc2626',
     },
     [THEME_LEVELS.WARNING]: {
         level: THEME_LEVELS.WARNING,
@@ -55,7 +62,51 @@ const UI_PALETTE = {
         starlink: '#ffc107',
         pppoe: '#997300',
         hotspot: '#ffc107',
-    }
+        power: '#ffc107',
+        bridge: '#f59e0b',
+    },
+    [THEME_LEVELS.MAINTENANCE]: {
+        level: THEME_LEVELS.MAINTENANCE,
+        pulseClass: '',
+        i18nKey: 'node_maintenance',
+        badgeColor: '#0dcaf0',
+        flowColor: '#0dcaf0',
+        switch: { top: '#67e8f9', left: '#0dcaf0', right: '#0891b2' },
+        router: { body: '#0dcaf0', top: '#67e8f9' },
+        starlink: '#0dcaf0',
+        pppoe: '#0891b2',
+        hotspot: '#0dcaf0',
+        power: '#0dcaf0',
+        bridge: '#0dcaf0',
+    },
+    [THEME_LEVELS.PENDING]: {
+        level: THEME_LEVELS.PENDING,
+        pulseClass: '',
+        i18nKey: 'node_pending',
+        badgeColor: '#fd7e14',
+        flowColor: '#fd7e14',
+        switch: { top: '#fdba74', left: '#fd7e14', right: '#ea580c' },
+        router: { body: '#fd7e14', top: '#fdba74' },
+        starlink: '#fd7e14',
+        pppoe: '#c2410c',
+        hotspot: '#fd7e14',
+        power: '#fd7e14',
+        bridge: '#fb923c',
+    },
+    [THEME_LEVELS.PAUSED]: {
+        level: THEME_LEVELS.PAUSED,
+        pulseClass: '',
+        i18nKey: 'node_paused',
+        badgeColor: '#6c757d',
+        flowColor: '#6c757d',
+        switch: { top: '#9ca3af', left: '#6c757d', right: '#4b5563' },
+        router: { body: '#6c757d', top: '#9ca3af' },
+        starlink: '#6c757d',
+        pppoe: '#4b5563',
+        hotspot: '#6c757d',
+        power: '#6c757d',
+        bridge: '#9ca3af',
+    },
 };
 
 /**
@@ -64,10 +115,18 @@ const UI_PALETTE = {
  * @returns {string} 对应的视觉等级
  */
 export function resolveThemeLevel(semanticStatus) {
-    switch (semanticStatus) {
+    const s = String(semanticStatus);
+    switch (s) {
+        case '1':
         case 'up': return THEME_LEVELS.NORMAL;
-        case 'down': 
-        case 'maintenance': return THEME_LEVELS.CRITICAL;
+        case '0':
+        case 'down': return THEME_LEVELS.CRITICAL;
+        case '2':
+        case 'maintenance': return THEME_LEVELS.MAINTENANCE;
+        case '3':
+        case 'pending': return THEME_LEVELS.PENDING;
+        case '-1':
+        case 'paused': return THEME_LEVELS.PAUSED;
         case 'warning':
         case 'degraded': return THEME_LEVELS.WARNING;
         default: return THEME_LEVELS.WARNING;

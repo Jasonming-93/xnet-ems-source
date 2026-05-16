@@ -1,18 +1,34 @@
-# X·NET 网络设备监控管理系统 (EMS)
+# X-NET EMS (Enterprise Management System)
+![Release](https://img.shields.io/badge/release-v1.0.0--enterprise-brightgreen.svg)
+![Status](https://img.shields.io/badge/status-production--ready-blue.svg)
 
-X·NET EMS 是一套面向企业级基础设施的高性能监控平台，深度集成了实时状态监测与地理空间态势感知能力。
+X-NET EMS is a high-performance, real-time GIS network monitoring and asset management platform based on the foundational framework of Uptime Kuma.
 
-## 🚀 核心特性 (Core Features)
+## [Screenshot Placeholder]
+*(Include a screenshot of the GIS Interface and Asset Drawer here)*
 
-*   🌍 **全局地理空间态势感知**：支持多层级地图节点可视化，具备智能视区对焦（FitBounds）、单节点极限放大（街道级视野）、以及专为移动端重构的防遮挡悬浮交互逻辑。
-*   📡 **全协议深度网络探针**：支持 HTTP(s)、Ping、TCP 端口、DNS 记录、数据库等多种网络协议的毫秒级连通性监测，保障全球业务连通性。
-*   📊 **区域化业务隔离看板**：支持按城市/区域（如 Nairobi, Kitengela 等）建立独立的状态页（Status Page），实现数据与地图沙盘的物理/逻辑双重隔离。
-*   ⚡ **全渠道实时告警网关**：支持 Webhook、Telegram、邮件等多种主流通知媒介，故障发生即刻触发，确保运维响应零延迟。
-*   🔒 **纯私有化数据掌控**：完全私有化部署模式，所有监控数据自主掌控，贴合大型跨国企业对数据安全及合规性的严格要求。
+## Architecture Overview
+The system relies on a non-intrusive 4-layer architecture:
+1. **Core Layer**: Express + SQLite backend handling traditional ping/TCP polling.
+2. **Production Reliability Layer**: Upgraded socket channels with Sequence Tracking, Stale Packet Drop, and Reconnect Isolation.
+3. **Realtime Client Layer**: A heavily optimized Vue.js frontend utilizing O(1) `MarkerRegistry` for zero-flicker incremental rendering.
+4. **Business & Operations Layer**: Fully decoupled `DeviceAssetService` for scalable metadata injection, bulk updates, and CSV operations.
 
----
+## Key Features
+- **Real-Time GIS Visualization**: See thousands of network endpoints ping and shift on a Leaflet map simultaneously without browser locks.
+- **Incremental Rendering**: Only updates the precise pixels that changed. Goodbye render storms.
+- **Enterprise Asset Management**: Full lifecycle tracking of assets via independent `device_assets` schema. Includes Auditing and Maintenance logs.
+- **Auto-Recovery & Safeguards**: Recovers from critical errors automatically. Backs up SQLite before major imports.
 
-## 🛠️ 技术栈
-- **Frontend**: Vue 3, Leaflet (Geo-Visualization)
-- **Backend**: Node.js, Socket.io
-- **Database**: SQLite (Optimized)
+## Technology Stack
+- **Frontend**: Vue 3, Leaflet.js, Bootstrap 5
+- **Backend**: Node.js, Express.js, Socket.io
+- **Database**: SQLite (managed via Redbean-Node & Knex)
+- **Tooling**: Vite
+
+## Deployment Methods
+Please refer to the [DEPLOYMENT_GUIDE.md](./DEPLOYMENT_GUIDE.md) for step-by-step instructions. Includes PM2 & Nginx recommendations.
+
+## GIS & Asset Features Summary
+- **GIS**: Draggable monitors, topology routing, state-driven SVG pins, double-track consistency guards.
+- **Asset**: One-to-one monitor associations, Dry-Run CSV imports, multi-field metadata, rollback protection.

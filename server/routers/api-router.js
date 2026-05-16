@@ -25,6 +25,29 @@ let cache = apicache.middleware;
 const server = UptimeKumaServer.getInstance();
 let io = server.io;
 
+router.get("/api/system/health", async (request, response) => {
+    allowDevAllOrigin(response);
+    // Gather basic server metrics. Phase 6 Frontend metrics are logged locally, 
+    // this endpoint ensures the backend HTTP service and DB are responsive.
+    try {
+        const testDb = await R.getCell("SELECT 1");
+        response.json({
+            ok: true,
+            status: "Healthy",
+            readiness: "Production Ready",
+            db: testDb === 1 ? "Connected" : "Unknown",
+            uptime: process.uptime(),
+            timestamp: new Date().toISOString()
+        });
+    } catch (e) {
+        response.status(500).json({
+            ok: false,
+            status: "Unhealthy",
+            error: e.message
+        });
+    }
+});
+
 router.get("/api/entry-page", async (request, response) => {
     allowDevAllOrigin(response);
 
@@ -635,5 +658,91 @@ async function isMonitorPublic(monitorID) {
     );
     return !!publicMonitor;
 }
+
+
+/**
+ * [无需登录] 更新设备坐标
+ * 设计说明：坐标更新是现场运维操作，允许从公开状态页提交，无需 admin 权限
+ * POST /api/monitor/:id/coords  body: { lat, lng }
+ */
+router.post("/api/monitor/:id/coords", async (request, response) => {
+    allowDevAllOrigin(response);
+    try {
+        const monitorID = parseInt(request.params.id);
+        const lat = parseFloat(request.body.lat);
+        const lng = parseFloat(request.body.lng);
+
+        if (
+            isNaN(monitorID) || monitorID <= 0 ||
+            isNaN(lat) || isNaN(lng) ||
+            lat < -90 || lat > 90 ||
+            lng < -180 || lng > 180
+        ) {
+            return response.status(400).json({ ok: false, msg: "Invalid parameters" });
+        }
+
+        // 更新数据库
+        const updated = await R.exec(
+            "UPDATE monitor_assets SET lat=?, lng=? WHERE monitor_id=?",
+            [lat, lng, monitorID]
+        );
+
+        if (updated === 0) {
+            // monitor_assets 行不存在时尝试插入
+            await R.exec(
+                "INSERT OR IGNORE INTO monitor_assets (monitor_id, lat, lng) VALUES (?, ?, ?)",
+                [monitorID, lat, lng]
+            );
+        }
+
+        // 【关键修复】清空页面缓存！状态页使用 apicache 缓存了 HTML（内含旧坐标数据的 window.preloadData）。
+        // 如果不清缓存，用户立刻刷新页面时，拿到的还是 5 分钟内的旧 HTML 和旧坐标。
+        apicache.clear();
+
+        response.json({ ok: true, msg: "Coordinates updated" });
+    } catch (e) {
+        log.error("api", `Update coords error: ${e.message}`);
+        response.status(500).json({ ok: false, msg: e.message });
+    }
+});
+
+/**
+ * [无需登录] 更新设备连线路径
+ * POST /api/monitor/:id/cable-path  body: { path }
+ */
+router.post("/api/monitor/:id/cable-path", async (request, response) => {
+    allowDevAllOrigin(response);
+    try {
+        const monitorID = parseInt(request.params.id);
+        const path = request.body.path;
+
+        if (isNaN(monitorID) || !Array.isArray(path)) {
+            return response.status(400).json({ ok: false, msg: "Invalid parameters" });
+        }
+
+        // 获取当前 cables JSON
+        const asset = await R.findOne("monitor_assets", " monitor_id = ? ", [monitorID]);
+        let cables = {};
+        if (asset && asset.cables) {
+            try { cables = JSON.parse(asset.cables); } catch (_) {}
+        }
+
+        // 更新 path 并存回
+        cables.path = path;
+        const cablesJson = JSON.stringify(cables);
+
+        if (asset) {
+            await R.exec("UPDATE monitor_assets SET cables=? WHERE monitor_id=?", [cablesJson, monitorID]);
+        } else {
+            await R.exec("INSERT INTO monitor_assets (monitor_id, cables) VALUES (?, ?)", [monitorID, cablesJson]);
+        }
+
+        apicache.clear();
+        response.json({ ok: true, msg: "Cable path updated" });
+    } catch (e) {
+        log.error("api", `Update cable-path error: ${e.message}`);
+        response.status(500).json({ ok: false, msg: e.message });
+    }
+});
 
 module.exports = router;

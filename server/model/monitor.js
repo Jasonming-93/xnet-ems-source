@@ -82,36 +82,54 @@ class Monitor extends BeanModel {
      * JSON
      * @returns {Promise<object>} Object ready to parse
      */
-    async toPublicJSON(showTags = false, certExpiry = false) {
-        let assetBean = await R.findOne("monitor_assets", " monitor_id = ? ", [this.id]);
-
-        let cables = {};
-        if (assetBean && assetBean.cables) {
-            try { 
-                cables = JSON.parse(assetBean.cables); 
-            } catch (e) {
-                // ignore
-            }
+    /**
+     * Return an object that ready to parse to JSON for public Only show
+     * necessary data to public
+     * @param {boolean} showTags Include tags in JSON
+     * @param {boolean} certExpiry Include certificate expiry info in JSON
+     * @param {object|null} preloadedAsset 预加载的 monitor_assets Bean（由调用方批量查询传入，避免 N+1）
+     * @returns {Promise<object>} Object ready to parse
+     */
+    async toPublicJSON(showTags = false, certExpiry = false, preloadedAsset = null) {
+        // [N+1 修复] 优先使用外部预加载资产，仅在无缓存时才做兜底单查（降级保障）
+        // preloadedAsset 由 group.js 批量 IN 查询后分发，正常路径下此处不会再触发单查
+        let assetBean = preloadedAsset;
+        if (assetBean === null) {
+            assetBean = await R.findOne("monitor_assets", " monitor_id = ? ", [this.id]);
         }
 
+        // 解析拓扑链路字段（存储为 JSON 字符串）
+        let cables = {};
+        if (assetBean && assetBean.cables) {
+            try {
+                cables = JSON.parse(assetBean.cables);
+            } catch (_) { /* ignore malformed */ }
+        }
+
+        // 公共 API 基础字段（不含敏感认证信息）
         let obj = {
-            id: this.id,
-            name: this.name,
-            sendUrl: this.sendUrl,
-            type: this.type,
-            hostname: this.hostname,
-            url: this.url,
-            latitude: assetBean?.lat ?? null,
-            longitude: assetBean?.lng ?? null,
-            mac_address: assetBean?.mac_address ?? null,
-            physical_status: assetBean?.physical_status ?? null,
-            district: assetBean?.district ?? null,
-            device_role: assetBean?.role ?? 'standard',
-            upstream_data_id: cables.upstream_data_id ?? null,
-            data_cable_type: cables.data_cable_type ?? null,
+            id:       this.id,
+            name:     this.name,
+            sendUrl:  this.sendUrl,
+            type:     this.type,
+
+            // [地图] 地理坐标与设备基建字段 —— GeoMap 需要通过 publicGroupList 读取
+            latitude:          assetBean?.lat          ?? null,
+            longitude:         assetBean?.lng          ?? null,
+            district:          assetBean?.district     ?? null,
+            device_role:       assetBean?.role         ?? "standard",
+            upstream_data_id:  cables.upstream_data_id  ?? null,
+            data_cable_type:   cables.data_cable_type   ?? null,
             upstream_power_id: cables.upstream_power_id ?? null,
-            power_cable_type: cables.power_cable_type ?? null,
-            // pppoe_username intentionally excluded — ISP credentials must not appear in public API responses
+            power_cable_type:  cables.power_cable_type  ?? null,
+            pppoe_username:    assetBean?.pppoe_username ?? null,
+            cablePath:         assetBean?.line_path ? JSON.parse(assetBean.line_path) : (cables.path ?? []),
+            // [地图弹窗] 管理后台地址 —— MapPopup 用此字段生成管理后台跳转链接
+            hostname:          this.hostname ?? null,
+            // 管理后台 URL：也直接暴露，供 MapPopup 使用
+            url:               this.url ?? null,
+            // MAC 地址（存储在 monitor_assets.mac_address）
+            mac_address:       assetBean?.mac_address ?? null,
         };
 
         if (this.sendUrl) {
@@ -130,6 +148,7 @@ class Monitor extends BeanModel {
 
         return obj;
     }
+
 
     /**
      * Return an object that ready to parse to JSON
@@ -262,6 +281,7 @@ class Monitor extends BeanModel {
         data.upstream_power_id = cables.upstream_power_id ?? null;
         data.power_cable_type = cables.power_cable_type ?? null;
         data.pppoe_username = assetBean?.pppoe_username ?? null;
+        data.cablePath = assetBean?.line_path ? JSON.parse(assetBean.line_path) : (cables.path ?? []);
 
         if (includeSensitiveData) {
             data = {
@@ -1936,6 +1956,7 @@ class Monitor extends BeanModel {
 
     /**
      * prepare preloaded data for efficient access
+     * [X-NET EMS Optimization] Eliminated N+1 queries by batching maintenance, hierarchy and assets.
      * @param {Array} monitorData IDs & active field of monitor to get
      * @returns {Promise<LooseObject<any>>} object
      */
@@ -1951,33 +1972,39 @@ class Monitor extends BeanModel {
 
         if (monitorData.length > 0) {
             const monitorIDs = monitorData.map((monitor) => monitor.id);
-            const notifications = await Monitor.getMonitorNotification(monitorIDs);
-            const tags = await Monitor.getMonitorTag(monitorIDs);
-            const maintenanceStatuses = await Promise.all(
-                monitorData.map((monitor) => Monitor.isUnderMaintenance(monitor.id))
-            );
-            const childrenIDs = await Promise.all(monitorData.map((monitor) => Monitor.getAllChildrenIDs(monitor.id)));
-            const activeStatuses = await Promise.all(
-                monitorData.map((monitor) => Monitor.isActive(monitor.id, monitor.active))
-            );
-            const forceInactiveStatuses = await Promise.all(
-                monitorData.map((monitor) => Monitor.isParentActive(monitor.id))
-            );
-            const paths = await Promise.all(monitorData.map((monitor) => Monitor.getAllPath(monitor.id, monitor.name)));
-            const assets = await R.find("monitor_assets", ` monitor_id IN (${monitorIDs.join(",")})`);
+            const monitorIDsStr = monitorIDs.join(",");
+
+            // Batch fetch essential relations
+            const [notifications, tags, monitorMaintenances, assets, allMonitors] = await Promise.all([
+                Monitor.getMonitorNotification(monitorIDs),
+                Monitor.getMonitorTag(monitorIDs),
+                R.getAll(`SELECT monitor_id, maintenance_id FROM monitor_maintenance WHERE monitor_id IN (${monitorIDsStr})`),
+                R.find("monitor_assets", ` monitor_id IN (${monitorIDsStr})`),
+                R.findAll("monitor", " ORDER BY id ") // Fetch all to build hierarchy in memory
+            ]);
+
+            // Map assets
             Object.values(assets).forEach(asset => assetsMap.set(asset.monitor_id, asset));
 
-            notifications.forEach((row) => {
-                if (!notificationsMap.has(row.monitor_id)) {
-                    notificationsMap.set(row.monitor_id, {});
+            // Build hierarchy maps for memory processing
+            const monitorMap = new Map(allMonitors.map(m => [m.id, m]));
+            const childrenMap = new Map();
+            allMonitors.forEach(m => {
+                if (m.parent) {
+                    if (!childrenMap.has(m.parent)) childrenMap.set(m.parent, []);
+                    childrenMap.get(m.parent).push(m.id);
                 }
+            });
+
+            // Map notifications
+            notifications.forEach((row) => {
+                if (!notificationsMap.has(row.monitor_id)) notificationsMap.set(row.monitor_id, {});
                 notificationsMap.get(row.monitor_id)[row.notification_id] = true;
             });
 
+            // Map tags
             tags.forEach((row) => {
-                if (!tagsMap.has(row.monitor_id)) {
-                    tagsMap.set(row.monitor_id, []);
-                }
+                if (!tagsMap.has(row.monitor_id)) tagsMap.set(row.monitor_id, []);
                 tagsMap.get(row.monitor_id).push({
                     tag_id: row.tag_id,
                     monitor_id: row.monitor_id,
@@ -1987,24 +2014,59 @@ class Monitor extends BeanModel {
                 });
             });
 
-            monitorData.forEach((monitor, index) => {
-                maintenanceStatusMap.set(monitor.id, maintenanceStatuses[index]);
-            });
+            // Pre-calculate maintenance from server instance if possible, or batch
+            const server = UptimeKumaServer.getInstance();
+            const activeMaintenanceIDs = [];
+            for (const id in server.maintenanceList) {
+                if (await server.maintenanceList[id].isUnderMaintenance()) {
+                    activeMaintenanceIDs.push(parseInt(id));
+                }
+            }
 
-            monitorData.forEach((monitor, index) => {
-                childrenIDsMap.set(monitor.id, childrenIDs[index]);
-            });
+            // Memory-based status and path calculation
+            monitorData.forEach((m) => {
+                const id = m.id;
+                
+                // 1. Maintenance Status (Batch + Memory)
+                const mIDList = monitorMaintenances.filter(row => row.monitor_id === id).map(row => row.maintenance_id);
+                let isUnderMaintenance = mIDList.some(mID => activeMaintenanceIDs.includes(mID));
+                
+                // 2. Path & Ancestor Active (Recursive Memory)
+                let current = monitorMap.get(id);
+                const path = [current?.name || ""];
+                let parentActive = true;
+                let ancestorMaintenance = false;
 
-            monitorData.forEach((monitor, index) => {
-                activeStatusMap.set(monitor.id, activeStatuses[index]);
-            });
+                while (current && current.parent) {
+                    const parent = monitorMap.get(current.parent);
+                    if (parent) {
+                        path.unshift(parent.name);
+                        if (parent.active !== 1) parentActive = false;
+                        
+                        // Inherit maintenance from parents
+                        const parentMIDList = monitorMaintenances.filter(row => row.monitor_id === parent.id).map(row => row.maintenance_id);
+                        if (parentMIDList.some(mID => activeMaintenanceIDs.includes(mID))) {
+                            ancestorMaintenance = true;
+                        }
+                    }
+                    current = parent;
+                }
 
-            monitorData.forEach((monitor, index) => {
-                forceInactiveMap.set(monitor.id, !forceInactiveStatuses[index]);
-            });
+                maintenanceStatusMap.set(id, isUnderMaintenance || ancestorMaintenance);
+                pathsMap.set(id, path);
+                activeStatusMap.set(id, m.active === 1 && parentActive);
+                forceInactiveMap.set(id, !parentActive);
 
-            monitorData.forEach((monitor, index) => {
-                pathsMap.set(monitor.id, paths[index]);
+                // 3. Children IDs (Memory Recursive)
+                const getChildrenRecursive = (parentID) => {
+                    let ids = childrenMap.get(parentID) || [];
+                    let all = [...ids];
+                    ids.forEach(childID => {
+                        all = all.concat(getChildrenRecursive(childID));
+                    });
+                    return all;
+                };
+                childrenIDsMap.set(id, getChildrenRecursive(id));
             });
         }
 

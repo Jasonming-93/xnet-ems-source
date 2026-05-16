@@ -12,11 +12,12 @@
 
 /** 数据链路线缆类型列表（i18n key 数组） */
 export const DATA_CABLE_TYPES = [
+    "hybrid_4p_4e",      // 4芯网线
+    "eth_8_core",        // 8芯网线
     "optics_2_core",
     "optics_4_core",
-    "eth_8_core",
-    "hybrid_4p_4e",
-    "hybrid_optic_power",
+    "wireless",          // 无线传输 (点对点网桥)
+    "wireless_multi",    // 无线传输 (点对多网桥)
 ];
 
 /** 供电链路线缆类型列表（i18n key 数组） */

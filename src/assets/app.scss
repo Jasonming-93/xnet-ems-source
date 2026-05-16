@@ -1,4 +1,4 @@
-@import "vars.scss";
+    @import "vars.scss";
 @import "multiselect.scss";
 @import "node_modules/bootstrap/scss/bootstrap";
 
@@ -669,6 +669,43 @@ $shadow-box-padding: 20px;
 
 .zoom-cursor {
     cursor: zoom-in;
+}
+
+// Sleek Minimalist Tabs override
+.nav-tabs {
+    border-bottom: 1px solid #dee2e6;
+    .nav-link {
+        border: none !important;
+        border-bottom: 2px solid transparent !important;
+        color: #6c757d;
+        font-weight: 600;
+        padding: 8px 16px;
+        background: transparent !important;
+
+        &:hover {
+            color: #212529;
+            border-bottom-color: #adb5bd !important;
+        }
+
+        &.active {
+            color: $primary !important;
+            border-bottom-color: $primary !important;
+        }
+    }
+
+    .dark & {
+        border-bottom-color: $dark-border-color;
+        .nav-link {
+            color: $dark-font-color;
+            &:hover {
+                color: white;
+            }
+            &.active {
+                color: $primary !important;
+                border-bottom-color: $primary !important;
+            }
+        }
+    }
 }
 
 // Localization

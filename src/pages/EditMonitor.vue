@@ -4,8 +4,22 @@
             <h1 class="mb-3">{{ pageName }}</h1>
             <form @submit.prevent="submit">
                 <div class="shadow-box shadow-box-with-fixed-bottom-bar">
+                    <ul class="nav nav-tabs mb-4">
+                        <li class="nav-item">
+                            <a class="nav-link" :class="{ active: activeTab === 'general' }" @click="activeTab = 'general'" href="javascript:void(0);">
+                                <i class="fas fa-info-circle me-1"></i> {{ $t('General') }}
+                            </a>
+                        </li>
+                        <li class="nav-item" v-if="monitor.type !== 'push'">
+                            <a class="nav-link" :class="{ active: activeTab === 'advanced' }" @click="activeTab = 'advanced'" href="javascript:void(0);">
+                                <i class="fas fa-cogs me-1"></i> {{ $t('Advanced') }}
+                            </a>
+                        </li>
+                    </ul>
+
                     <div class="row">
                         <div class="col-md-6">
+                            <template v-if="activeTab === 'general'">
                             <h2 class="mb-2">{{ $t("physicalAssetInfo") }}</h2>
 
                             <i18n-t
@@ -224,8 +238,13 @@
                                 </div>
                             </div>
 
-                            <!-- 物理资产信息：地理坐标 / MAC / 设备状态 等 (分组类型不显示) -->
-                            <PhysicalAssetForm v-if="monitor.type !== 'group'" v-model="monitor" />
+                            <!-- X-NET 扩展资产信息区域：统一包裹在背景边框内 -->
+                            <div v-if="monitor.type !== 'group'" class="xnet-asset-container p-3 my-3">
+                                <PhysicalAssetForm v-model="monitor" />
+                                <PPPoEForm v-model="monitor" />
+                                <TopologyRelationForm v-model="monitor" :monitorList="$root.monitorList" />
+                                <GeoLocationForm v-model="monitor" />
+                            </div>
 
                             <!-- Manual Status switcher -->
                             <div v-if="monitor.type === 'manual'" class="mb-3">
@@ -443,235 +462,11 @@
                                 </div>
                             </template>
 
-                            <template v-if="monitor.type === 'rabbitmq'">
-                                <!-- RabbitMQ Nodes List -->
-                                <div class="my-3">
-                                    <label for="rabbitmqNodes" class="form-label">{{ $t("RabbitMQ Nodes") }}</label>
-                                    <VueMultiselect
-                                        id="rabbitmqNodes"
-                                        v-model="monitor.rabbitmqNodes"
-                                        :required="true"
-                                        :multiple="true"
-                                        :options="[]"
-                                        :placeholder="$t('Enter the list of nodes')"
-                                        :tag-placeholder="$t('Press Enter to add node')"
-                                        :max-height="500"
-                                        :taggable="true"
-                                        :show-no-options="false"
-                                        :close-on-select="false"
-                                        :clear-on-select="false"
-                                        :preserve-search="false"
-                                        :preselect-first="false"
-                                        @tag="addRabbitmqNode"
-                                    ></VueMultiselect>
-                                    <div class="form-text">
-                                        {{ $t("rabbitmqNodesDescription", ["https://node1.rabbitmq.com:15672"]) }}
-                                    </div>
-                                </div>
+                            <!-- RabbitMQ / MQTT / Kafka extracted to component -->
+                            <EditMonitorMessageQueueOptions v-model="monitor" />
 
-                                <div class="my-3">
-                                    <label for="rabbitmqUsername" class="form-label">
-                                        RabbitMQ {{ $t("RabbitMQ Username") }}
-                                    </label>
-                                    <input
-                                        id="rabbitmqUsername"
-                                        v-model="monitor.rabbitmqUsername"
-                                        type="text"
-                                        required
-                                        class="form-control"
-                                    />
-                                </div>
-
-                                <div class="my-3">
-                                    <label for="rabbitmqPassword" class="form-label">
-                                        {{ $t("RabbitMQ Password") }}
-                                    </label>
-                                    <HiddenInput
-                                        id="rabbitmqPassword"
-                                        v-model="monitor.rabbitmqPassword"
-                                        autocomplete="false"
-                                        required="true"
-                                    ></HiddenInput>
-                                </div>
-                            </template>
-
-                            <!-- Globalping -->
-                            <template v-if="monitor.type === 'globalping'">
-                                <!-- Hostname -->
-                                <div v-if="monitor.subtype === 'ping' || monitor.subtype === 'dns'" class="my-3">
-                                    <label for="hostname" class="form-label">{{ $t("Hostname") }}</label>
-                                    <input
-                                        id="hostname"
-                                        v-model="monitor.hostname"
-                                        type="text"
-                                        class="form-control"
-                                        :pattern="ipOrHostnameRegexPattern"
-                                        required
-                                        data-testid="hostname-input"
-                                    />
-                                    <div class="form-text">
-                                        {{ $t("GlobalpingHostname") }}
-                                    </div>
-                                </div>
-
-                                <div v-if="monitor.subtype === 'http'" class="my-3">
-                                    <label for="url" class="form-label">{{ $t("URL") }}</label>
-                                    <input
-                                        id="url"
-                                        v-model="monitor.url"
-                                        type="url"
-                                        class="form-control"
-                                        pattern="https?://.+"
-                                        required
-                                        data-testid="url-input"
-                                    />
-                                    <div class="form-text">
-                                        {{ $t("GlobalpingHostname") }}
-                                    </div>
-                                </div>
-
-                                <!-- Location -->
-                                <div class="my-3">
-                                    <label for="location" class="form-label">{{ $t("Location") }}</label>
-                                    <input
-                                        id="location"
-                                        v-model="monitor.location"
-                                        type="text"
-                                        class="form-control"
-                                        required
-                                    />
-                                    <i18n-t keypath="GlobalpingLocationDescription" tag="div" class="form-text">
-                                        <template #plus>
-                                            <code>+</code>
-                                        </template>
-                                        <template #amazonPlusGermany>
-                                            <code>amazon+germany</code>
-                                        </template>
-                                        <template #comcastPlusCalifornia>
-                                            <code>comcast+california</code>
-                                        </template>
-                                        <template #datacenter>
-                                            <code>+datacenter</code>
-                                        </template>
-                                        <template #fullDocs>
-                                            <a
-                                                href="https://github.com/jsdelivr/globalping?tab=readme-ov-file#basic-location-targeting-"
-                                                target="_blank"
-                                            >
-                                                {{ $t("GlobalpingLocationDocs") }}
-                                            </a>
-                                        </template>
-                                    </i18n-t>
-                                </div>
-
-                                <!-- IP Family -->
-                                <div class="my-3">
-                                    <label for="ipFamily" class="form-label">{{ $t("Ip Family") }}</label>
-                                    <select id="ipFamily" v-model="monitor.ipFamily" class="form-select">
-                                        <option :value="null">{{ $t("auto-select") }}</option>
-                                        <option value="ipv4">IPv4</option>
-                                        <option value="ipv6">IPv6</option>
-                                    </select>
-                                    <div class="form-text">
-                                        {{ $t("GlobalpingIpFamilyInfo") }}
-                                    </div>
-                                </div>
-
-                                <div v-if="monitor.subtype === 'http' || monitor.subtype === 'dns'" class="my-3">
-                                    <label for="dns_resolve_server" class="form-label">
-                                        {{ $t("Resolver Server") }}
-                                    </label>
-                                    <input
-                                        id="dns_resolve_server"
-                                        v-model="monitor.dns_resolve_server"
-                                        type="text"
-                                        class="form-control"
-                                    />
-                                    <div class="form-text">
-                                        {{ $t("GlobalpingResolverInfo") }}
-                                    </div>
-                                </div>
-
-                                <!-- DNS -->
-                                <template v-if="monitor.subtype === 'dns'">
-                                    <!-- Port -->
-                                    <div class="my-3">
-                                        <label for="port" class="form-label">{{ $t("Port") }}</label>
-                                        <input
-                                            id="port"
-                                            v-model="monitor.port"
-                                            type="number"
-                                            class="form-control"
-                                            required
-                                            min="0"
-                                            max="65535"
-                                            step="1"
-                                            value="53"
-                                        />
-                                        <div class="form-text">
-                                            {{ $t("dnsPortDescription") }}
-                                        </div>
-                                    </div>
-
-                                    <div class="my-3">
-                                        <label for="dns_resolve_type" class="form-label">
-                                            {{ $t("Resource Record Type") }}
-                                        </label>
-
-                                        <!-- :allow-empty="false" is not working, set a default value instead https://github.com/shentao/vue-multiselect/issues/336   -->
-                                        <VueMultiselect
-                                            id="dns_resolve_type"
-                                            v-model="monitor.dns_resolve_type"
-                                            :options="globalpingdnsresolvetypeoptions"
-                                            :multiple="false"
-                                            :close-on-select="true"
-                                            :clear-on-select="false"
-                                            :preserve-search="false"
-                                            :placeholder="$t('Pick a RR-Type...')"
-                                            :preselect-first="false"
-                                            :max-height="500"
-                                            :taggable="false"
-                                            data-testid="resolve-type-select"
-                                        ></VueMultiselect>
-
-                                        <div class="form-text">
-                                            {{ $t("rrtypeDescription") }}
-                                        </div>
-                                    </div>
-
-                                    <div class="my-3">
-                                        <label for="keyword" class="form-label">{{ $t("RecordMatch") }}</label>
-                                        <input
-                                            id="keyword"
-                                            v-model="monitor.keyword"
-                                            type="text"
-                                            class="form-control"
-                                        />
-                                        <div class="form-text">
-                                            {{ $t("RegexMatch") }}
-                                        </div>
-                                    </div>
-                                </template>
-
-                                <!-- Protocol -->
-                                <div class="my-3">
-                                    <label for="protocol" class="form-label">{{ $t("Protocol") }}</label>
-                                    <select id="protocol" v-model="monitor.protocol" class="form-select" required>
-                                        <template v-if="monitor.subtype === 'ping'">
-                                            <option value="ICMP">ICMP</option>
-                                            <option value="TCP">TCP</option>
-                                        </template>
-                                        <template v-else-if="monitor.subtype === 'http'">
-                                            <option :value="null">{{ $t("auto-select") }}</option>
-                                            <option value="HTTP2">HTTP2</option>
-                                        </template>
-                                        <template v-else-if="monitor.subtype === 'dns'">
-                                            <option value="UDP">UDP</option>
-                                            <option value="TCP">TCP</option>
-                                        </template>
-                                    </select>
-                                </div>
-                            </template>
+                            <!-- Globalping extracted to component -->
+                            <EditMonitorGlobalpingOptions v-model="monitor" />
 
                             <!-- Port -->
                             <!-- For TCP Port / Steam / MQTT / Radius Type / SNMP / SIP Options -->
@@ -990,118 +785,7 @@
                                 </div>
                             </div>
 
-                            <!-- MQTT -->
-                            <!-- For MQTT Type -->
-                            <template v-if="monitor.type === 'mqtt'">
-                                <div class="my-3">
-                                    <label for="mqttUsername" class="form-label">MQTT {{ $t("Username") }}</label>
-                                    <input
-                                        id="mqttUsername"
-                                        v-model="monitor.mqttUsername"
-                                        type="text"
-                                        class="form-control"
-                                    />
-                                </div>
-
-                                <div class="my-3">
-                                    <label for="mqttPassword" class="form-label">MQTT {{ $t("Password") }}</label>
-                                    <HiddenInput
-                                        id="mqttPassword"
-                                        v-model="monitor.mqttPassword"
-                                        autocomplete="new-password"
-                                    />
-                                </div>
-
-                                <div class="my-3">
-                                    <label for="mqttTopic" class="form-label">MQTT {{ $t("Topic") }}</label>
-                                    <input
-                                        id="mqttTopic"
-                                        v-model="monitor.mqttTopic"
-                                        type="text"
-                                        class="form-control"
-                                        required
-                                    />
-                                    <div class="form-text">
-                                        {{ $t("topicExplanation") }}
-                                    </div>
-                                </div>
-
-                                <div class="my-3">
-                                    <label for="mqttWebsocketPath" class="form-label">
-                                        {{ $t("mqttWebSocketPath") }}
-                                    </label>
-                                    <input
-                                        v-if="/wss?:\/\/.+/.test(monitor.hostname)"
-                                        id="mqttWebsocketPath"
-                                        v-model="monitor.mqttWebsocketPath"
-                                        type="text"
-                                        class="form-control"
-                                    />
-                                    <input v-else type="text" class="form-control" disabled />
-                                    <div class="form-text">
-                                        {{ $t("mqttWebsocketPathExplanation") }}
-                                    </div>
-                                </div>
-
-                                <div class="my-3">
-                                    <label for="mqttCheckType" class="form-label">MQTT {{ $t("Check Type") }}</label>
-                                    <select
-                                        id="mqttCheckType"
-                                        v-model="monitor.mqttCheckType"
-                                        class="form-select"
-                                        required
-                                    >
-                                        <option value="keyword">{{ $t("Keyword") }}</option>
-                                        <option value="json-query">{{ $t("Json Query") }}</option>
-                                    </select>
-                                </div>
-
-                                <div v-if="monitor.mqttCheckType === 'keyword'" class="my-3">
-                                    <label for="mqttSuccessKeyword" class="form-label">
-                                        MQTT {{ $t("successKeyword") }}
-                                    </label>
-                                    <input
-                                        id="mqttSuccessKeyword"
-                                        v-model="monitor.mqttSuccessMessage"
-                                        type="text"
-                                        class="form-control"
-                                    />
-                                    <div class="form-text">
-                                        {{ $t("successKeywordExplanation") }}
-                                    </div>
-                                </div>
-
-                                <!-- Json Query -->
-                                <div v-if="monitor.mqttCheckType === 'json-query'" class="my-3">
-                                    <label for="jsonPath" class="form-label">{{ $t("Json Query") }}</label>
-                                    <input
-                                        id="jsonPath"
-                                        v-model="monitor.jsonPath"
-                                        type="text"
-                                        class="form-control"
-                                        required
-                                    />
-
-                                    <i18n-t tag="div" class="form-text" keypath="jsonQueryDescription">
-                                        <a href="https://jsonata.org/" target="_blank" rel="noopener noreferrer">
-                                            jsonata.org
-                                        </a>
-                                        <a href="https://try.jsonata.org/" target="_blank" rel="noopener noreferrer">
-                                            {{ $t("here") }}
-                                        </a>
-                                    </i18n-t>
-                                    <br />
-
-                                    <label for="expectedValue" class="form-label">{{ $t("Expected Value") }}</label>
-                                    <input
-                                        id="expectedValue"
-                                        v-model="monitor.expectedValue"
-                                        type="text"
-                                        class="form-control"
-                                        required
-                                    />
-                                </div>
-                            </template>
+                            <!-- MQTT (handled by EditMonitorMessageQueueOptions above) -->
 
                             <template v-if="monitor.type === 'radius'">
                                 <div class="my-3">
@@ -1382,399 +1066,26 @@
                                 class="my-3"
                             />
 
-                            <!-- Interval -->
-                            <div class="my-3">
-                                <label for="interval" class="form-label">
-                                    {{ $t("Heartbeat Interval") }} ({{ $t("checkEverySecond", [monitor.interval]) }})
-                                </label>
-                                <input
-                                    id="interval"
-                                    v-model="monitor.interval"
-                                    type="number"
-                                    class="form-control"
-                                    required
-                                    :min="minInterval"
-                                    :max="maxInterval"
-                                    step="1"
-                                    @focus="lowIntervalConfirmation.editedValue = true"
-                                    @blur="finishUpdateInterval"
-                                />
+                            <!-- 止血式重构 P1: 计时类字段 → MonitorNetworkForm (纯 UI, 无 $root) -->
+                            <MonitorNetworkForm
+                                v-model="monitor"
+                                :min-interval="minInterval"
+                                :max-interval="maxInterval"
+                                @interval-focus="lowIntervalConfirmation.editedValue = true"
+                                @interval-blur="finishUpdateInterval"
+                            />
 
-                                <div class="form-text">
-                                    {{ monitor.humanReadableInterval }}
-                                </div>
+                            </template>
 
-                                <div v-if="monitor.interval < 20" class="form-text">
-                                    {{ $t("minimumIntervalWarning") }}
-                                </div>
-                            </div>
-
-                            <div class="my-3">
-                                <label for="maxRetries" class="form-label">{{ $t("Retries") }}</label>
-                                <input
-                                    id="maxRetries"
-                                    v-model="monitor.maxretries"
-                                    type="number"
-                                    class="form-control"
-                                    required
-                                    min="0"
-                                    step="1"
-                                />
-                                <div class="form-text">
-                                    {{ $t("retriesDescription") }}
-                                </div>
-                            </div>
-
-                            <div v-if="monitor.maxretries" class="my-3">
-                                <label for="retry-interval" class="form-label">
-                                    {{ $t("Heartbeat Retry Interval") }}
-                                    <span>({{ $t("retryCheckEverySecond", [monitor.retryInterval]) }})</span>
-                                </label>
-                                <input
-                                    id="retry-interval"
-                                    v-model="monitor.retryInterval"
-                                    type="number"
-                                    class="form-control"
-                                    required
-                                    :min="minInterval"
-                                    step="1"
-                                    @focus="lowIntervalConfirmation.editedValue = true"
-                                />
-                                <div v-if="monitor.retryInterval < 20" class="form-text">
-                                    {{ $t("minimumIntervalWarning") }}
-                                </div>
-                            </div>
-
-                            <!-- Retry only on status code failure: JSON Query only -->
-                            <div v-if="monitor.type === 'json-query' && monitor.maxretries > 0" class="my-3">
-                                <div class="form-check">
-                                    <input
-                                        id="retry-only-on-status-code-failure"
-                                        v-model="monitor.retryOnlyOnStatusCodeFailure"
-                                        type="checkbox"
-                                        class="form-check-input"
-                                    />
-                                    <label for="retry-only-on-status-code-failure" class="form-check-label">
-                                        {{ $t("Only retry if status code check fails") }}
-                                    </label>
-                                </div>
-                                <div class="form-text">
-                                    {{ $t("retryOnlyOnStatusCodeFailureDescription") }}
-                                </div>
-                            </div>
-
-                            <!-- Timeout: HTTP / JSON query / Keyword / Ping / RabbitMQ / SNMP / Websocket Upgrade only -->
-                            <div
-                                v-if="
-                                    monitor.type === 'http' ||
-                                    monitor.type === 'json-query' ||
-                                    monitor.type === 'keyword' ||
-                                    monitor.type === 'ping' ||
-                                    monitor.type === 'rabbitmq' ||
-                                    monitor.type === 'snmp' ||
-                                    monitor.type === 'websocket-upgrade'
-                                "
-                                class="my-3"
-                            >
-                                <label for="timeout" class="form-label">
-                                    {{ monitor.type === "ping" ? $t("pingGlobalTimeoutLabel") : $t("Request Timeout") }}
-                                    <span v-if="monitor.type !== 'ping'">
-                                        ({{ $t("timeoutAfter", [monitor.timeout || clampTimeout(monitor.interval)]) }})
-                                    </span>
-                                </label>
-                                <input
-                                    id="timeout"
-                                    v-model="monitor.timeout"
-                                    type="number"
-                                    class="form-control"
-                                    :min="timeoutMin"
-                                    :max="timeoutMax"
-                                    :step="timeoutStep"
-                                    required
-                                />
-                                <div v-if="monitor.type === 'ping'" class="form-text">
-                                    {{ $t("pingGlobalTimeoutDescription") }}
-                                </div>
-                            </div>
-
-                            <div class="my-3">
-                                <label for="resend-interval" class="form-label">
-                                    {{ $t("Resend Notification if Down X times consecutively") }}
-                                    <span v-if="monitor.resendInterval > 0">
-                                        ({{ $t("resendEveryXTimes", [monitor.resendInterval]) }})
-                                    </span>
-                                    <span v-else>({{ $t("resendDisabled") }})</span>
-                                </label>
-                                <input
-                                    id="resend-interval"
-                                    v-model="monitor.resendInterval"
-                                    type="number"
-                                    class="form-control"
-                                    required
-                                    min="0"
-                                    step="1"
-                                />
-                            </div>
-
+                            <template v-if="activeTab === 'advanced'">
                             <h2 v-if="monitor.type !== 'push'" class="mt-5 mb-2">{{ $t("Advanced") }}</h2>
 
-                            <div
-                                v-if="
-                                    monitor.type === 'http' ||
-                                    monitor.type === 'keyword' ||
-                                    monitor.type === 'json-query' ||
-                                    (monitor.type === 'port' &&
-                                        ['starttls', 'secure'].includes(monitor.smtpSecurity)) ||
-                                    (monitor.type === 'globalping' && monitor.subtype === 'http')
-                                "
-                                class="my-3 form-check"
-                                :title="monitor.ignoreTls ? $t('ignoredTLSError') : ''"
-                            >
-                                <input
-                                    id="expiry-notification"
-                                    v-model="monitor.expiryNotification"
-                                    class="form-check-input"
-                                    type="checkbox"
-                                    :disabled="monitor.ignoreTls"
-                                />
-                                <label class="form-check-label" for="expiry-notification">
-                                    {{ $t("Certificate Expiry Notification") }}
-                                </label>
-                                <div class="form-text">
-                                    {{ $t("certificateExpiryNotificationHelp") }}
-                                </div>
-                            </div>
-
-                            <!-- Screenshot Delay - Real Browser only -->
-                            <div v-if="monitor.type === 'real-browser'" class="my-3">
-                                <label for="screenshot-delay" class="form-label">
-                                    {{
-                                        $t("Screenshot Delay", {
-                                            milliseconds: $t("milliseconds", monitor.screenshot_delay),
-                                        })
-                                    }}
-                                </label>
-                                <input
-                                    id="screenshot-delay"
-                                    v-model="monitor.screenshot_delay"
-                                    type="number"
-                                    class="form-control"
-                                    min="0"
-                                    :max="Math.floor(monitor.interval * 1000 * 0.5)"
-                                    step="100"
-                                />
-                                <div class="form-text">
-                                    {{
-                                        $t("screenshotDelayDescription", {
-                                            maxValueMs: Math.floor(monitor.interval * 1000 * 0.5),
-                                        })
-                                    }}
-                                </div>
-                                <div v-if="monitor.screenshot_delay" class="form-text text-warning">
-                                    {{ $t("screenshotDelayWarning") }}
-                                </div>
-                            </div>
-
-                            <div v-if="showDomainExpiryNotification" class="my-3 form-check">
-                                <input
-                                    id="domain-expiry-notification"
-                                    v-model="monitor.domainExpiryNotification"
-                                    class="form-check-input"
-                                    type="checkbox"
-                                />
-                                <label class="form-check-label" for="domain-expiry-notification">
-                                    {{ $t("labelDomainNameExpiryNotification") }}
-                                </label>
-                                <div class="form-text">
-                                    {{ $t("domainExpiryNotificationHelp") }}
-                                </div>
-                                <div
-                                    v-if="monitor.domainExpiryNotification && domainExpiryUnsupportedReason"
-                                    class="form-text"
-                                >
-                                    {{ domainExpiryUnsupportedReason }}
-                                </div>
-                            </div>
-                            <div v-if="monitor.type === 'websocket-upgrade'" class="my-3 form-check">
-                                <input
-                                    id="wsIgnoreSecWebsocketAcceptHeader"
-                                    v-model="monitor.wsIgnoreSecWebsocketAcceptHeader"
-                                    class="form-check-input"
-                                    type="checkbox"
-                                />
-                                <i18n-t
-                                    tag="label"
-                                    keypath="Ignore Sec-WebSocket-Accept header"
-                                    class="form-check-label"
-                                    for="wsIgnoreSecWebsocketAcceptHeader"
-                                >
-                                    <code>Sec-Websocket-Accept</code>
-                                </i18n-t>
-                                <div class="form-text">
-                                    {{ $t("ignoreSecWebsocketAcceptHeaderDescription") }}
-                                </div>
-                            </div>
-
-                            <div
-                                v-if="
-                                    monitor.type === 'http' ||
-                                    monitor.type === 'keyword' ||
-                                    monitor.type === 'json-query' ||
-                                    monitor.type === 'redis' ||
-                                    (monitor.type === 'globalping' && monitor.subtype === 'http')
-                                "
-                                class="my-3 form-check"
-                            >
-                                <input
-                                    id="ignore-tls"
-                                    v-model="monitor.ignoreTls"
-                                    class="form-check-input"
-                                    type="checkbox"
-                                    value=""
-                                />
-                                <label class="form-check-label" for="ignore-tls">
-                                    {{ monitor.type === "redis" ? $t("ignoreTLSErrorGeneral") : $t("ignoreTLSError") }}
-                                </label>
-                            </div>
-
-                            <div
-                                v-if="
-                                    monitor.type === 'http' ||
-                                    monitor.type === 'keyword' ||
-                                    monitor.type === 'json-query' ||
-                                    (monitor.type === 'globalping' && monitor.subtype === 'http')
-                                "
-                                class="my-3 form-check"
-                            >
-                                <input
-                                    id="cache-bust"
-                                    v-model="monitor.cacheBust"
-                                    class="form-check-input"
-                                    type="checkbox"
-                                    value=""
-                                />
-                                <label class="form-check-label" for="cache-bust">
-                                    <i18n-t
-                                        tag="label"
-                                        keypath="cacheBusterParam"
-                                        class="form-check-label"
-                                        for="cache-bust"
-                                    >
-                                        <code>uptime_kuma_cachebuster</code>
-                                    </i18n-t>
-                                </label>
-                                <div class="form-text">
-                                    {{ $t("cacheBusterParamDescription") }}
-                                </div>
-                            </div>
-
-                            <div class="my-3 form-check">
-                                <input
-                                    id="upside-down"
-                                    v-model="monitor.upsideDown"
-                                    class="form-check-input"
-                                    type="checkbox"
-                                />
-                                <label class="form-check-label" for="upside-down">
-                                    {{ $t("Upside Down Mode") }}
-                                </label>
-                                <div class="form-text">
-                                    {{ $t("upsideDownModeDescription") }}
-                                </div>
-                            </div>
-
-                            <div v-if="monitor.type === 'gamedig'" class="my-3 form-check">
-                                <input
-                                    id="gamedig-guess-port"
-                                    v-model="monitor.gamedigGivenPortOnly"
-                                    :true-value="false"
-                                    :false-value="true"
-                                    class="form-check-input"
-                                    type="checkbox"
-                                />
-                                <label class="form-check-label" for="gamedig-guess-port">
-                                    {{ $t("gamedigGuessPort") }}
-                                </label>
-                                <div class="form-text">
-                                    {{ $t("gamedigGuessPortDescription") }}
-                                </div>
-                            </div>
-
-                            <!-- Max Packets / Count -->
-                            <div
-                                v-if="
-                                    monitor.type === 'ping' ||
-                                    (monitor.type === 'globalping' && monitor.subtype === 'ping')
-                                "
-                                class="my-3"
-                            >
-                                <label for="ping-count" class="form-label">{{ $t("pingCountLabel") }}</label>
-                                <input
-                                    id="ping-count"
-                                    v-model="monitor.ping_count"
-                                    type="number"
-                                    class="form-control"
-                                    required
-                                    min="1"
-                                    max="100"
-                                    step="1"
-                                />
-                                <div class="form-text">
-                                    {{ $t("pingCountDescription") }}
-                                </div>
-                            </div>
-
-                            <!-- Numeric Output -->
-                            <div v-if="monitor.type === 'ping'" class="my-3 form-check">
-                                <input
-                                    id="ping_numeric"
-                                    v-model="monitor.ping_numeric"
-                                    type="checkbox"
-                                    class="form-check-input"
-                                    :checked="monitor.ping_numeric"
-                                />
-                                <label class="form-check-label" for="ping_numeric">
-                                    {{ $t("pingNumericLabel") }}
-                                </label>
-                                <div class="form-text">
-                                    {{ $t("pingNumericDescription") }}
-                                </div>
-                            </div>
-
-                            <!-- Packet size -->
-                            <div v-if="monitor.type === 'ping'" class="my-3">
-                                <label for="packet-size" class="form-label">{{ $t("Packet Size") }}</label>
-                                <input
-                                    id="packet-size"
-                                    v-model="monitor.packetSize"
-                                    type="number"
-                                    class="form-control"
-                                    required
-                                    min="1"
-                                    :max="65500"
-                                    step="1"
-                                />
-                            </div>
-
-                            <!-- per-request timeout -->
-                            <div v-if="monitor.type === 'ping'" class="my-3">
-                                <label for="ping_per_request_timeout" class="form-label">
-                                    {{ $t("pingPerRequestTimeoutLabel") }}
-                                </label>
-                                <input
-                                    id="ping_per_request_timeout"
-                                    v-model="monitor.ping_per_request_timeout"
-                                    type="number"
-                                    class="form-control"
-                                    required
-                                    min="0"
-                                    max="300"
-                                    step="1"
-                                />
-                                <div class="form-text">
-                                    {{ $t("pingPerRequestTimeoutDescription") }}
-                                </div>
-                            </div>
+                            <EditMonitorAdvancedToggles
+                                v-model="monitor"
+                                :show-domain-expiry-notification="showDomainExpiryNotification"
+                                :domain-expiry-unsupported-reason="domainExpiryUnsupportedReason"
+                            />
+                            <EditMonitorPingOptions v-model="monitor" />
 
                             <!-- Websocket Upgrade only -->
                             <template v-if="monitor.type === 'websocket-upgrade'">
@@ -1814,166 +1125,17 @@
                                 </div>
                             </template>
 
-                            <!-- HTTP / Keyword only -->
-                            <template
-                                v-if="
-                                    monitor.type === 'http' ||
-                                    monitor.type === 'keyword' ||
-                                    monitor.type === 'json-query' ||
-                                    monitor.type === 'grpc-keyword'
-                                "
-                            >
-                                <div class="my-3">
-                                    <label for="maxRedirects" class="form-label">{{ $t("Max. Redirects") }}</label>
-                                    <input
-                                        id="maxRedirects"
-                                        v-model="monitor.maxredirects"
-                                        type="number"
-                                        class="form-control"
-                                        required
-                                        min="0"
-                                        step="1"
-                                    />
-                                    <div class="form-text">
-                                        {{ $t("maxRedirectDescription") }}
-                                    </div>
-                                </div>
+                            <!-- HTTP / Keyword / JSON-query advanced options -->
+                            <EditMonitorHttpAdvanced
+                                v-model="monitor"
+                                :accepted-status-code-options="acceptedStatusCodeOptions"
+                            />
 
-                                <div
-                                    v-if="
-                                        monitor.type === 'http' ||
-                                        monitor.type === 'keyword' ||
-                                        monitor.type === 'json-query'
-                                    "
-                                    class="my-3"
-                                >
-                                    <div class="form-check">
-                                        <input
-                                            id="saveErrorResponse"
-                                            v-model="monitor.saveErrorResponse"
-                                            class="form-check-input"
-                                            type="checkbox"
-                                        />
-                                        <label class="form-check-label" for="saveErrorResponse">
-                                            {{ $t("saveErrorResponseForNotifications") }}
-                                        </label>
-                                    </div>
-                                    <div class="form-text">
-                                        <i18n-t keypath="saveResponseDescription" tag="div" class="form-text">
-                                            <template #templateVariable>
-                                                <code>heartbeatJSON.response</code>
-                                            </template>
-                                        </i18n-t>
-                                    </div>
-                                </div>
-
-                                <div
-                                    v-if="
-                                        (monitor.type === 'http' ||
-                                            monitor.type === 'keyword' ||
-                                            monitor.type === 'json-query') &&
-                                        monitor.saveErrorResponse
-                                    "
-                                    class="my-3"
-                                >
-                                    <div class="form-check">
-                                        <input
-                                            id="saveResponse"
-                                            v-model="monitor.saveResponse"
-                                            class="form-check-input"
-                                            type="checkbox"
-                                        />
-                                        <label class="form-check-label" for="saveResponse">
-                                            {{ $t("saveResponseForNotifications") }}
-                                        </label>
-                                    </div>
-                                    <div class="form-text">
-                                        <i18n-t keypath="saveResponseDescription" tag="div" class="form-text">
-                                            <template #templateVariable>
-                                                <code>heartbeatJSON.response</code>
-                                            </template>
-                                        </i18n-t>
-                                    </div>
-                                </div>
-
-                                <div
-                                    v-if="
-                                        (monitor.type === 'http' ||
-                                            monitor.type === 'keyword' ||
-                                            monitor.type === 'json-query') &&
-                                        (monitor.saveResponse || monitor.saveErrorResponse)
-                                    "
-                                    class="my-3"
-                                >
-                                    <label for="responseMaxLength" class="form-label">
-                                        {{ $t("responseMaxLength") }}
-                                    </label>
-                                    <input
-                                        id="responseMaxLength"
-                                        v-model="monitor.responseMaxLength"
-                                        type="number"
-                                        class="form-control"
-                                        required
-                                        min="0"
-                                        step="1"
-                                    />
-                                    <div class="form-text">
-                                        {{ $t("responseMaxLengthDescription") }}
-                                    </div>
-                                </div>
-
-                                <div class="my-3">
-                                    <label for="acceptedStatusCodes" class="form-label">
-                                        {{ $t("Accepted Status Codes") }}
-                                    </label>
-
-                                    <VueMultiselect
-                                        id="acceptedStatusCodes"
-                                        v-model="monitor.accepted_statuscodes"
-                                        :options="acceptedStatusCodeOptions"
-                                        :multiple="true"
-                                        :close-on-select="false"
-                                        :clear-on-select="false"
-                                        :preserve-search="true"
-                                        :placeholder="$t('Pick Accepted Status Codes...')"
-                                        :preselect-first="false"
-                                        :max-height="600"
-                                        :taggable="true"
-                                    ></VueMultiselect>
-
-                                    <div class="form-text">
-                                        {{ $t("acceptedStatusCodesDescription") }}
-                                    </div>
-                                </div>
-
-                                <div class="my-3">
-                                    <label for="ipFamily" class="form-label">{{ $t("Ip Family") }}</label>
-                                    <select id="ipFamily" v-model="monitor.ipFamily" class="form-select">
-                                        <option :value="null">{{ $t("auto-select") }}</option>
-                                        <option value="ipv4">IPv4</option>
-                                        <option value="ipv6">IPv6</option>
-                                    </select>
-                                    <i18n-t
-                                        v-if="monitor.ipFamily == null"
-                                        keypath="ipFamilyDescriptionAutoSelect"
-                                        tag="div"
-                                        class="form-text"
-                                    >
-                                        <template #happyEyeballs>
-                                            <a href="https://en.wikipedia.org/wiki/Happy_Eyeballs" target="_blank">
-                                                {{ $t("Happy Eyeballs algorithm") }}
-                                            </a>
-                                        </template>
-                                    </i18n-t>
-                                </div>
-                            </template>
-
-                            <!-- Globalping Accepted Status Codes -->
+                            <!-- Globalping Accepted Status Codes (standalone, non-HTTP subtype) -->
                             <div v-if="monitor.type === 'globalping' && monitor.subtype === 'http'" class="my-3">
                                 <label for="acceptedStatusCodes" class="form-label">
                                     {{ $t("Accepted Status Codes") }}
                                 </label>
-
                                 <VueMultiselect
                                     id="acceptedStatusCodes"
                                     v-model="monitor.accepted_statuscodes"
@@ -1987,7 +1149,6 @@
                                     :max-height="600"
                                     :taggable="true"
                                 ></VueMultiselect>
-
                                 <div class="form-text">
                                     {{ $t("acceptedStatusCodesDescription") }}
                                 </div>
@@ -2019,794 +1180,58 @@
                                 <div class="form-text">{{ $t("descriptionHelpText") }}</div>
                             </div>
 
-                            <div class="my-3">
+
+
+                            </template>
+
+                            <!-- Tags Manager: v-show（非 v-if）确保组件始终挂载，
+                                 无论当前处于哪个 Tab，$refs.tagsManager 永远有效。 -->
+                            <div v-show="activeTab === 'advanced'" class="my-3">
                                 <tags-manager ref="tagsManager" :pre-selected-tags="monitor.tags"></tags-manager>
                             </div>
-
 
                         </div>
 
                         <div class="col-md-6">
+                            <template v-if="activeTab === 'general'">
                             <div v-if="$root.isMobile" class="mt-3" />
 
-                            <!-- Notifications -->
-                            <h2 class="mb-2">{{ $t("Notifications") }}</h2>
-                            <p v-if="$root.notificationList.length === 0">
-                                {{ $t("Not available, please setup.") }}
-                            </p>
+                            <!-- 止血式重构 P1: Notifications → AlertPolicyForm (纯 UI, 无 $root) -->
+                            <AlertPolicyForm
+                                v-model="monitor"
+                                :notification-list="$root.notificationList"
+                                @request-edit-notification="id => $refs.notificationDialog.show(id)"
+                                @request-add-notification="$refs.notificationDialog.show()"
+                            />
 
-                            <div
-                                v-for="notification in $root.notificationList"
-                                :key="notification.id"
-                                class="form-check form-switch my-3"
-                            >
-                                <input
-                                    :id="'notification' + notification.id"
-                                    v-model="monitor.notificationIDList[notification.id]"
-                                    class="form-check-input"
-                                    type="checkbox"
-                                />
-
-                                <label class="form-check-label" :for="'notification' + notification.id">
-                                    {{ notification.name }}
-                                    <a href="#" @click="$refs.notificationDialog.show(notification.id)">
-                                        {{ $t("Edit") }}
-                                    </a>
-                                </label>
-
-                                <span v-if="notification.isDefault == true" class="badge bg-primary ms-2">
-                                    {{ $t("Default") }}
-                                </span>
-                            </div>
-
-                            <button class="btn btn-primary me-2" type="button" @click="$refs.notificationDialog.show()">
-                                {{ $t("Setup Notification") }}
-                            </button>
-
-                            <!-- Proxies -->
-                            <div
-                                v-if="
-                                    monitor.type === 'http' ||
-                                    monitor.type === 'keyword' ||
-                                    monitor.type === 'json-query'
-                                "
-                            >
-                                <h2 class="mt-5 mb-2">{{ $t("Proxy") }}</h2>
-                                <p v-if="$root.proxyList.length === 0">
-                                    {{ $t("Not available, please setup.") }}
-                                </p>
-
-                                <div v-if="$root.proxyList.length > 0" class="form-check my-3">
-                                    <input
-                                        id="proxy-disable"
-                                        v-model="monitor.proxyId"
-                                        :value="null"
-                                        name="proxy"
-                                        class="form-check-input"
-                                        type="radio"
-                                    />
-                                    <label class="form-check-label" for="proxy-disable">{{ $t("No Proxy") }}</label>
-                                </div>
-
-                                <div v-for="proxy in $root.proxyList" :key="proxy.id" class="form-check my-3">
-                                    <input
-                                        :id="`proxy-${proxy.id}`"
-                                        v-model="monitor.proxyId"
-                                        :value="proxy.id"
-                                        name="proxy"
-                                        class="form-check-input"
-                                        type="radio"
-                                    />
-
-                                    <label class="form-check-label" :for="`proxy-${proxy.id}`">
-                                        {{ proxy.host }}:{{ proxy.port }} ({{ proxy.protocol }})
-                                        <a href="#" @click="$refs.proxyDialog.show(proxy.id)">{{ $t("Edit") }}</a>
-                                    </label>
-
-                                    <span v-if="proxy.default === true" class="badge bg-primary ms-2">
-                                        {{ $t("default") }}
-                                    </span>
-                                </div>
-
-                                <button class="btn btn-primary me-2" type="button" @click="$refs.proxyDialog.show()">
-                                    {{ $t("Setup Proxy") }}
-                                </button>
-                            </div>
-
-                            <!-- Kafka SASL Options -->
-                            <!-- Kafka Producer only -->
-                            <template v-if="monitor.type === 'kafka-producer'">
-                                <h2 class="mt-5 mb-2">{{ $t("Kafka SASL Options") }}</h2>
-                                <div class="my-3">
-                                    <label class="form-label" for="kafkaProducerSaslMechanism">
-                                        {{ $t("Mechanism") }}
-                                    </label>
-                                    <VueMultiselect
-                                        id="kafkaProducerSaslMechanism"
-                                        v-model="monitor.kafkaProducerSaslOptions.mechanism"
-                                        :options="kafkaSaslMechanismOptions"
-                                        :multiple="false"
-                                        :clear-on-select="false"
-                                        :preserve-search="false"
-                                        :placeholder="$t('Pick a SASL Mechanism...')"
-                                        :preselect-first="false"
-                                        :max-height="500"
-                                        :allow-empty="false"
-                                        :taggable="false"
-                                    ></VueMultiselect>
-                                </div>
-                                <div v-if="monitor.kafkaProducerSaslOptions.mechanism !== 'None'">
-                                    <div v-if="monitor.kafkaProducerSaslOptions.mechanism !== 'aws'" class="my-3">
-                                        <label for="kafkaProducerSaslUsername" class="form-label">
-                                            {{ $t("Username") }}
-                                        </label>
-                                        <input
-                                            id="kafkaProducerSaslUsername"
-                                            v-model="monitor.kafkaProducerSaslOptions.username"
-                                            type="text"
-                                            autocomplete="kafkaProducerSaslUsername"
-                                            class="form-control"
-                                        />
-                                    </div>
-                                    <div v-if="monitor.kafkaProducerSaslOptions.mechanism !== 'aws'" class="my-3">
-                                        <label for="kafkaProducerSaslPassword" class="form-label">
-                                            {{ $t("Password") }}
-                                        </label>
-                                        <HiddenInput
-                                            id="kafkaProducerSaslPassword"
-                                            v-model="monitor.kafkaProducerSaslOptions.password"
-                                            autocomplete="kafkaProducerSaslPassword"
-                                        />
-                                    </div>
-                                    <div v-if="monitor.kafkaProducerSaslOptions.mechanism === 'aws'" class="my-3">
-                                        <label for="kafkaProducerSaslAuthorizationIdentity" class="form-label">
-                                            {{ $t("Authorization Identity") }}
-                                        </label>
-                                        <input
-                                            id="kafkaProducerSaslAuthorizationIdentity"
-                                            v-model="monitor.kafkaProducerSaslOptions.authorizationIdentity"
-                                            type="text"
-                                            autocomplete="kafkaProducerSaslAuthorizationIdentity"
-                                            class="form-control"
-                                            required
-                                        />
-                                    </div>
-                                    <div v-if="monitor.kafkaProducerSaslOptions.mechanism === 'aws'" class="my-3">
-                                        <label for="kafkaProducerSaslAccessKeyId" class="form-label">
-                                            {{ $t("AccessKey Id") }}
-                                        </label>
-                                        <input
-                                            id="kafkaProducerSaslAccessKeyId"
-                                            v-model="monitor.kafkaProducerSaslOptions.accessKeyId"
-                                            type="text"
-                                            autocomplete="kafkaProducerSaslAccessKeyId"
-                                            class="form-control"
-                                            required
-                                        />
-                                    </div>
-                                    <div v-if="monitor.kafkaProducerSaslOptions.mechanism === 'aws'" class="my-3">
-                                        <label for="kafkaProducerSaslSecretAccessKey" class="form-label">
-                                            {{ $t("Secret AccessKey") }}
-                                        </label>
-                                        <HiddenInput
-                                            id="kafkaProducerSaslSecretAccessKey"
-                                            v-model="monitor.kafkaProducerSaslOptions.secretAccessKey"
-                                            autocomplete="kafkaProducerSaslSecretAccessKey"
-                                            :required="true"
-                                        />
-                                    </div>
-                                    <div v-if="monitor.kafkaProducerSaslOptions.mechanism === 'aws'" class="my-3">
-                                        <label for="kafkaProducerSaslSessionToken" class="form-label">
-                                            {{ $t("Session Token") }}
-                                        </label>
-                                        <HiddenInput
-                                            id="kafkaProducerSaslSessionToken"
-                                            v-model="monitor.kafkaProducerSaslOptions.sessionToken"
-                                            autocomplete="kafkaProducerSaslSessionToken"
-                                        />
-                                    </div>
-                                </div>
                             </template>
+                            <template v-if="activeTab === 'advanced'">
 
-                            <!-- HTTP Options -->
-                            <template
-                                v-if="
-                                    monitor.type === 'http' ||
-                                    monitor.type === 'keyword' ||
-                                    monitor.type === 'json-query'
-                                "
+                            <EditMonitorProxySettings
+                                v-model="monitor"
+                                @show-proxy-dialog="id => $refs.proxyDialog.show(id)"
+                            />
+
+                            <!-- Kafka SASL (handled by EditMonitorMessageQueueOptions above) -->
+
+                            <EditMonitorHttpOptions
+                                v-model="monitor"
+                                :body-placeholder="bodyPlaceholder"
+                                :headers-placeholder="headersPlaceholder"
                             >
-                                <h2 class="mt-5 mb-2">{{ $t("HTTP Options") }}</h2>
-
-                                <!-- Method -->
-                                <div class="my-3">
-                                    <label for="method" class="form-label">{{ $t("Method") }}</label>
-                                    <select id="method" v-model="monitor.method" class="form-select">
-                                        <option value="GET">GET</option>
-                                        <option value="POST">POST</option>
-                                        <option value="PUT">PUT</option>
-                                        <option value="PATCH">PATCH</option>
-                                        <option value="DELETE">DELETE</option>
-                                        <option value="HEAD">HEAD</option>
-                                        <option value="OPTIONS">OPTIONS</option>
-                                    </select>
-                                </div>
-
-                                <!-- Encoding -->
-                                <div class="my-3">
-                                    <label for="httpBodyEncoding" class="form-label">{{ $t("Body Encoding") }}</label>
-                                    <select
-                                        id="httpBodyEncoding"
-                                        v-model="monitor.httpBodyEncoding"
-                                        class="form-select"
-                                    >
-                                        <option value="json">JSON</option>
-                                        <option value="form">x-www-form-urlencoded</option>
-                                        <option value="xml">XML</option>
-                                    </select>
-                                </div>
-
-                                <!-- Body -->
-                                <div class="my-3">
-                                    <label for="body" class="form-label">{{ $t("Body") }}</label>
-                                    <textarea
-                                        id="body"
-                                        v-model="monitor.body"
-                                        class="form-control"
-                                        :placeholder="bodyPlaceholder"
-                                    ></textarea>
-                                </div>
-
-                                <!-- Headers -->
-                                <div class="my-3">
-                                    <label for="headers" class="form-label">{{ $t("Headers") }}</label>
-                                    <textarea
-                                        id="headers"
-                                        v-model="monitor.headers"
-                                        class="form-control"
-                                        :placeholder="headersPlaceholder"
-                                    ></textarea>
-                                </div>
-
-                                <!-- HTTP Auth -->
-                                <h4 class="mt-5 mb-2">{{ $t("Authentication") }}</h4>
-
-                                <!-- Method -->
-                                <div class="my-3">
-                                    <label for="method" class="form-label">{{ $t("Method") }}</label>
-                                    <select id="method" v-model="monitor.authMethod" class="form-select">
-                                        <option :value="null">
-                                            {{ $t("None") }}
-                                        </option>
-                                        <option value="basic">
-                                            {{ $t("HTTP Basic Auth") }}
-                                        </option>
-                                        <option value="oauth2-cc">
-                                            {{ $t("OAuth2: Client Credentials") }}
-                                        </option>
-                                        <option value="ntlm">NTLM</option>
-                                        <option value="mtls">mTLS</option>
-                                    </select>
-                                </div>
-                                <template v-if="monitor.authMethod && monitor.authMethod !== null">
-                                    <template v-if="monitor.authMethod === 'mtls'">
-                                        <div class="my-3">
-                                            <label for="tls-cert" class="form-label">
-                                                {{ $t("mtls-auth-server-cert-label") }}
-                                            </label>
-                                            <textarea
-                                                id="tls-cert"
-                                                v-model="monitor.tlsCert"
-                                                class="form-control"
-                                                :placeholder="$t('mtls-auth-server-cert-placeholder')"
-                                                required
-                                            ></textarea>
-                                        </div>
-                                        <div class="my-3">
-                                            <label for="tls-key" class="form-label">
-                                                {{ $t("mtls-auth-server-key-label") }}
-                                            </label>
-                                            <textarea
-                                                id="tls-key"
-                                                v-model="monitor.tlsKey"
-                                                class="form-control"
-                                                :placeholder="$t('mtls-auth-server-key-placeholder')"
-                                                required
-                                            ></textarea>
-                                        </div>
-                                        <div class="my-3">
-                                            <label for="tls-ca" class="form-label">
-                                                {{ $t("mtls-auth-server-ca-label") }}
-                                            </label>
-                                            <textarea
-                                                id="tls-ca"
-                                                v-model="monitor.tlsCa"
-                                                class="form-control"
-                                                :placeholder="$t('mtls-auth-server-ca-placeholder')"
-                                            ></textarea>
-                                        </div>
-                                    </template>
-                                    <template v-else-if="monitor.authMethod === 'oauth2-cc'">
-                                        <div class="my-3">
-                                            <label for="oauth_auth_method" class="form-label">
-                                                {{ $t("Authentication Method") }}
-                                            </label>
-                                            <select
-                                                id="oauth_auth_method"
-                                                v-model="monitor.oauth_auth_method"
-                                                class="form-select"
-                                            >
-                                                <option value="client_secret_basic">
-                                                    {{ $t("Authorization Header") }}
-                                                </option>
-                                                <option value="client_secret_post">
-                                                    {{ $t("Form Data Body") }}
-                                                </option>
-                                            </select>
-                                        </div>
-                                        <div class="my-3">
-                                            <label for="oauth_token_url" class="form-label">
-                                                {{ $t("OAuth Token URL") }}
-                                            </label>
-                                            <input
-                                                id="oauth_token_url"
-                                                v-model="monitor.oauth_token_url"
-                                                type="text"
-                                                class="form-control"
-                                                :placeholder="$t('OAuth Token URL')"
-                                                required
-                                            />
-                                        </div>
-                                        <div class="my-3">
-                                            <label for="oauth_client_id" class="form-label">
-                                                {{ $t("Client ID") }}
-                                            </label>
-                                            <input
-                                                id="oauth_client_id"
-                                                v-model="monitor.oauth_client_id"
-                                                type="text"
-                                                class="form-control"
-                                                :placeholder="$t('Client ID')"
-                                                required
-                                            />
-                                        </div>
-                                        <template
-                                            v-if="
-                                                monitor.oauth_auth_method === 'client_secret_post' ||
-                                                monitor.oauth_auth_method === 'client_secret_basic'
-                                            "
-                                        >
-                                            <div class="my-3">
-                                                <label for="oauth_client_secret" class="form-label">
-                                                    {{ $t("Client Secret") }}
-                                                </label>
-                                                <HiddenInput
-                                                    id="oauth_client_secret"
-                                                    v-model="monitor.oauth_client_secret"
-                                                    :placeholder="$t('Client Secret')"
-                                                    :required="true"
-                                                />
-                                            </div>
-                                            <div class="my-3">
-                                                <label for="oauth_scopes" class="form-label">
-                                                    {{ $t("OAuth Scope") }}
-                                                </label>
-                                                <input
-                                                    id="oauth_scopes"
-                                                    v-model="monitor.oauth_scopes"
-                                                    type="text"
-                                                    class="form-control"
-                                                    :placeholder="$t('Optional: Space separated list of scopes')"
-                                                />
-                                            </div>
-                                            <div class="my-3">
-                                                <label for="oauth_audience" class="form-label">
-                                                    {{ $t("OAuth Audience") }}
-                                                </label>
-                                                <input
-                                                    id="oauth_audience"
-                                                    v-model="monitor.oauth_audience"
-                                                    type="text"
-                                                    class="form-control"
-                                                    :placeholder="$t('Optional: The audience to request the JWT for')"
-                                                />
-                                            </div>
-                                        </template>
-                                    </template>
-                                    <template v-else>
-                                        <div class="my-3">
-                                            <label for="basicauth-user" class="form-label">{{ $t("Username") }}</label>
-                                            <input
-                                                id="basicauth-user"
-                                                v-model="monitor.basic_auth_user"
-                                                type="text"
-                                                class="form-control"
-                                                :placeholder="$t('Username')"
-                                            />
-                                        </div>
-
-                                        <div class="my-3">
-                                            <label for="basicauth-pass" class="form-label">{{ $t("Password") }}</label>
-                                            <HiddenInput
-                                                id="basicauth-pass"
-                                                v-model="monitor.basic_auth_pass"
-                                                autocomplete="new-password"
-                                                :placeholder="$t('Password')"
-                                            />
-                                        </div>
-                                        <template v-if="monitor.authMethod === 'ntlm'">
-                                            <div class="my-3">
-                                                <label for="ntlm-domain" class="form-label">{{ $t("Domain") }}</label>
-                                                <input
-                                                    id="ntlm-domain"
-                                                    v-model="monitor.authDomain"
-                                                    type="text"
-                                                    class="form-control"
-                                                    :placeholder="$t('Domain')"
-                                                />
-                                            </div>
-
-                                            <div class="my-3">
-                                                <label for="ntlm-workstation" class="form-label">
-                                                    {{ $t("Workstation") }}
-                                                </label>
-                                                <input
-                                                    id="ntlm-workstation"
-                                                    v-model="monitor.authWorkstation"
-                                                    type="text"
-                                                    class="form-control"
-                                                    :placeholder="$t('Workstation')"
-                                                />
-                                            </div>
-                                        </template>
-                                    </template>
+                                <template #auth>
+                                    <!-- HTTP Auth extracted to component -->
+                                    <EditMonitorAuthOptions v-model="monitor" />
                                 </template>
-                            </template>
+                            </EditMonitorHttpOptions>
 
-                            <!-- Globalping HTTP Options -->
-                            <template v-if="monitor.type === 'globalping' && monitor.subtype === 'http'">
-                                <h2 class="mt-5 mb-2">{{ $t("HTTP Options") }}</h2>
+                            <EditMonitorGlobalpingHttpOptions
+                                v-model="monitor"
+                                :headers-placeholder="headersPlaceholder"
+                            />
 
-                                <!-- Method -->
-                                <div class="my-3">
-                                    <label for="method" class="form-label">{{ $t("Method") }}</label>
-                                    <select id="method" v-model="monitor.method" class="form-select">
-                                        <option value="HEAD">HEAD</option>
-                                        <option value="GET">GET</option>
-                                        <option value="OPTIONS">OPTIONS</option>
-                                    </select>
-                                </div>
-
-                                <!-- Headers -->
-                                <div class="my-3">
-                                    <label for="headers" class="form-label">{{ $t("Headers") }}</label>
-                                    <textarea
-                                        id="headers"
-                                        v-model="monitor.headers"
-                                        class="form-control"
-                                        :placeholder="headersPlaceholder"
-                                    ></textarea>
-                                </div>
-
-                                <!-- HTTP Auth -->
-                                <h4 class="mt-5 mb-2">{{ $t("Authentication") }}</h4>
-
-                                <!-- Method -->
-                                <div class="my-3">
-                                    <label for="method" class="form-label">{{ $t("Method") }}</label>
-                                    <select id="method" v-model="monitor.authMethod" class="form-select">
-                                        <option :value="null">
-                                            {{ $t("None") }}
-                                        </option>
-                                        <option value="basic">
-                                            {{ $t("HTTP Basic Auth") }}
-                                        </option>
-                                        <option value="oauth2-cc">
-                                            {{ $t("OAuth2: Client Credentials") }}
-                                        </option>
-                                    </select>
-                                </div>
-
-                                <template v-if="monitor.authMethod === 'basic'">
-                                    <div class="my-3">
-                                        <label for="basicauth-user" class="form-label">{{ $t("Username") }}</label>
-                                        <input
-                                            id="basicauth-user"
-                                            v-model="monitor.basic_auth_user"
-                                            type="text"
-                                            class="form-control"
-                                            :placeholder="$t('Username')"
-                                        />
-                                    </div>
-
-                                    <div class="my-3">
-                                        <label for="basicauth-pass" class="form-label">{{ $t("Password") }}</label>
-                                        <input
-                                            id="basicauth-pass"
-                                            v-model="monitor.basic_auth_pass"
-                                            type="password"
-                                            autocomplete="new-password"
-                                            class="form-control"
-                                            :placeholder="$t('Password')"
-                                        />
-                                    </div>
-                                </template>
-                                <template v-else-if="monitor.authMethod === 'oauth2-cc'">
-                                    <div class="my-3">
-                                        <label for="oauth_auth_method" class="form-label">
-                                            {{ $t("Authentication Method") }}
-                                        </label>
-                                        <select
-                                            id="oauth_auth_method"
-                                            v-model="monitor.oauth_auth_method"
-                                            class="form-select"
-                                        >
-                                            <option value="client_secret_basic">
-                                                {{ $t("Authorization Header") }}
-                                            </option>
-                                            <option value="client_secret_post">
-                                                {{ $t("Form Data Body") }}
-                                            </option>
-                                        </select>
-                                    </div>
-                                    <div class="my-3">
-                                        <label for="oauth_token_url" class="form-label">
-                                            {{ $t("OAuth Token URL") }}
-                                        </label>
-                                        <input
-                                            id="oauth_token_url"
-                                            v-model="monitor.oauth_token_url"
-                                            type="text"
-                                            class="form-control"
-                                            :placeholder="$t('OAuth Token URL')"
-                                            required
-                                        />
-                                    </div>
-                                    <div class="my-3">
-                                        <label for="oauth_client_id" class="form-label">{{ $t("Client ID") }}</label>
-                                        <input
-                                            id="oauth_client_id"
-                                            v-model="monitor.oauth_client_id"
-                                            type="text"
-                                            class="form-control"
-                                            :placeholder="$t('Client ID')"
-                                            required
-                                        />
-                                    </div>
-                                    <template
-                                        v-if="
-                                            monitor.oauth_auth_method === 'client_secret_post' ||
-                                            monitor.oauth_auth_method === 'client_secret_basic'
-                                        "
-                                    >
-                                        <div class="my-3">
-                                            <label for="oauth_client_secret" class="form-label">
-                                                {{ $t("Client Secret") }}
-                                            </label>
-                                            <input
-                                                id="oauth_client_secret"
-                                                v-model="monitor.oauth_client_secret"
-                                                type="password"
-                                                class="form-control"
-                                                :placeholder="$t('Client Secret')"
-                                                required
-                                            />
-                                        </div>
-                                        <div class="my-3">
-                                            <label for="oauth_scopes" class="form-label">{{ $t("OAuth Scope") }}</label>
-                                            <input
-                                                id="oauth_scopes"
-                                                v-model="monitor.oauth_scopes"
-                                                type="text"
-                                                class="form-control"
-                                                :placeholder="$t('Optional: Space separated list of scopes')"
-                                            />
-                                        </div>
-                                        <div class="my-3">
-                                            <label for="oauth_audience" class="form-label">
-                                                {{ $t("OAuth Audience") }}
-                                            </label>
-                                            <input
-                                                id="oauth_audience"
-                                                v-model="monitor.oauth_audience"
-                                                type="text"
-                                                class="form-control"
-                                                :placeholder="$t('Optional: The audience to request the JWT for')"
-                                            />
-                                        </div>
-                                    </template>
-                                </template>
-
-                                <!-- Response -->
-                                <h2 class="mt-5 mb-2">{{ $t("Response") }}</h2>
-                                <div class="my-3">
-                                    <label for="checkfor" class="form-label">{{ $t("Check for") }}</label>
-                                    <select id="checkfor" v-model="monitor.responsecheck" class="form-select">
-                                        <option :value="null">
-                                            {{ $t("None") }}
-                                        </option>
-                                        <option value="keyword">
-                                            {{ $t("Keyword") }}
-                                        </option>
-                                        <option value="json-query">
-                                            {{ $t("Json Query Expression") }}
-                                        </option>
-                                    </select>
-                                </div>
-
-                                <!-- Keyword -->
-                                <template v-if="monitor.responsecheck === 'keyword'">
-                                    <div class="my-3">
-                                        <label for="keyword" class="form-label">{{ $t("Keyword") }}</label>
-                                        <input
-                                            id="keyword"
-                                            v-model="monitor.keyword"
-                                            type="text"
-                                            class="form-control"
-                                        />
-                                        <div class="form-text">
-                                            {{ $t("keywordDescription") }}
-                                        </div>
-                                    </div>
-
-                                    <!-- Invert keyword -->
-                                    <div class="my-3 form-check">
-                                        <input
-                                            id="invert-keyword"
-                                            v-model="monitor.invertKeyword"
-                                            class="form-check-input"
-                                            type="checkbox"
-                                        />
-                                        <label class="form-check-label" for="invert-keyword">
-                                            {{ $t("Invert Keyword") }}
-                                        </label>
-                                        <div class="form-text">
-                                            {{ $t("invertKeywordDescription") }}
-                                        </div>
-                                    </div>
-                                </template>
-
-                                <!-- Json Query -->
-                                <template v-if="monitor.responsecheck === 'json-query'">
-                                    <div class="my-3">
-                                        <div class="my-2">
-                                            <label for="jsonPath" class="form-label mb-0">
-                                                {{ $t("Json Query Expression") }}
-                                            </label>
-                                            <i18n-t tag="div" class="form-text mb-2" keypath="jsonQueryDescription">
-                                                <a href="https://jsonata.org/">jsonata.org</a>
-                                                <a href="https://try.jsonata.org/">{{ $t("playground") }}</a>
-                                            </i18n-t>
-                                            <input
-                                                id="jsonPath"
-                                                v-model="monitor.jsonPath"
-                                                type="text"
-                                                class="form-control"
-                                                placeholder="$"
-                                                required
-                                            />
-                                        </div>
-
-                                        <div class="d-flex align-items-start">
-                                            <div class="me-2">
-                                                <label for="json_path_operator" class="form-label">
-                                                    {{ $t("Condition") }}
-                                                </label>
-                                                <select
-                                                    id="json_path_operator"
-                                                    v-model="monitor.jsonPathOperator"
-                                                    class="form-select me-3"
-                                                    required
-                                                >
-                                                    <option value=">">&gt;</option>
-                                                    <option value=">=">&gt;=</option>
-                                                    <option value="<">&lt;</option>
-                                                    <option value="<=">&lt;=</option>
-                                                    <option value="!=">&#33;=</option>
-                                                    <option value="==">==</option>
-                                                    <option value="contains">contains</option>
-                                                </select>
-                                            </div>
-                                            <div class="flex-grow-1">
-                                                <label for="expectedValue" class="form-label">
-                                                    {{ $t("Expected Value") }}
-                                                </label>
-                                                <input
-                                                    v-if="
-                                                        monitor.jsonPathOperator !== 'contains' &&
-                                                        monitor.jsonPathOperator !== '==' &&
-                                                        monitor.jsonPathOperator !== '!='
-                                                    "
-                                                    id="expectedValue"
-                                                    v-model="monitor.expectedValue"
-                                                    type="number"
-                                                    class="form-control"
-                                                    required
-                                                    step=".01"
-                                                />
-                                                <input
-                                                    v-else
-                                                    id="expectedValue"
-                                                    v-model="monitor.expectedValue"
-                                                    type="text"
-                                                    class="form-control"
-                                                    required
-                                                />
-                                            </div>
-                                        </div>
-                                    </div>
-                                </template>
-                            </template>
-
-                            <!-- gRPC Options -->
-                            <template v-if="monitor.type === 'grpc-keyword'">
-                                <!-- Proto service enable TLS -->
-                                <h2 class="mt-5 mb-2">{{ $t("GRPC Options") }}</h2>
-                                <div class="my-3 form-check">
-                                    <input
-                                        id="grpc-enable-tls"
-                                        v-model="monitor.grpcEnableTls"
-                                        class="form-check-input"
-                                        type="checkbox"
-                                        value=""
-                                    />
-                                    <label class="form-check-label" for="grpc-enable-tls">
-                                        {{ $t("Enable TLS") }}
-                                    </label>
-                                    <div class="form-text">
-                                        {{ $t("enableGRPCTls") }}
-                                    </div>
-                                </div>
-                                <!-- Proto service name data -->
-                                <div class="my-3">
-                                    <label for="protobuf" class="form-label">{{ $t("Proto Service Name") }}</label>
-                                    <input
-                                        id="name"
-                                        v-model="monitor.grpcServiceName"
-                                        type="text"
-                                        class="form-control"
-                                        :placeholder="protoServicePlaceholder"
-                                        required
-                                    />
-                                </div>
-
-                                <!-- Proto method data -->
-                                <div class="my-3">
-                                    <label for="protobuf" class="form-label">{{ $t("Proto Method") }}</label>
-                                    <input
-                                        id="name"
-                                        v-model="monitor.grpcMethod"
-                                        type="text"
-                                        class="form-control"
-                                        :placeholder="protoMethodPlaceholder"
-                                        required
-                                    />
-                                    <div class="form-text">
-                                        {{ $t("grpcMethodDescription") }}
-                                    </div>
-                                </div>
-
-                                <!-- Proto data -->
-                                <div class="my-3">
-                                    <label for="protobuf" class="form-label">{{ $t("Proto Content") }}</label>
-                                    <textarea
-                                        id="protobuf"
-                                        v-model="monitor.grpcProtobuf"
-                                        class="form-control"
-                                        :placeholder="protoBufDataPlaceholder"
-                                    ></textarea>
-                                </div>
-
-                                <!-- Body -->
-                                <div class="my-3">
-                                    <label for="body" class="form-label">{{ $t("Body") }}</label>
-                                    <textarea
-                                        id="body"
-                                        v-model="monitor.grpcBody"
-                                        class="form-control"
-                                        :placeholder="bodyPlaceholder"
-                                    ></textarea>
-                                </div>
+                            <!-- gRPC Options extracted to component -->
+                            <EditMonitorGrpcOptions v-model="monitor" />
                             </template>
                         </div>
                     </div>
@@ -2869,6 +1294,24 @@ import isIP from "validator/lib/isIP";
 import HiddenInput from "../components/HiddenInput.vue";
 import EditMonitorConditions from "../components/EditMonitorConditions.vue";
 import PhysicalAssetForm from "../components/PhysicalAssetForm.vue";
+import PPPoEForm from "../components/PPPoEForm.vue";
+import TopologyRelationForm from "../components/TopologyRelationForm.vue";
+import GeoLocationForm from "../components/GeoLocationForm.vue";
+import EditMonitorAuthOptions from "../components/EditMonitorAuthOptions.vue";
+import EditMonitorGrpcOptions from "../components/EditMonitorGrpcOptions.vue";
+import EditMonitorMessageQueueOptions from "../components/EditMonitorMessageQueueOptions.vue";
+import EditMonitorGlobalpingOptions from "../components/EditMonitorGlobalpingOptions.vue";
+import EditMonitorResponseSettings from "../components/EditMonitorResponseSettings.vue";
+import EditMonitorProxySettings from "../components/EditMonitorProxySettings.vue";
+import EditMonitorAdvancedToggles from "../components/EditMonitorAdvancedToggles.vue";
+import EditMonitorPingOptions from "../components/EditMonitorPingOptions.vue";
+import EditMonitorHttpOptions from "../components/EditMonitorHttpOptions.vue";
+import EditMonitorHttpAdvanced from "../components/EditMonitorHttpAdvanced.vue";
+import EditMonitorGlobalpingHttpOptions from "../components/EditMonitorGlobalpingHttpOptions.vue";
+import AlertPolicyForm from "../components/AlertPolicyForm.vue";
+import MonitorNetworkForm from "../components/MonitorNetworkForm.vue";
+import { validateMonitorPayload, formatMonitorPayload } from "../services/MonitorPayloadBuilder.js";
+
 
 const toast = useToast();
 
@@ -2972,10 +1415,27 @@ export default {
         VueMultiselect,
         EditMonitorConditions,
         PhysicalAssetForm,
+        PPPoEForm,
+        TopologyRelationForm,
+        GeoLocationForm,
+        EditMonitorAuthOptions,
+        EditMonitorGrpcOptions,
+        EditMonitorMessageQueueOptions,
+        EditMonitorGlobalpingOptions,
+        EditMonitorResponseSettings,
+        EditMonitorProxySettings,
+        EditMonitorAdvancedToggles,
+        EditMonitorPingOptions,
+        EditMonitorHttpOptions,
+        EditMonitorHttpAdvanced,
+        EditMonitorGlobalpingHttpOptions,
+        AlertPolicyForm,
+        MonitorNetworkForm,
     },
 
     data() {
         return {
+            activeTab: "general",
             minInterval: MIN_INTERVAL_SECOND,
             maxInterval: MAX_INTERVAL_SECOND,
             processing: false,
@@ -3099,43 +1559,6 @@ export default {
 
         pushURL() {
             return this.$root.baseURL + "/api/push/" + this.monitor.pushToken + "?status=up&msg=OK&ping=";
-        },
-
-        protoServicePlaceholder() {
-            return this.$t("Example:", ["Health"]);
-        },
-
-        protoMethodPlaceholder() {
-            return this.$t("Example:", ["check"]);
-        },
-
-        protoBufDataPlaceholder() {
-            return this.$t("Example:", [
-                `
-syntax = "proto3";
-
-package grpc.health.v1;
-
-service Health {
-  rpc Check(HealthCheckRequest) returns (HealthCheckResponse);
-  rpc Watch(HealthCheckRequest) returns (stream HealthCheckResponse);
-}
-
-message HealthCheckRequest {
-  string service = 1;
-}
-
-message HealthCheckResponse {
-  enum ServingStatus {
-    UNKNOWN = 0;
-    SERVING = 1;
-    NOT_SERVING = 2;
-    SERVICE_UNKNOWN = 3;  // Used only by the Watch method.
-  }
-  ServingStatus status = 1;
-}
-            `,
-            ]);
         },
 
         bodyPlaceholder() {
@@ -3698,137 +2121,11 @@ message HealthCheckResponse {
          * @returns {boolean} Is the form input valid?
          */
         isInputValid() {
-            if (this.monitor.body && (!this.monitor.httpBodyEncoding || this.monitor.httpBodyEncoding === "json")) {
-                try {
-                    JSON.parse(this.monitor.body);
-                } catch (err) {
-                    toast.error(this.$t("BodyInvalidFormatBecause", { error: err.message }));
-                    return false;
-                }
+            const result = validateMonitorPayload(this.monitor);
+            if (!result.ok) {
+                toast.error(this.$t(result.msgKey, result.msgParams || {}));
+                return false;
             }
-            if (this.monitor.headers) {
-                try {
-                    JSON.parse(this.monitor.headers);
-                } catch (err) {
-                    toast.error(this.$t("HeadersInvalidFormatBecause", { error: err.message }));
-                    return false;
-                }
-            }
-            if (this.monitor.type === "docker") {
-                if (this.monitor.docker_host == null) {
-                    toast.error(this.$t("DockerHostRequired"));
-                    return false;
-                }
-            }
-
-            if (this.monitor.type === "rabbitmq") {
-                if (this.monitor.rabbitmqNodes.length === 0) {
-                    toast.error(this.$t("rabbitmqNodesRequired"));
-                    return false;
-                }
-                if (
-                    !this.monitor.rabbitmqNodes.every(
-                        (node) => node.startsWith("http://") || node.startsWith("https://")
-                    )
-                ) {
-                    toast.error(this.$t("rabbitmqNodesInvalid"));
-                    return false;
-                }
-            }
-
-            // Validate MQTT WebSocket Path pattern if present
-            if (this.monitor.type === "mqtt" && this.monitor.mqttWebsocketPath) {
-                const pattern = /^\/[A-Za-z0-9-_&()*+]*$/;
-                if (!pattern.test(this.monitor.mqttWebsocketPath)) {
-                    toast.error(this.$t("mqttWebsocketPathInvalid"));
-                    return false;
-                }
-            }
-
-            // Validate Globalping location if present
-            if (this.monitor.type === "globalping" && this.monitor.location) {
-                if (this.monitor.location.includes(",")) {
-                    toast.error(this.$t("GlobalpingMultipleLocationsError"));
-                    return false;
-                }
-            }
-
-            // Validate hostname field input for various monitors
-            if (
-                ["dns", "port", "ping", "steam", "gamedig", "radius", "tailscale-ping", "smtp", "snmp"].includes(
-                    this.monitor.type
-                ) &&
-                this.monitor.hostname
-            ) {
-                let hostname = this.monitor.hostname.trim();
-
-                if (this.monitor.type === "dns" && this.monitor.dns_resolve_type !== "PTR" && isIP(hostname)) {
-                    toast.error(this.$t("hostnameCannotBeIP"));
-                    return false;
-                }
-
-                // Root zone "." is valid for DNS but not recognized by isFQDN
-                const isRootZone = this.monitor.type === "dns" && hostname === ".";
-                if (
-                    !isRootZone &&
-                    !isFQDN(hostname, {
-                        allow_wildcard: this.monitor.type === "dns",
-                        require_tld: false,
-                        allow_underscores: true,
-                        allow_trailing_dot: true,
-                    }) &&
-                    !isIP(hostname)
-                ) {
-                    if (this.monitor.type === "dns") {
-                        toast.error(this.$t("invalidDNSHostname"));
-                    } else {
-                        toast.error(this.$t("invalidHostnameOrIP"));
-                    }
-                    return false;
-                }
-            }
-
-            // monitor type : url protocol restrictions
-            // null is no restriction, as long as it is able to be parsed by new URL()
-            const acceptList = {
-                http: ["http:", "https:"],
-                keyword: ["http:", "https:"],
-                "json-query": ["http:", "https:"],
-                "websocket-upgrade": ["ws:", "wss:"],
-                "real-browser": null,
-                mqtt: ["mqtt:", "ws:", "wss:"],
-            };
-
-            if (this.monitor.type in acceptList) {
-                const allowedProtocols = acceptList[this.monitor.type];
-
-                try {
-                    let url;
-
-                    // Special handling for MQTT, because it was wrongly used hostname field to store the URL.
-                    if (this.monitor.type === "mqtt") {
-                        url = new URL(this.monitor.hostname);
-                    } else {
-                        url = new URL(this.monitor.url);
-                    }
-
-                    if (allowedProtocols && !allowedProtocols.includes(url.protocol)) {
-                        console.log(url);
-                        toast.error(this.$t("invalidURL"));
-                        return false;
-                    }
-
-                    // No empty hostname (mainly for non-http/ws URLs)
-                    if (!url.host) {
-                        toast.error(this.$t("invalidURL"));
-                        return false;
-                    }
-                } catch (e) {
-                    toast.error(this.$t("invalidURL"));
-                    return false;
-                }
-            }
-
             return true;
         },
 
@@ -3873,41 +2170,9 @@ message HealthCheckResponse {
             this.lowIntervalConfirmation.confirmed = false;
             this.lowIntervalConfirmation.editedValue = false;
 
-            // Beautify the JSON format (only if httpBodyEncoding is not set or === json)
-            if (this.monitor.body && (!this.monitor.httpBodyEncoding || this.monitor.httpBodyEncoding === "json")) {
-                this.monitor.body = JSON.stringify(JSON.parse(this.monitor.body), null, 4);
-            }
-
-            const monitorTypesWithEncodingAllowed = ["http", "keyword", "json-query"];
-            if (this.monitor.type && !monitorTypesWithEncodingAllowed.includes(this.monitor.type)) {
-                this.monitor.httpBodyEncoding = null;
-            }
-
-            if (this.monitor.headers) {
-                this.monitor.headers = JSON.stringify(JSON.parse(this.monitor.headers), null, 4);
-            }
-
-            if (this.monitor.hostname) {
-                this.monitor.hostname = this.monitor.hostname.trim();
-            }
-
-            if (this.monitor.url) {
-                this.monitor.url = this.monitor.url.trim();
-            }
-
-            if (this.monitor.databaseConnectionString) {
-                this.monitor.databaseConnectionString = this.monitor.databaseConnectionString.trim();
-            }
-
-            if (this.monitor.type === "oracledb") {
-                if (this.monitor.basic_auth_user) {
-                    this.monitor.basic_auth_user = this.monitor.basic_auth_user.trim();
-                }
-
-                if (this.monitor.basic_auth_pass) {
-                    this.monitor.basic_auth_pass = this.monitor.basic_auth_pass.trim();
-                }
-            }
+            // 委托 Service 进行 Payload 的清理与格式化
+            const formattedPayload = formatMonitorPayload(this.monitor);
+            Object.assign(this.monitor, formattedPayload);
 
             let createdNewParent = false;
 
@@ -3939,14 +2204,27 @@ message HealthCheckResponse {
             if (this.isAdd || this.isClone) {
                 this.$root.add(this.monitor, async (res) => {
                     if (res.ok) {
-                        await this.$refs.tagsManager.submit(res.monitorID);
+                        // Guard: tagsManager 在 advanced tab 外可能未挂载
+                        if (this.$refs.tagsManager) {
+                            await this.$refs.tagsManager.submit(res.monitorID);
+                        }
 
                         // Start the new parent monitor after edit is done
                         if (createdNewParent) {
                             await this.startParentGroupMonitor();
                         }
                         this.processing = false;
-                        this.$router.push("/dashboard/" + res.monitorID);
+
+                        // If a Status Page was auto-created for this Group Monitor, notify the user
+                        if (res.statusPageSlug) {
+                            const spUrl = "/status/" + res.statusPageSlug;
+                            this.$root.toastSuccess(
+                                this.$t("Auto-created Status Page for this group.") + " → " + spUrl
+                            );
+                            this.$router.push("/dashboard/" + res.monitorID);
+                        } else {
+                            this.$router.push("/dashboard/" + res.monitorID);
+                        }
                     } else {
                         this.processing = false;
                     }
@@ -3954,7 +2232,10 @@ message HealthCheckResponse {
                     this.$root.toastRes(res);
                 });
             } else {
-                await this.$refs.tagsManager.submit(this.monitor.id);
+                // Guard: tagsManager 在 advanced tab 外可能未挂载
+                if (this.$refs.tagsManager) {
+                    await this.$refs.tagsManager.submit(this.monitor.id);
+                }
 
                 this.$root.getSocket().emit("editMonitor", this.monitor, (res) => {
                     this.processing = false;
@@ -4111,4 +2392,11 @@ message HealthCheckResponse {
 textarea {
     min-height: 200px;
 }
+
+.xnet-asset-container {
+    background: rgba(var(--bs-primary-rgb), 0.03);
+    border-radius: 12px;
+    border: 1px dashed rgba(var(--bs-primary-rgb), 0.3);
+}
+
 </style>
