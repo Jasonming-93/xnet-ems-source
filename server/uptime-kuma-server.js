@@ -3,7 +3,6 @@ const https = require("https");
 const fs = require("fs");
 const http = require("http");
 const { Server, Socket } = require("socket.io");
-const BroadcastOperator = require("socket.io/dist/broadcast-operator").BroadcastOperator;
 
 // ─── [Phase 4] WebSocket Sequence Injector ─────────────────────────────────────
 // Automatically appends { _seq, _ts } as the last argument to all outgoing events.
@@ -22,9 +21,16 @@ function patchSocketEmit(proto) {
         return originalEmit.call(this, ev, ...args);
     };
 }
+
 patchSocketEmit(Server.prototype);
 patchSocketEmit(Socket.prototype);
-if (BroadcastOperator) patchSocketEmit(BroadcastOperator.prototype);
+try {
+    const dummyServer = new Server();
+    const BroadcastOperatorProto = Object.getPrototypeOf(dummyServer.to("dummy"));
+    patchSocketEmit(BroadcastOperatorProto);
+} catch (e) {
+    console.error("Failed to patch BroadcastOperator:", e.message);
+}
 // ───────────────────────────────────────────────────────────────────────────────
 const { R } = require("redbean-node");
 const { log, isDev } = require("../src/util");
