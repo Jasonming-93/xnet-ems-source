@@ -1,38 +1,26 @@
+const { R } = require("redbean-node");
 const { log } = require("../../src/util");
 const InventoryAssetService = require("../services/InventoryAssetService");
 
 /**
- * Inventory Socket Handler
- * 处理极简的资产只读接口
+ * Inventory Socket Handler (Phase 2)
+ * Read-only queries + create / bind / unbind / lifecycle mutations
  */
 function inventorySocketHandler(socket, server, io, { checkLogin }) {
 
+    // ── READ ────────────────────────────────────────────────────────────────
     socket.on("listInventoryAssets", async (filters, callback) => {
         try {
             checkLogin(socket);
             const list = await InventoryAssetService.listAssets(filters || {});
-            
-            // Return summary counts alongside list
-            let deployed = 0;
-            let inventory = 0;
-            let maintenance = 0;
-            let retired = 0;
-            
-            for (const asset of list) {
-                switch(asset.lifecycle_state) {
-                    case "deployed": deployed++; break;
-                    case "inventory":
-                    case "staging": inventory++; break;
-                    case "maintenance": maintenance++; break;
-                    case "retired": retired++; break;
-                }
+            let deployed = 0, inventory = 0, maintenance = 0, retired = 0;
+            for (const a of list) {
+                if (a.lifecycle_state === "deployed") deployed++;
+                else if (a.lifecycle_state === "maintenance") maintenance++;
+                else if (a.lifecycle_state === "retired") retired++;
+                else inventory++;
             }
-            
-            callback({
-                ok: true,
-                data: list,
-                summary: { total: list.length, deployed, inventory, maintenance, retired }
-            });
+            callback({ ok: true, data: list, summary: { total: list.length, deployed, inventory, maintenance, retired } });
         } catch (e) {
             log.error("inventory", e);
             callback({ ok: false, msg: e.message });
@@ -43,10 +31,95 @@ function inventorySocketHandler(socket, server, io, { checkLogin }) {
         try {
             checkLogin(socket);
             const asset = await InventoryAssetService.getAsset(id);
-            if (!asset) {
-                return callback({ ok: false, msg: "Asset not found" });
-            }
+            if (!asset) return callback({ ok: false, msg: "Asset not found" });
             callback({ ok: true, data: asset });
+        } catch (e) {
+            log.error("inventory", e);
+            callback({ ok: false, msg: e.message });
+        }
+    });
+
+    // ── CREATE ───────────────────────────────────────────────────────────────
+    socket.on("createInventoryAsset", async (data, callback) => {
+        try {
+            checkLogin(socket);
+            const bean = await InventoryAssetService.createAsset(data, String(socket.userID));
+            callback({ ok: true, id: bean.id, msg: "Asset created" });
+        } catch (e) {
+            log.error("inventory", e);
+            callback({ ok: false, msg: e.message });
+        }
+    });
+
+    // ── UPDATE ──────────────────────────────────────────────────────────────
+    socket.on("updateInventoryAsset", async (data, callback) => {
+        try {
+            checkLogin(socket);
+            if (!data?.id) return callback({ ok: false, msg: "id is required" });
+            const bean = await InventoryAssetService.updateAsset(data.id, data, String(socket.userID));
+            callback({ ok: true, id: bean.id });
+        } catch (e) {
+            log.error("inventory", e);
+            callback({ ok: false, msg: e.message });
+        }
+    });
+
+    // ── BIND (link monitor to inventory) ────────────────────────────────────
+    socket.on("bindInventoryAsset", async (data, callback) => {
+        try {
+            checkLogin(socket);
+            const { id, monitor_id } = data || {};
+            if (!id || !monitor_id) return callback({ ok: false, msg: "id and monitor_id are required" });
+            await InventoryAssetService.bindMonitor(id, monitor_id, String(socket.userID));
+            callback({ ok: true, msg: "Asset bound to monitor" });
+        } catch (e) {
+            log.error("inventory", e);
+            callback({ ok: false, msg: e.message });
+        }
+    });
+
+    // ── UNBIND (only unlinks, never deletes) ────────────────────────────────
+    socket.on("unbindInventoryAsset", async (data, callback) => {
+        try {
+            checkLogin(socket);
+            const { id } = data || {};
+            if (!id) return callback({ ok: false, msg: "id is required" });
+            // Safety: unbind ONLY. Never touch monitor, GIS, or heartbeat history.
+            await InventoryAssetService.unbindMonitor(id, String(socket.userID));
+            callback({ ok: true, msg: "Monitor unbound from asset. Asset and GIS coordinates are preserved." });
+        } catch (e) {
+            log.error("inventory", e);
+            callback({ ok: false, msg: e.message });
+        }
+    });
+
+    // ── LIFECYCLE CHANGE ─────────────────────────────────────────────────────
+    socket.on("changeInventoryLifecycle", async (data, callback) => {
+        try {
+            checkLogin(socket);
+            const { id, lifecycle_state } = data || {};
+            if (!id || !lifecycle_state) return callback({ ok: false, msg: "id and lifecycle_state are required" });
+            await InventoryAssetService.changeLifecycle(id, lifecycle_state, String(socket.userID));
+            callback({ ok: true, msg: `Lifecycle changed to '${lifecycle_state}'` });
+        } catch (e) {
+            log.error("inventory", e);
+            callback({ ok: false, msg: e.message });
+        }
+    });
+
+    // ── METRICS ─────────────────────────────────────────────────────────────
+    socket.on("getInventoryMetrics", async (callback) => {
+        try {
+            checkLogin(socket);
+            const list = await InventoryAssetService.listAssets({});
+            let deployed = 0, inventory = 0, maintenance = 0, retired = 0;
+            for (const a of list) {
+                if (a.lifecycle_state === "deployed") deployed++;
+                else if (a.lifecycle_state === "maintenance") maintenance++;
+                else if (a.lifecycle_state === "retired") retired++;
+                else inventory++;
+            }
+            callback({ ok: true, data: { total: list.length, deployed, inventory, maintenance, retired } });
         } catch (e) {
             log.error("inventory", e);
             callback({ ok: false, msg: e.message });
