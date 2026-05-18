@@ -22,8 +22,33 @@
                     placeholder="Search asset code, SN, MAC, model…"
                     @click.stop
                 />
-                <div v-if="filteredAssets.length === 0" class="inv-empty">
-                    No deployable assets found. Ensure assets are added and in 'inventory' or 'staging' state.
+                <div v-if="filteredAssets.length === 0 && !showQuickAdd" class="inv-empty">
+                    No deployable assets found.
+                    <a href="#" class="d-inline-block mt-2" @click.prevent="showQuickAdd = true">Quick Register Asset</a>
+                </div>
+
+                <!-- Quick Add Form -->
+                <div v-if="showQuickAdd" class="inv-quick-add p-3 mb-2 rounded" style="background: rgba(var(--bs-primary-rgb), 0.05); border: 1px dashed rgba(var(--bs-primary-rgb), 0.3);">
+                    <div class="d-flex justify-content-between align-items-center mb-2">
+                        <span class="fw-semibold" style="font-size: 13px;">Quick Register Asset</span>
+                        <button type="button" class="btn-close" style="font-size: 10px;" aria-label="Close" @click="showQuickAdd = false"></button>
+                    </div>
+                    <div class="row g-2">
+                        <div class="col-sm-6">
+                            <input v-model="quickAddData.mac_address" class="form-control form-control-sm" placeholder="MAC Address" @click.stop />
+                        </div>
+                        <div class="col-sm-6">
+                            <input v-model="quickAddData.device_model" class="form-control form-control-sm" placeholder="Device Model" @click.stop />
+                        </div>
+                        <div class="col-sm-6">
+                            <input v-model="quickAddData.asset_code" class="form-control form-control-sm" placeholder="Asset Code (optional)" @click.stop />
+                        </div>
+                        <div class="col-sm-6">
+                            <button type="button" class="btn btn-sm btn-primary w-100" :disabled="!quickAddData.mac_address || !quickAddData.device_model || adding" @click.stop="submitQuickAdd">
+                                {{ adding ? 'Saving...' : 'Save & Select' }}
+                            </button>
+                        </div>
+                    </div>
                 </div>
                 <div class="inv-cards-grid">
                     <div
@@ -66,6 +91,13 @@ export default {
             assets: [],
             search: "",
             selected: null,
+            showQuickAdd: false,
+            adding: false,
+            quickAddData: {
+                mac_address: "",
+                device_model: "",
+                asset_code: ""
+            },
         };
     },
     computed: {
@@ -115,6 +147,36 @@ export default {
         clearSelection() {
             this.selected = null;
             this.$emit("asset-cleared");
+        },
+        submitQuickAdd() {
+            this.adding = true;
+            const payload = {
+                mac_address: this.quickAddData.mac_address,
+                device_model: this.quickAddData.device_model,
+                asset_code: this.quickAddData.asset_code,
+                lifecycle_state: "inventory" // default for newly added
+            };
+            this.$root.getSocket().emit("createInventoryAsset", payload, (res) => {
+                this.adding = false;
+                if (res.ok) {
+                    this.showQuickAdd = false;
+                    this.quickAddData = { mac_address: "", device_model: "", asset_code: "" };
+                    // Reload list and automatically select the newly created one
+                    this.loading = true;
+                    this.$root.getSocket().emit("listInventoryAssets", {}, (listRes) => {
+                        this.loading = false;
+                        if (listRes.ok) {
+                            this.assets = listRes.data || [];
+                            const newlyAdded = this.assets.find(a => a.id === res.data.id);
+                            if (newlyAdded) {
+                                this.selectAsset(newlyAdded);
+                            }
+                        }
+                    });
+                } else {
+                    this.error = res.msg || "Failed to create asset.";
+                }
+            });
         },
     },
 };
