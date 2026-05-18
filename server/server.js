@@ -204,6 +204,7 @@ const { assetSocketHandler } = require("./socket-handlers/asset-socket-handler")
 const { heartbeatSocketHandler } = require("./socket-handlers/heartbeat-socket-handler");
 const { notificationSocketHandler } = require("./socket-handlers/notification-socket-handler");
 const { settingsSocketHandler } = require("./socket-handlers/settings-socket-handler");
+const { inventorySocketHandler } = require("./socket-handlers/inventory-socket-handler");
 
 
 app.use(express.json());
@@ -748,6 +749,9 @@ let needSetup = false;
         // ─── Tag 标签管理（已解耦至独立 Handler）───
         tagSocketHandler(socket, { checkLogin, server });
         assetSocketHandler(socket, { checkLogin, server });
+
+        // ─── Inventory 资产管理 (Phase 1只读接口) ───
+        inventorySocketHandler(socket, server, io, { checkLogin });
 
         // ─── Heartbeat 心跳查询与统计清空（已解耦至独立 Handler）───
         heartbeatSocketHandler(socket, { checkLogin, server, restartMonitor });

@@ -377,16 +377,16 @@ function createDebugMetrics() {
          * [Phase 4] Production Reliability Dashboard
          * 聚合所有 Phase 4 稳定化监控指标，生成生产级健康报告。
          */
-        productionDashboard() {
+        async productionDashboard() {
             console.group("🛡️ X-NET EMS 生产级稳定化监控 (Phase 4)");
             
             // 延迟引入避免循环依赖
-            const { WSMessageGuard } = require("./WSMessageGuard.js");
-            const { WSQueueMonitor } = require("./WSQueueMonitor.js");
-            const { ReconnectRecoveryManager } = require("./ReconnectRecoveryManager.js");
-            const { ListenerAudit } = require("./ListenerAudit.js");
-            const { MemoryStabilityMonitor } = require("./MemoryStabilityMonitor.js");
-            const { StateVersionGuard } = require("./StateVersionGuard.js");
+            const { WSMessageGuard } = await import("./WSMessageGuard.js");
+            const { WSQueueMonitor } = await import("./WSQueueMonitor.js");
+            const { ReconnectRecoveryManager } = await import("./ReconnectRecoveryManager.js");
+            const { ListenerAudit } = await import("./ListenerAudit.js");
+            const { MemoryStabilityMonitor } = await import("./MemoryStabilityMonitor.js");
+            const { StateVersionGuard } = await import("./StateVersionGuard.js");
 
             // 1. WS Reliability
             const msgStats = WSMessageGuard ? WSMessageGuard.stats : {};
@@ -441,9 +441,9 @@ function createDebugMetrics() {
             console.groupEnd();
         },
 
-        final() {
+        async final() {
             if (!FeatureFlags.ENABLE_DEBUG_METRICS) return "Debug metrics disabled.";
-            const { HealthMonitor } = require("./HealthMonitor.js");
+            const { HealthMonitor } = await import("./HealthMonitor.js");
             const health = HealthMonitor.checkAll();
             
             console.group(`🌟 [XNET] Final Production Readiness Report`);

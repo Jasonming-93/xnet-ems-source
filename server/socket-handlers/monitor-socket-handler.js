@@ -131,6 +131,11 @@ function monitorSocketHandler(socket, server, io, {
 
             log.info("monitor", `Added Monitor: ${bean.id} User ID: ${socket.userID}`);
 
+            // TODO: inventory auto-bind hook
+            // InventoryAssetService.findInventoryByMAC(monitor.macAddress)
+            // InventoryAssetService.findInventoryByHostname(monitor.hostname)
+            // -> if found, bindMonitor(inventoryId, bean.id)
+            
             callback({
                 ok: true,
                 msg: "successAdded",
@@ -545,6 +550,10 @@ function monitorSocketHandler(socket, server, io, {
 
             callback({ ok: true, msg: "successDeleted", msgi18n: true });
             await server.sendDeleteMonitorFromList(socket, monitorID);
+
+            // TODO: inventory auto-unbind hook
+            // InventoryAssetService.unbindMonitorByMonitorId(monitorID)
+
         } catch (e) {
             callback({ ok: false, msg: e.message });
         }

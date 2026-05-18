@@ -1,7 +1,7 @@
 <template>
-    <div class="xnet-topology-page">
-        <!-- 顶部标题栏 -->
-        <div class="topo-header">
+    <div class="xnet-topology-page" :class="{ 'is-embedded': embedded }">
+        <!-- 顶部标题栏 (嵌入模式下隐藏) -->
+        <div v-if="!embedded" class="topo-header">
             <div class="topo-header-left">
                 <span class="topo-logo">Xㆍ</span>
                 <span class="topo-title">{{ $t('networkTopology') || 'Network Topology' }}</span>
@@ -16,14 +16,16 @@
             </div>
         </div>
 
-        <!-- 全屏地图 -->
-        <div class="topo-map-container">
+        <!-- 地图容器 -->
+        <div class="topo-map-container" :style="containerStyle">
             <GeoMap v-if="allDevices.length > 0 || mapReady" :monitors="allDevices" />
             <div v-else class="topo-loading">
                 <div class="spinner-border text-light" role="status"></div>
                 <div class="mt-3 text-light">{{ $t('Loading') }}...</div>
             </div>
         </div>
+        <!-- 子路由渲染（如设备详情、编辑面板等） -->
+        <router-view />
     </div>
 </template>
 
@@ -39,6 +41,17 @@ export default {
         GeoMap,
     },
 
+    props: {
+        embedded: {
+            type: Boolean,
+            default: false,
+        },
+        calculatedHeight: {
+            type: Number,
+            default: 0,
+        },
+    },
+
     data() {
         return {
             mapReady: false,
@@ -48,6 +61,12 @@ export default {
     },
 
     computed: {
+        containerStyle() {
+            if (this.embedded && this.calculatedHeight) {
+                return { height: `${this.calculatedHeight}px` };
+            }
+            return {};
+        },
         // 使用 monitorList（已登录管理员视图）
         rawMonitors() {
             return this.$root.monitorList || {};
@@ -152,6 +171,17 @@ export default {
     flex-direction: column;
     background: #1e1e2d;
     z-index: 9999;
+}
+
+.xnet-topology-page.is-embedded {
+    position: relative;
+    inset: auto;
+    width: 100%;
+    height: 100%;
+    z-index: 1;
+    border-radius: 12px;
+    overflow: hidden;
+    box-shadow: 0 10px 30px rgba(0,0,0,0.2);
 }
 
 /* ─── 顶部标题栏 ─── */
