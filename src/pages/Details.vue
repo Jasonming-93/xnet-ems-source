@@ -161,6 +161,13 @@
                 </div>
             </div>
 
+            <!-- Lazy Load Trigger for Inventory Asset -->
+            <div v-if="!inventoryAssetLoaded && !inventoryAsset" class="shadow-box big-padding text-center py-3 my-3">
+                <button class="btn btn-sm btn-outline-secondary border-0" @click="loadInventoryAsset">
+                    <span class="me-1">📦</span> View Physical Asset Info
+                </button>
+            </div>
+
             <!-- Inventory Asset Info Panel (read-only) -->
             <div v-if="inventoryAsset" class="shadow-box inv-asset-panel">
                 <div class="inv-asset-panel-header d-flex align-items-center justify-content-between">
@@ -524,6 +531,7 @@ export default {
             },
             deleteChildrenMonitors: false,
             // Inventory integration
+            inventoryAssetLoaded: false,
             inventoryAsset: null,
         };
     },
@@ -638,7 +646,9 @@ export default {
 
         monitor(to) {
             this.getImportantHeartbeatListLength();
-            this.loadInventoryAsset();
+            // Reset inventory state when navigating to a different monitor
+            this.inventoryAsset = null;
+            this.inventoryAssetLoaded = false;
         },
         "monitor.type"() {
             if (this.monitor && this.monitor.type === "push") {
@@ -652,7 +662,8 @@ export default {
 
     mounted() {
         this.getImportantHeartbeatListLength();
-        this.loadInventoryAsset();
+        // Lazy load: inventory asset is NOT loaded on mount.
+        // It loads when the user scrolls to see it via loadInventoryAssetIfNeeded().
 
         this.$root.emitter.on("newImportantHeartbeat", this.onNewImportantHeartbeat);
 
@@ -764,11 +775,12 @@ export default {
         },
 
         /**
-         * Load linked inventory asset for this monitor.
+         * Load linked inventory asset for this monitor (lazy, called on demand).
          * @returns {void}
          */
         loadInventoryAsset() {
-            if (!this.monitor) return;
+            if (!this.monitor || this.inventoryAssetLoaded) return;
+            this.inventoryAssetLoaded = true;
             this.$root.getSocket().emit("getInventoryAssetByMonitorId", this.monitor.id, (res) => {
                 if (res.ok && res.data) {
                     this.inventoryAsset = res.data;

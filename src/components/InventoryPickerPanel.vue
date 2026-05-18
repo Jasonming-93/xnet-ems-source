@@ -1,6 +1,6 @@
 <template>
     <div class="inv-picker">
-        <div class="inv-picker-header" @click="expanded = !expanded">
+        <div class="inv-picker-header" @click="toggleExpanded">
             <span class="inv-picker-icon">📦</span>
             <span class="inv-picker-label">
                 {{ selected ? `Linked: ${selected.asset_code || selected.device_model || 'Asset #' + selected.id}` : 'Link from Inventory (optional)' }}
@@ -89,10 +89,12 @@ export default {
         },
     },
     mounted() {
-        this.loadAssets();
+        // Lazy load: do NOT fetch on mount.
+        // Assets are fetched only when the user manually expands the picker.
     },
     methods: {
         loadAssets() {
+            if (this.assets.length > 0) return; // already loaded
             this.loading = true;
             this.$root.getSocket().emit("listInventoryAssets", {}, (res) => {
                 this.loading = false;
@@ -102,6 +104,12 @@ export default {
                     this.error = res.msg || "Failed to load inventory.";
                 }
             });
+        },
+        toggleExpanded() {
+            this.expanded = !this.expanded;
+            if (this.expanded && this.assets.length === 0 && !this.loading) {
+                this.loadAssets();
+            }
         },
         selectAsset(asset) {
             this.selected = asset;

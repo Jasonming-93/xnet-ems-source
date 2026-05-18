@@ -131,11 +131,10 @@ function monitorSocketHandler(socket, server, io, {
 
             log.info("monitor", `Added Monitor: ${bean.id} User ID: ${socket.userID}`);
 
-            // TODO: inventory auto-bind hook
-            // InventoryAssetService.findInventoryByMAC(monitor.macAddress)
-            // InventoryAssetService.findInventoryByHostname(monitor.hostname)
-            // -> if found, bindMonitor(inventoryId, bean.id)
-            
+            // [Inventory Design Principle: DO NOT AUTO-BIND HERE]
+            // We intentionally do not auto-bind inventory assets purely based on MAC or hostname during Monitor creation.
+            // Monitor creation and online status must remain fully independent of inventory state.
+            // Linking should be a manual or explicitly triggered optional step.
             callback({
                 ok: true,
                 msg: "successAdded",
