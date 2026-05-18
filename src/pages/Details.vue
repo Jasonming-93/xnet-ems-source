@@ -161,6 +161,38 @@
                 </div>
             </div>
 
+            <!-- Inventory Asset Info Panel -->
+            <div v-if="inventoryAsset" class="shadow-box inv-asset-panel">
+                <div class="inv-asset-panel-header">
+                    <span class="inv-asset-icon">📦</span>
+                    <span class="inv-asset-title">Inventory Asset</span>
+                    <span class="inv-state-badge" :class="`inv-state-${inventoryAsset.lifecycle_state}`">{{ inventoryAsset.lifecycle_state }}</span>
+                </div>
+                <div class="inv-asset-grid">
+                    <div class="inv-field" v-if="inventoryAsset.asset_code">
+                        <span class="inv-field-label">Asset Code</span>
+                        <span class="inv-field-value mono">{{ inventoryAsset.asset_code }}</span>
+                    </div>
+                    <div class="inv-field" v-if="inventoryAsset.serial_number">
+                        <span class="inv-field-label">Serial No.</span>
+                        <span class="inv-field-value mono">{{ inventoryAsset.serial_number }}</span>
+                    </div>
+                    <div class="inv-field" v-if="inventoryAsset.device_model">
+                        <span class="inv-field-label">Model</span>
+                        <span class="inv-field-value">{{ inventoryAsset.device_model }}{{ inventoryAsset.vendor ? ' / ' + inventoryAsset.vendor : '' }}</span>
+                    </div>
+                    <div class="inv-field" v-if="inventoryAsset.mac_address">
+                        <span class="inv-field-label">MAC</span>
+                        <span class="inv-field-value mono">{{ inventoryAsset.mac_address }}</span>
+                    </div>
+                </div>
+                <div class="inv-asset-actions">
+                    <button class="btn btn-sm btn-outline-warning" @click="unbindInventoryAsset">
+                        🔗 Unbind Asset (keeps asset record & GIS)
+                    </button>
+                </div>
+            </div>
+
             <!-- Push Examples -->
             <div v-if="monitor.type === 'push'" class="shadow-box big-padding">
                 <a href="#" @click="pushMonitor.showPushExamples = !pushMonitor.showPushExamples">
@@ -491,6 +523,8 @@ export default {
                 code: "",
             },
             deleteChildrenMonitors: false,
+            // Inventory integration
+            inventoryAsset: null,
         };
     },
     computed: {
@@ -604,6 +638,7 @@ export default {
 
         monitor(to) {
             this.getImportantHeartbeatListLength();
+            this.loadInventoryAsset();
         },
         "monitor.type"() {
             if (this.monitor && this.monitor.type === "push") {
@@ -617,6 +652,7 @@ export default {
 
     mounted() {
         this.getImportantHeartbeatListLength();
+        this.loadInventoryAsset();
 
         this.$root.emitter.on("newImportantHeartbeat", this.onNewImportantHeartbeat);
 
@@ -704,14 +740,54 @@ export default {
         },
 
         /**
-         * Request that this monitor is deleted
+         * Request that this monitor is deleted.
+         * If the monitor has a linked inventory asset, the asset is unbound first
+         * (non-blocking - asset/GIS records are NEVER deleted).
          * @returns {void}
          */
         deleteMonitor() {
+            // Fire-and-forget unbind before deleting monitor.
+            // Inventory asset, GIS coordinates, and heartbeat history are NEVER deleted.
+            if (this.inventoryAsset) {
+                this.$root.getSocket().emit(
+                    "unbindInventoryAsset",
+                    { id: this.inventoryAsset.id },
+                    () => {} // intentionally non-blocking
+                );
+            }
             this.$root.deleteMonitor(this.monitor.id, this.deleteChildrenMonitors, (res) => {
                 this.$root.toastRes(res);
                 if (res.ok) {
                     this.$router.push("/dashboard");
+                }
+            });
+        },
+
+        /**
+         * Load linked inventory asset for this monitor.
+         * @returns {void}
+         */
+        loadInventoryAsset() {
+            if (!this.monitor) return;
+            this.$root.getSocket().emit("getInventoryAssetByMonitorId", this.monitor.id, (res) => {
+                if (res.ok && res.data) {
+                    this.inventoryAsset = res.data;
+                } else {
+                    this.inventoryAsset = null;
+                }
+            });
+        },
+
+        /**
+         * Unbind inventory asset from monitor (does NOT delete asset or GIS).
+         * @returns {void}
+         */
+        unbindInventoryAsset() {
+            if (!this.inventoryAsset) return;
+            this.$root.getSocket().emit("unbindInventoryAsset", { id: this.inventoryAsset.id }, (res) => {
+                if (res.ok) {
+                    this.inventoryAsset = null;
+                    this.$root.toastSuccess && this.$root.toastSuccess("Asset unbound. Record and GIS preserved.");
                 }
             });
         },
@@ -1041,4 +1117,37 @@ table {
         opacity: 0.7;
     }
 }
+
+/* ─── Inventory Asset Panel ─────────────────────────────── */
+.inv-asset-panel {
+    padding: 14px 18px;
+}
+.inv-asset-panel-header {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 12px;
+}
+.inv-asset-icon { font-size: 18px; }
+.inv-asset-title { font-weight: 600; font-size: 14px; flex: 1; }
+.inv-state-badge {
+    font-size: 11px; font-weight: 600; padding: 2px 9px;
+    border-radius: 20px; text-transform: capitalize;
+}
+.inv-state-inventory   { background: rgba(167,139,250,.15); color: #a78bfa; border: 1px solid rgba(167,139,250,.3); }
+.inv-state-staging     { background: rgba(96,165,250,.12);  color: #60a5fa; border: 1px solid rgba(96,165,250,.3); }
+.inv-state-deployed    { background: rgba(52,211,153,.12);  color: #34d399; border: 1px solid rgba(52,211,153,.3); }
+.inv-state-maintenance { background: rgba(251,191,36,.12);  color: #ca8a04; border: 1px solid rgba(251,191,36,.3); }
+.inv-state-retired     { background: rgba(128,128,128,.1);  color: #6b7280; border: 1px solid rgba(128,128,128,.2); }
+.inv-asset-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+    gap: 8px 16px;
+    margin-bottom: 12px;
+}
+.inv-field { display: flex; flex-direction: column; gap: 2px; }
+.inv-field-label { font-size: 10px; font-weight: 600; text-transform: uppercase; letter-spacing: .5px; opacity: .5; }
+.inv-field-value { font-size: 13px; }
+.inv-field-value.mono { font-family: monospace; font-size: 12px; }
+.inv-asset-actions { border-top: 1px solid rgba(128,128,128,.15); padding-top: 10px; }
 </style>

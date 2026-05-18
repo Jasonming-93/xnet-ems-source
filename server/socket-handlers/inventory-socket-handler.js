@@ -39,6 +39,20 @@ function inventorySocketHandler(socket, server, io, { checkLogin }) {
         }
     });
 
+    // ── GET BY MONITOR ID (used by Details.vue to show linked asset) ─────────
+    socket.on("getInventoryAssetByMonitorId", async (monitorId, callback) => {
+        try {
+            checkLogin(socket);
+            if (!monitorId) return callback({ ok: false, msg: "monitorId required" });
+            const asset = await InventoryAssetService.getAssetByMonitorId(monitorId);
+            if (!asset) return callback({ ok: false, data: null });
+            callback({ ok: true, data: asset });
+        } catch (e) {
+            log.error("inventory", e);
+            callback({ ok: false, msg: e.message });
+        }
+    });
+
     // ── CREATE ───────────────────────────────────────────────────────────────
     socket.on("createInventoryAsset", async (data, callback) => {
         try {

@@ -22,24 +22,14 @@
                             <template v-if="activeTab === 'general'">
                             <h2 class="mb-2">{{ $t("physicalAssetInfo") }}</h2>
 
-                            <i18n-t
-                                v-if="monitor.type === 'globalping'"
-                                keypath="GlobalpingMonitorDescription"
-                                tag="p"
-                                class="form-text"
-                            >
-                                <template #accountSettings>
-                                    <router-link to="/settings/general">{{ $t("account settings") }}</router-link>
-                                </template>
-                                <template #docs>
-                                    <a
-                                        href="https://github.com/jsdelivr/globalping?tab=readme-ov-file#uptime-monitoring-use-cases"
-                                        target="_blank"
-                                    >
-                                        {{ $t("documentation") }}
-                                    </a>
-                                </template>
-                            </i18n-t>
+                            <!-- Inventory Asset Picker (Add mode only) -->
+                            <div v-if="isAdd" class="my-3">
+                                <label class="form-label">{{ $t('Link from Inventory') || 'Link from Inventory Asset' }}</label>
+                                <InventoryPickerPanel
+                                    @asset-selected="onInventoryAssetSelected"
+                                    @asset-cleared="onInventoryAssetCleared"
+                                />
+                            </div>
 
                             <div class="my-3">
                                 <label for="type" class="form-label">{{ $t("Monitor Type") }}</label>
@@ -1294,6 +1284,7 @@ import isIP from "validator/lib/isIP";
 import HiddenInput from "../components/HiddenInput.vue";
 import EditMonitorConditions from "../components/EditMonitorConditions.vue";
 import PhysicalAssetForm from "../components/PhysicalAssetForm.vue";
+import InventoryPickerPanel from "../components/InventoryPickerPanel.vue";
 import PPPoEForm from "../components/PPPoEForm.vue";
 import TopologyRelationForm from "../components/TopologyRelationForm.vue";
 import GeoLocationForm from "../components/GeoLocationForm.vue";
@@ -1431,6 +1422,7 @@ export default {
         EditMonitorGlobalpingHttpOptions,
         AlertPolicyForm,
         MonitorNetworkForm,
+        InventoryPickerPanel,
     },
 
     data() {
@@ -1461,6 +1453,8 @@ export default {
                 mongodb: "mongodb://username:password@host:port/database",
             },
             draftGroupName: null,
+            // Inventory integration
+            inventoryAssetId: null,
             remoteBrowsersEnabled: false,
             lowIntervalConfirmation: {
                 confirmed: false,
@@ -2209,6 +2203,22 @@ export default {
                             await this.$refs.tagsManager.submit(res.monitorID);
                         }
 
+                        // ─── Inventory Auto-Bind ───────────────────────────────────────────
+                        // If user selected an inventory asset, bind the new monitor to it.
+                        // This is fire-and-forget; a failure here must never block navigation.
+                        if (this.inventoryAssetId) {
+                            this.$root.getSocket().emit(
+                                "bindInventoryAsset",
+                                { id: this.inventoryAssetId, monitor_id: res.monitorID },
+                                (bindRes) => {
+                                    if (!bindRes.ok) {
+                                        console.warn("[Inventory] Auto-bind failed:", bindRes.msg);
+                                    }
+                                }
+                            );
+                        }
+                        // ──────────────────────────────────────────────────────────────────
+
                         // Start the new parent monitor after edit is done
                         if (createdNewParent) {
                             await this.startParentGroupMonitor();
@@ -2381,6 +2391,36 @@ export default {
                     }
                 });
             }, 500);
+        },
+
+        /**
+         * Called when an inventory asset is selected in the picker.
+         * Auto-fills hostname, name, and physical asset fields from the asset.
+         * @param {object} asset Inventory asset object
+         * @returns {void}
+         */
+        onInventoryAssetSelected(asset) {
+            this.inventoryAssetId = asset.id;
+            // Auto-fill hostname/IP from MAC or serial if no hostname yet
+            if (!this.monitor.hostname && asset.mac_address) {
+                this.monitor.hostname = asset.mac_address;
+            }
+            // Auto-fill friendly name
+            if (!this.monitor.name) {
+                this.monitor.name = asset.device_model || asset.asset_code || "";
+            }
+            // Auto-fill physical asset fields
+            if (asset.mac_address) {
+                this.monitor.macAddress = asset.mac_address;
+            }
+        },
+
+        /**
+         * Called when the inventory asset link is cleared.
+         * @returns {void}
+         */
+        onInventoryAssetCleared() {
+            this.inventoryAssetId = null;
         },
     },
 };
