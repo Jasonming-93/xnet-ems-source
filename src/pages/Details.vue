@@ -164,34 +164,42 @@
             <!-- Inventory Asset Info Panel -->
             <div v-if="inventoryAsset" class="shadow-box inv-asset-panel">
                 <div class="inv-asset-panel-header">
-                    <span class="inv-asset-icon">📦</span>
-                    <span class="inv-asset-title">Inventory Asset</span>
-                    <span class="inv-state-badge" :class="`inv-state-${inventoryAsset.lifecycle_state}`">{{ inventoryAsset.lifecycle_state }}</span>
+                    <div class="d-flex align-items-center gap-2">
+                        <span class="inv-asset-icon">📦</span>
+                        <h4 class="mb-0">Physical Asset Information</h4>
+                    </div>
+                    <span class="inv-state-badge" :class="`badge-${inventoryAsset.lifecycle_state}`">{{ inventoryAsset.lifecycle_state }}</span>
                 </div>
-                <div class="inv-asset-grid">
-                    <div class="inv-field" v-if="inventoryAsset.asset_code">
-                        <span class="inv-field-label">Asset Code</span>
-                        <span class="inv-field-value mono">{{ inventoryAsset.asset_code }}</span>
-                    </div>
-                    <div class="inv-field" v-if="inventoryAsset.serial_number">
-                        <span class="inv-field-label">Serial No.</span>
-                        <span class="inv-field-value mono">{{ inventoryAsset.serial_number }}</span>
-                    </div>
-                    <div class="inv-field" v-if="inventoryAsset.device_model">
-                        <span class="inv-field-label">Model</span>
-                        <span class="inv-field-value">{{ inventoryAsset.device_model }}{{ inventoryAsset.vendor ? ' / ' + inventoryAsset.vendor : '' }}</span>
-                    </div>
-                    <div class="inv-field" v-if="inventoryAsset.mac_address">
-                        <span class="inv-field-label">MAC</span>
-                        <span class="inv-field-value mono">{{ inventoryAsset.mac_address }}</span>
+                <div class="inv-asset-grid mt-3">
+                    <div class="row g-3">
+                        <div class="col-sm-6 col-md-3" v-if="inventoryAsset.asset_code">
+                            <label class="text-secondary small mb-1">Asset Code</label>
+                            <div class="fw-bold mono">{{ inventoryAsset.asset_code }}</div>
+                        </div>
+                        <div class="col-sm-6 col-md-3" v-if="inventoryAsset.serial_number">
+                            <label class="text-secondary small mb-1">Serial Number</label>
+                            <div class="fw-bold mono">{{ inventoryAsset.serial_number }}</div>
+                        </div>
+                        <div class="col-sm-6 col-md-3" v-if="inventoryAsset.device_model">
+                            <label class="text-secondary small mb-1">Model / Vendor</label>
+                            <div class="fw-bold">{{ inventoryAsset.device_model }} <span class="text-muted" v-if="inventoryAsset.vendor">({{ inventoryAsset.vendor }})</span></div>
+                        </div>
+                        <div class="col-sm-6 col-md-3" v-if="inventoryAsset.mac_address">
+                            <label class="text-secondary small mb-1">MAC Address</label>
+                            <div class="fw-bold mono">{{ inventoryAsset.mac_address }}</div>
+                        </div>
                     </div>
                 </div>
-                <div class="inv-asset-actions">
+                <div class="inv-asset-actions mt-3 pt-3 border-top d-flex justify-content-end">
                     <button class="btn btn-sm btn-outline-warning" @click="unbindInventoryAsset">
-                        🔗 Unbind Asset (keeps asset record & GIS)
+                        <font-awesome-icon icon="unlink" /> Unbind Asset
                     </button>
+                    <div class="text-muted small ms-3 d-flex align-items-center">
+                        <font-awesome-icon icon="info-circle" class="me-1" /> Unbinding returns the asset to 'staging' state.
+                    </div>
                 </div>
             </div>
+
 
             <!-- Push Examples -->
             <div v-if="monitor.type === 'push'" class="shadow-box big-padding">
