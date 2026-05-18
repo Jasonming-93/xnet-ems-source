@@ -2405,13 +2405,28 @@ export default {
             if (!this.monitor.hostname && asset.mac_address) {
                 this.monitor.hostname = asset.mac_address;
             }
-            // Auto-fill friendly name
-            if (!this.monitor.name) {
-                this.monitor.name = asset.device_model || asset.asset_code || "";
-            }
+            
             // Auto-fill physical asset fields
             if (asset.mac_address) {
                 this.monitor.macAddress = asset.mac_address;
+            }
+            if (asset.lifecycle_state === 'inventory' || asset.lifecycle_state === 'staging') {
+                this.monitor.physicalStatus = 'pending-deploy';
+            }
+            
+            // Auto-generate recommended name
+            if (!this.monitor.name) {
+                const parts = [];
+                if (asset.vendor) parts.push(asset.vendor);
+                if (asset.device_model) parts.push(asset.device_model);
+                if (parts.length === 0 && asset.asset_code) parts.push(asset.asset_code);
+                
+                // Add MAC or SN tail to ensure uniqueness
+                const tail = asset.mac_address ? asset.mac_address.slice(-5).replace(/:/g, '') : 
+                            (asset.serial_number ? asset.serial_number.slice(-4) : '');
+                if (tail) parts.push(tail);
+                
+                this.monitor.name = parts.join('-').toUpperCase();
             }
         },
 
