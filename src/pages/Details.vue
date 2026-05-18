@@ -189,10 +189,6 @@
                         <div class="text-secondary" style="font-size: 11px;">MAC</div>
                         <div class="fw-semibold mono" style="font-size: 13px;">{{ inventoryAsset.mac_address }}</div>
                     </div>
-                    <div class="col-6" v-if="inventoryAsset.serial_number">
-                        <div class="text-secondary" style="font-size: 11px;">Serial No.</div>
-                        <div class="fw-semibold mono" style="font-size: 13px;">{{ inventoryAsset.serial_number }}</div>
-                    </div>
                     <div class="col-6" v-if="inventoryAsset.vendor">
                         <div class="text-secondary" style="font-size: 11px;">Vendor</div>
                         <div class="fw-semibold" style="font-size: 13px;">{{ inventoryAsset.vendor }}</div>

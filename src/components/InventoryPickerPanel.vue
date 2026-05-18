@@ -46,10 +46,6 @@
                                 <span class="inv-card-label">MAC:</span>
                                 <span class="inv-card-value mono">{{ asset.mac_address || '—' }}</span>
                             </div>
-                            <div class="inv-card-row">
-                                <span class="inv-card-label">SN:</span>
-                                <span class="inv-card-value mono">{{ asset.serial_number || '—' }}</span>
-                            </div>
                         </div>
                     </div>
                 </div>
