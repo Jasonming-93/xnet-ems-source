@@ -161,45 +161,37 @@
                 </div>
             </div>
 
-            <!-- Inventory Asset Info Panel -->
+            <!-- Inventory Asset Info Panel (read-only) -->
             <div v-if="inventoryAsset" class="shadow-box inv-asset-panel">
-                <div class="inv-asset-panel-header">
+                <div class="inv-asset-panel-header d-flex align-items-center justify-content-between">
                     <div class="d-flex align-items-center gap-2">
-                        <span class="inv-asset-icon">📦</span>
-                        <h4 class="mb-0">Physical Asset Information</h4>
+                        <span>📦</span>
+                        <span class="fw-semibold">{{ inventoryAsset.device_model || inventoryAsset.asset_code || 'Physical Asset' }}</span>
+                        <span class="badge" :class="inventoryAsset.lifecycle_state === 'deployed' ? 'bg-success' : 'bg-secondary'">
+                            {{ inventoryAsset.lifecycle_state }}
+                        </span>
                     </div>
-                    <span class="inv-state-badge" :class="`badge-${inventoryAsset.lifecycle_state}`">{{ inventoryAsset.lifecycle_state }}</span>
+                    <a href="#" class="text-muted" style="font-size: 11px;" @click.prevent="unbindInventoryAsset">detach</a>
                 </div>
-                <div class="inv-asset-grid mt-3">
-                    <div class="row g-3">
-                        <div class="col-sm-6 col-md-3" v-if="inventoryAsset.asset_code">
-                            <label class="text-secondary small mb-1">Asset Code</label>
-                            <div class="fw-bold mono">{{ inventoryAsset.asset_code }}</div>
-                        </div>
-                        <div class="col-sm-6 col-md-3" v-if="inventoryAsset.serial_number">
-                            <label class="text-secondary small mb-1">Serial Number</label>
-                            <div class="fw-bold mono">{{ inventoryAsset.serial_number }}</div>
-                        </div>
-                        <div class="col-sm-6 col-md-3" v-if="inventoryAsset.device_model">
-                            <label class="text-secondary small mb-1">Model / Vendor</label>
-                            <div class="fw-bold">{{ inventoryAsset.device_model }} <span class="text-muted" v-if="inventoryAsset.vendor">({{ inventoryAsset.vendor }})</span></div>
-                        </div>
-                        <div class="col-sm-6 col-md-3" v-if="inventoryAsset.mac_address">
-                            <label class="text-secondary small mb-1">MAC Address</label>
-                            <div class="fw-bold mono">{{ inventoryAsset.mac_address }}</div>
-                        </div>
+                <div class="row g-2 mt-2">
+                    <div class="col-6" v-if="inventoryAsset.asset_code">
+                        <div class="text-secondary" style="font-size: 11px;">Asset Code</div>
+                        <div class="fw-semibold mono" style="font-size: 13px;">{{ inventoryAsset.asset_code }}</div>
                     </div>
-                </div>
-                <div class="inv-asset-actions mt-3 pt-3 border-top d-flex justify-content-end">
-                    <button class="btn btn-sm btn-outline-warning" @click="unbindInventoryAsset">
-                        <font-awesome-icon icon="unlink" /> Unbind Asset
-                    </button>
-                    <div class="text-muted small ms-3 d-flex align-items-center">
-                        <font-awesome-icon icon="info-circle" class="me-1" /> Unbinding returns the asset to 'staging' state.
+                    <div class="col-6" v-if="inventoryAsset.mac_address">
+                        <div class="text-secondary" style="font-size: 11px;">MAC</div>
+                        <div class="fw-semibold mono" style="font-size: 13px;">{{ inventoryAsset.mac_address }}</div>
+                    </div>
+                    <div class="col-6" v-if="inventoryAsset.serial_number">
+                        <div class="text-secondary" style="font-size: 11px;">Serial No.</div>
+                        <div class="fw-semibold mono" style="font-size: 13px;">{{ inventoryAsset.serial_number }}</div>
+                    </div>
+                    <div class="col-6" v-if="inventoryAsset.vendor">
+                        <div class="text-secondary" style="font-size: 11px;">Vendor</div>
+                        <div class="fw-semibold" style="font-size: 13px;">{{ inventoryAsset.vendor }}</div>
                     </div>
                 </div>
             </div>
-
 
             <!-- Push Examples -->
             <div v-if="monitor.type === 'push'" class="shadow-box big-padding">

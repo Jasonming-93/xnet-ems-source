@@ -20,16 +20,6 @@
                     <div class="row">
                         <div class="col-md-6">
                             <template v-if="activeTab === 'general'">
-                            <h2 class="mb-2">{{ $t("physicalAssetInfo") }}</h2>
-
-                            <!-- Inventory Asset Picker (Add mode only) -->
-                            <div v-if="isAdd" class="my-3">
-                                <label class="form-label">{{ $t('Link from Inventory') || 'Link from Inventory Asset' }}</label>
-                                <InventoryPickerPanel
-                                    @asset-selected="onInventoryAssetSelected"
-                                    @asset-cleared="onInventoryAssetCleared"
-                                />
-                            </div>
 
                             <div class="my-3">
                                 <label for="type" class="form-label">{{ $t("Monitor Type") }}</label>
@@ -234,6 +224,17 @@
                                 <PPPoEForm v-model="monitor" />
                                 <TopologyRelationForm v-model="monitor" :monitorList="$root.monitorList" />
                                 <GeoLocationForm v-model="monitor" />
+
+                                <!-- Link Physical Asset from Inventory (Add mode only, optional) -->
+                                <div v-if="isAdd" class="mt-3 pt-3" style="border-top: 1px dashed rgba(var(--bs-primary-rgb), 0.2);">
+                                    <label class="form-label text-muted" style="font-size: 12px; letter-spacing: 0.04em;">
+                                        {{ $t('Link from Inventory') || 'LINK PHYSICAL ASSET (OPTIONAL)' }}
+                                    </label>
+                                    <InventoryPickerPanel
+                                        @asset-selected="onInventoryAssetSelected"
+                                        @asset-cleared="onInventoryAssetCleared"
+                                    />
+                                </div>
                             </div>
 
                             <!-- Manual Status switcher -->

@@ -101,6 +101,11 @@ class InventoryAssetService {
         return bean ? bean.export() : null;
     }
 
+    static async getAssetByMonitorId(monitorId) {
+        let bean = await R.findOne("inventory_assets", " current_monitor_id = ? ", [monitorId]);
+        return bean ? bean.export() : null;
+    }
+
     static async listAssets(filters = {}) {
         let sql = "SELECT * FROM inventory_assets WHERE 1=1";
         let params = [];

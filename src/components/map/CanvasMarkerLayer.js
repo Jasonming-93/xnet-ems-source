@@ -12,21 +12,13 @@ import { getTheme, THEME_LEVELS } from '../../design/themeSystem.js';
 // ─── 绘制工具 ───────────────────────────────────────────────
 
 /** 绘制设备名称标签（1:1 还原 IconFactory 的样式：半透明黑底 + 描边） */
-function drawLabel(ctx, x, y, name, physicalStatus) {
+function drawLabel(ctx, x, y, name) {
     if (!name) return;
     
     // 1:1 还原 IconFactory 的 IP 缩写逻辑
     let displayName = name;
     const ipMatch = displayName.match(/^(\d{1,3}\.){3}(\d{1,3})$/);
     if (ipMatch) displayName = `IP:${ipMatch[2]}`;
-    
-    // Append a lightweight icon if physicalStatus indicates it's not normal
-    let badgeIcon = "";
-    if (physicalStatus === 'pending-deploy') badgeIcon = " 📦";
-    else if (physicalStatus === 'fault') badgeIcon = " ⚠️";
-    else if (physicalStatus === 'maintenance') badgeIcon = " 🔧";
-    
-    displayName += badgeIcon;
     
     // 预估文本宽度
     ctx.font = '800 11px sans-serif';
@@ -60,8 +52,7 @@ function drawLabel(ctx, x, y, name, physicalStatus) {
     ctx.shadowBlur = 2;
     ctx.shadowOffsetY = 1;
     
-    // If pending deploy, make text slightly dimmed
-    ctx.fillStyle = physicalStatus === 'pending-deploy' ? '#a78bfa' : '#ffffff';
+    ctx.fillStyle = '#ffffff';
     ctx.fillText(displayName, x, ry + rectHeight / 2 + 0.5);
     
     ctx.restore();
@@ -254,7 +245,7 @@ function drawDeviceMarker(ctx, x, y, m, zoom) {
 
     // 4. 绘制标签
     if (zoom >= 13 && m.name) {
-        drawLabel(ctx, x, y - 24, m.name, m.physicalStatus);
+        drawLabel(ctx, x, y - 24, m.name);
     }
 
     ctx.restore();
