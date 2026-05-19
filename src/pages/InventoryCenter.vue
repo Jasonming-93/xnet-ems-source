@@ -1,0 +1,1224 @@
+<template>
+    <div class="inventory-center container-fluid pt-3">
+
+        <!-- ── Page Header ──────────────────────────────────────────────────── -->
+        <div class="d-flex justify-content-between align-items-center mb-3">
+            <div>
+                <h1 class="h4 mb-0 fw-bold">
+                    <font-awesome-icon icon="box" class="me-2 text-primary" />
+                    {{ $t('Inventory Center') }}
+                </h1>
+                <div class="text-muted small mt-1">{{ $t('Pre-configured Monitor Pool — devices staged for deployment') }}</div>
+            </div>
+            <button class="btn btn-primary btn-sm" @click="openQuickAdd">
+                <font-awesome-icon icon="plus" /> {{ $t('Register Device') }}
+            </button>
+        </div>
+
+        <div class="shadow-box big-padding mb-3">
+            <!-- ── Quick Register Panel ─────────────────────────────────────────── -->
+        <div v-if="showQuickAdd" class="register-panel mb-3">
+            <div class="register-panel-header d-flex justify-content-between align-items-center">
+                <span class="fw-bold">📦 {{ $t('Register Device to Inventory') }}</span>
+                <button type="button" class="btn-close" @click="closeQuickAdd"></button>
+            </div>
+            <div class="register-panel-body">
+                <!-- Inline success feedback – no toast, no modal -->
+                <div v-if="lastAddedName" class="register-feedback mb-3">
+                    <font-awesome-icon icon="check-circle" class="me-1 text-success" />
+                    <strong>{{ lastAddedName }}</strong> {{ $t('registered. Ready for next device.') }}
+                </div>
+                <form @submit.prevent="submitQuickAdd" class="row g-2 align-items-end">
+                    <!-- Physical Role -->
+                    <div class="col-md-3">
+                        <label class="form-label form-label-sm mb-1">{{ $t('device_role') }}</label>
+                        <select v-model="quickAdd.device_role" class="form-select form-select-sm">
+                            <option value="">— {{ $t('none') }} —</option>
+                            <optgroup label="ONU">
+                                <option value="standard">{{ $t('role_standard') }}</option>
+                                <option value="pppoe_onu">{{ $t('role_pppoe_onu') }}</option>
+                            </optgroup>
+                            <optgroup label="Core & Access">
+                                <option value="router">{{ $t('role_router') }}</option>
+                                <option value="starlink">{{ $t('role_starlink') }}</option>
+                            </optgroup>
+                            <optgroup label="Switching">
+                                <option value="standard_switch">{{ $t('role_standard_switch') }}</option>
+                                <option value="ring_switch">{{ $t('role_ring_switch') }}</option>
+                            </optgroup>
+                            <optgroup label="Wireless">
+                                <option value="bridge_tx">{{ $t('role_bridge_tx') }}</option>
+                                <option value="bridge_rx">{{ $t('role_bridge_rx') }}</option>
+                            </optgroup>
+                            <optgroup label="Power">
+                                <option value="power_node">{{ $t('role_power_node') }}</option>
+                                <option value="ats_power_node">{{ $t('role_ats_power_node') }}</option>
+                                <option value="power_ring">{{ $t('role_power_ring') }}</option>
+                            </optgroup>
+                        </select>
+                    </div>
+                    <!-- Monitor Type -->
+                    <div class="col-md-3">
+                        <label class="form-label form-label-sm mb-1">{{ $t('Monitor Type') }} *</label>
+                        <select v-model="quickAdd.monitor_type" @change="onQuickAddTypeChange" class="form-select form-select-sm" required>
+                            <option value="ping">Ping (ICMP)</option>
+                            <option value="http">HTTP / HTTPS</option>
+                            <option value="tcp">TCP Port</option>
+                            <option value="dns">DNS</option>
+                            <option value="snmp">SNMP</option>
+                            <option value="manual">{{ $t('Manual') }}</option>
+                        </select>
+                    </div>
+                    <!-- Friendly Name (Intranet IP) -->
+                    <div class="col-md-3">
+                        <label class="form-label form-label-sm mb-1">{{ quickAdd.monitor_type === 'manual' ? $t('Friendly Name') : $t('Intranet IP') }} *</label>
+                        <input ref="inputFriendlyName" v-model="quickAdd.friendly_name"
+                            @input="handleIpInput($event, 'quickAdd')"
+                            @focus="handleIpFocus($event, 'quickAdd')"
+                            type="text"
+                            class="form-control form-control-sm" :placeholder="quickAdd.monitor_type === 'manual' ? '设备名称' : '172.16.10.3'" required>
+                    </div>
+                    <!-- Hostname / URL (Extranet IP) -->
+                    <div v-if="quickAdd.monitor_type !== 'manual'" class="col-md-3">
+                        <div class="d-flex justify-content-between">
+                            <label class="form-label form-label-sm mb-1">{{ $t('Extranet IP') }} *</label>
+                        </div>
+                        <input v-model="quickAdd.hostname" type="text"
+                            class="form-control form-control-sm" placeholder="http://10.7.0.2:8003" :required="quickAdd.monitor_type !== 'manual'">
+                    </div>
+                    <!-- MAC Address -->
+                    <div v-if="quickAdd.monitor_type !== 'manual'" class="col-md-3">
+                        <label class="form-label form-label-sm mb-1">{{ $t('mac_address') }}</label>
+                        <input v-model="quickAdd.mac_address" @input="formatMac($event, 'quickAdd')" type="text"
+                               class="form-control form-control-sm font-monospace" :placeholder="$t('mac_placeholder')" maxlength="17">
+                    </div>
+                    <!-- Group / Partition -->
+                    <div class="col-md-3">
+                        <label class="form-label form-label-sm mb-1">区域</label>
+                        <select v-model="quickAdd.group" @change="onQuickAddGroupChange" class="form-select form-select-sm">
+                            <option :value="null">— 无区域 —</option>
+                            <option v-for="g in availableGroups" :key="g.id" :value="g">{{ g.name }}</option>
+                        </select>
+                    </div>
+                    <!-- Tags -->
+                    <div class="col-md-3">
+                        <label class="form-label form-label-sm mb-1">标签</label>
+                        <select v-model="quickAdd.tag" class="form-select form-select-sm">
+                            <option :value="null">— 无标签 —</option>
+                            <option v-for="t in availableTags" :key="t.id" :value="t">{{ t.name }}</option>
+                        </select>
+                    </div>
+                    <!-- Save -->
+                    <div class="col-md-3">
+                        <button type="submit" class="btn btn-primary btn-sm w-100 fw-bold" :disabled="adding">
+                            {{ adding ? '…' : $t('Save') }}
+                        </button>
+                    </div>
+                </form>
+            </div>
+        </div>
+
+        <!-- ── Toolbar ──────────────────────────────────────────────────────── -->
+        <div class="d-flex justify-content-between align-items-center mb-2 flex-wrap gap-2">
+            <!-- Three-state filter -->
+            <div class="btn-group btn-group-sm" role="group">
+                <input type="radio" class="btn-check" id="f-all" value="" v-model="filterState" autocomplete="off">
+                <label class="btn btn-outline-normal" for="f-all">{{ $t('All') }} ({{ countAll }})</label>
+
+                <input type="radio" class="btn-check" id="f-stock" value="stock" v-model="filterState" autocomplete="off">
+                <label class="btn btn-outline-normal" for="f-stock">⚪ {{ $t('In Stock') }} ({{ countStock }})</label>
+
+                <input type="radio" class="btn-check" id="f-online" value="online" v-model="filterState" autocomplete="off">
+                <label class="btn btn-outline-normal" for="f-online">🟢 {{ $t('Online') }} ({{ countOnline }})</label>
+
+                <input type="radio" class="btn-check" id="f-offline" value="offline" v-model="filterState" autocomplete="off">
+                <label class="btn btn-outline-normal" for="f-offline">🔴 {{ $t('Offline') }} ({{ countOffline }})</label>
+            </div>
+
+            <!-- Region filter -->
+            <div class="region-filter-wrapper">
+                <select v-model="filterGroup" class="form-select form-select-sm region-filter-select">
+                    <option :value="null">🌏 全部区域</option>
+                    <option v-for="g in availableGroups" :key="g.id" :value="g">📌 {{ g.name }}</option>
+                </select>
+            </div>
+
+            <!-- Search -->
+            <div class="search-wrapper">
+                <a v-if="searchQuery !== ''" class="search-icon" @click="clearSearch">
+                    <font-awesome-icon icon="times" />
+                </a>
+                <form @submit.prevent>
+                    <input v-model="searchQuery" ref="searchInput" type="text" class="form-control search-input"
+                           :placeholder="$t('Search name, MAC, hostname, type...')" autocomplete="off">
+                </form>
+            </div>
+        </div>
+        </div> <!-- End Top shadow-box -->
+
+        <!-- ── Table ──────────────────────────────────────────────────────── -->
+        <div class="shadow-box table-shadow-box table-wrapper">
+        <div v-if="loading" class="text-center py-5 text-muted">
+            <div class="spinner-border spinner-border-sm me-2" role="status"></div> {{ $t('Loading inventory...') }}
+        </div>
+        <div v-else-if="error" class="alert alert-danger py-2 small">{{ error }}</div>
+        <div v-else class="table-responsive">
+            <table class="table table-sm table-hover align-middle inv-table mb-0">
+                <thead>
+                    <tr>
+                        <th style="width: 24px;"></th>
+                        <th>{{ $t('Intranet IP') }}/{{ $t('Role') }}</th>
+                        <th>{{ $t('Extranet IP') }}</th>
+                        <th>MAC</th>
+                        <th>{{ $t('Tags') }}</th>
+                        <th>{{ $t('Device Status') }}</th>
+                        <th class="text-end pe-3">{{ $t('Action') }}</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <tr v-for="asset in filteredAssets" :key="asset.id"
+                        :class="{ 'just-deployed-highlight': asset.id === justDeployedId }">
+
+                        <!-- Status dot -->
+                        <td class="ps-2">
+                            <span class="status-dot" :class="getStatusDotClass(asset)"
+                                  :title="getStatusDotTitle(asset)"></span>
+                        </td>
+
+                        <!-- Intranet IP / Physical Role -->
+                        <td>
+                            <div class="font-monospace fw-bold text-light" style="font-size: 13.5px;">
+                                {{ getFriendlyName(asset) || '—' }}
+                            </div>
+                            <div class="text-muted small mt-1" style="font-size: 11px;">
+                                {{ getPhysicalRole(asset) || '—' }}
+                            </div>
+                        </td>
+
+                        <!-- Hostname / URL -->
+                        <td class="font-monospace small text-truncate" style="max-width: 180px;"
+                                 :title="getHostname(asset)">
+                            <a v-if="getHostname(asset)"
+                               :href="getHostname(asset).startsWith('http://') || getHostname(asset).startsWith('https://') ? getHostname(asset) : 'http://' + getHostname(asset)"
+                               target="_blank"
+                               rel="noopener noreferrer"
+                               class="text-info text-decoration-none">
+                                {{ getHostname(asset).replace(/^https?:\/\//i, '') }}
+                            </a>
+                            <span v-else>—</span>
+                        </td>
+
+                        <!-- Name / MAC -->
+                        <td class="font-monospace text-muted small">
+                            {{ asset.mac_address || '—' }}
+                        </td>
+
+                        <!-- Tags -->
+                        <td>
+                            <Tag v-if="getAssetTag(asset)" :item="getAssetTag(asset)" size="sm" />
+                            <span v-else class="text-muted">—</span>
+                        </td>
+
+                        <!-- Device Status -->
+                        <td>
+                            <div class="d-flex align-items-center gap-1">
+                                <span class="status-dot-sm" :class="getStatusDotClass(asset)"></span>
+                                <template v-if="asset.lifecycle_state === 'deployed' && asset.current_monitor_id">
+                                    <router-link :to="`/dashboard/${asset.current_monitor_id}`"
+                                                 class="text-decoration-none small fw-bold"
+                                                 :class="{
+                                                     'text-success': getStatusDotClass(asset) === 'dot-up',
+                                                     'text-danger': getStatusDotClass(asset) === 'dot-down',
+                                                     'text-warning': getStatusDotClass(asset) === 'dot-pending'
+                                                 }">
+                                        {{ getStatusDotTitle(asset) }}
+                                    </router-link>
+                                </template>
+                                <template v-else>
+                                    <span class="small text-muted">{{ getStatusDotTitle(asset) }}</span>
+                                </template>
+                            </div>
+                        </td>
+
+                        <!-- Action -->
+                        <td class="text-end pe-3">
+                            <div class="d-flex justify-content-end align-items-center gap-1">
+                                <!-- Deploy / Unbind -->
+                                <button v-if="['inventory', 'staging'].includes(asset.lifecycle_state)"
+                                        class="btn btn-success btn-sm px-3 fw-bold"
+                                        @click="deployAsset(asset)">
+                                    {{ $t('Deploy') }} →
+                                </button>
+                                <button v-else-if="asset.lifecycle_state === 'deployed'"
+                                        class="btn btn-outline-secondary btn-sm"
+                                        @click="unbindAsset(asset)">
+                                    {{ $t('Unbind') }}
+                                </button>
+                                <!-- Edit -->
+                                <button class="btn btn-outline-primary btn-sm"
+                                        :title="$t('Edit')"
+                                        @click="openEditModal(asset)">
+                                    <font-awesome-icon icon="edit" />
+                                </button>
+                                <!-- Delete -->
+                                <button class="btn btn-outline-danger btn-sm"
+                                        :title="$t('Delete')"
+                                        @click="confirmDeleteAsset(asset)">
+                                    <font-awesome-icon icon="trash" />
+                                </button>
+                            </div>
+                        </td>
+                    </tr>
+
+                    <tr v-if="filteredAssets.length === 0">
+                        <td colspan="7" class="text-center py-5 text-muted small">
+                            {{ $t('No assets matching the criteria.') }}
+                        </td>
+                    </tr>
+                </tbody>
+            </table>
+        </div>
+        </div>
+    </div>
+
+    <!-- ── Edit Modal ────────────────────────────────────────────────────── -->
+    <div v-if="editModal.show" class="modal-backdrop-inv" @click.self="closeEditModal">
+        <div class="modal-box-inv shadow-lg">
+            <div class="modal-box-header d-flex justify-content-between align-items-center">
+                <span class="fw-bold">✏️ {{ $t('Edit') }} — {{ editModal.data.friendly_name }}</span>
+                <button type="button" class="btn-close" @click="closeEditModal"></button>
+            </div>
+            <div class="modal-box-body">
+                <div class="row g-2">
+                    <div class="col-md-6">
+                        <label class="form-label form-label-sm">{{ $t('Monitor Type') }}</label>
+                        <select v-model="editModal.data.monitor_type" @change="onEditTypeChange" class="form-select form-select-sm">
+                            <option value="ping">Ping (ICMP)</option>
+                            <option value="http">HTTP / HTTPS</option>
+                            <option value="tcp">TCP Port</option>
+                            <option value="dns">DNS</option>
+                            <option value="snmp">SNMP</option>
+                            <option value="manual">{{ $t('Manual') }}</option>
+                        </select>
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label form-label-sm">{{ editModal.data.monitor_type === 'manual' ? $t('Friendly Name') : $t('Intranet IP') }} *</label>
+                        <input v-model="editModal.data.friendly_name"
+                            @input="handleIpInput($event, 'editModal')"
+                            @focus="handleIpFocus($event, 'editModal')"
+                            type="text" class="form-control form-control-sm" :placeholder="editModal.data.monitor_type === 'manual' ? '设备名称' : '172.16.10.3'" required>
+                    </div>
+                    <div v-if="editModal.data.monitor_type !== 'manual'" class="col-md-6">
+                        <label class="form-label form-label-sm">{{ $t('Extranet IP') }}</label>
+                        <input v-model="editModal.data.hostname" type="text" class="form-control form-control-sm" :placeholder="$t('hostname_placeholder')">
+                    </div>
+                    <div v-if="editModal.data.monitor_type !== 'manual'" class="col-md-6">
+                        <label class="form-label form-label-sm">{{ $t('mac_address') }}</label>
+                        <input v-model="editModal.data.mac_address" @input="formatMac($event, 'editModal')" type="text" class="form-control form-control-sm font-monospace" :placeholder="$t('mac_placeholder')" maxlength="17">
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label form-label-sm">{{ $t('device_role') }}</label>
+                        <select v-model="editModal.data.device_role" class="form-select form-select-sm">
+                            <option value="">— {{ $t('none') }} —</option>
+                            <optgroup label="ONU">
+                                <option value="standard">{{ $t('role_standard') }}</option>
+                                <option value="pppoe_onu">{{ $t('role_pppoe_onu') }}</option>
+                            </optgroup>
+                            <optgroup label="Core & Access">
+                                <option value="router">{{ $t('role_router') }}</option>
+                                <option value="starlink">{{ $t('role_starlink') }}</option>
+                            </optgroup>
+                            <optgroup label="Switching">
+                                <option value="standard_switch">{{ $t('role_standard_switch') }}</option>
+                                <option value="ring_switch">{{ $t('role_ring_switch') }}</option>
+                            </optgroup>
+                            <optgroup label="Wireless">
+                                <option value="bridge_tx">{{ $t('role_bridge_tx') }}</option>
+                                <option value="bridge_rx">{{ $t('role_bridge_rx') }}</option>
+                            </optgroup>
+                            <optgroup label="Power">
+                                <option value="power_node">{{ $t('role_power_node') }}</option>
+                                <option value="ats_power_node">{{ $t('role_ats_power_node') }}</option>
+                                <option value="power_ring">{{ $t('role_power_ring') }}</option>
+                            </optgroup>
+                        </select>
+                    </div>
+                    <!-- Region -->
+                    <div class="col-md-6">
+                        <label class="form-label form-label-sm">区域</label>
+                        <select v-model="editModal.data.group" @change="onEditGroupChange" class="form-select form-select-sm">
+                            <option :value="null">— 无区域 —</option>
+                            <option v-for="g in availableGroups" :key="g.id" :value="g">{{ g.name }}</option>
+                        </select>
+                    </div>
+                    <!-- Tag -->
+                    <div class="col-md-6">
+                        <label class="form-label form-label-sm">标签</label>
+                        <select v-model="editModal.data.tag" class="form-select form-select-sm">
+                            <option :value="null">— 无标签 —</option>
+                            <option v-for="t in availableTags" :key="t.id" :value="t">{{ t.name }}</option>
+                        </select>
+                    </div>
+                </div>
+            </div>
+            <div class="modal-box-footer d-flex justify-content-end gap-2">
+                <button class="btn btn-secondary btn-sm" @click="closeEditModal">{{ $t('Cancel') }}</button>
+                <button class="btn btn-primary btn-sm" :disabled="editModal.saving" @click="saveEditAsset">
+                    {{ editModal.saving ? '…' : $t('Save') }}
+                </button>
+            </div>
+        </div>
+    </div>
+</template>
+
+<script>
+import VueMultiselect from "vue-multiselect";
+import Tag from "../components/Tag.vue";
+
+export default {
+    name: "InventoryCenter",
+    components: { VueMultiselect, Tag },
+
+    data() {
+        return {
+            loading: false,
+            error: null,
+            assets: [],
+
+            // Toolbar
+            filterState: "",    // "" | "stock" | "online" | "offline"
+            filterGroup: null,  // null | { id, name } — region filter
+            searchQuery: "",
+
+            // Quick Register
+            showQuickAdd: false,
+            adding: false,
+            lastAddedName: null,
+            justDeployedId: null,
+            quickAddDeletedPrefix: false,
+            editModalDeletedPrefix: false,
+
+            quickAdd: {
+                friendly_name: "172.16.10.",
+                monitor_type: "http",
+                device_role: "",
+                hostname: "http://",
+                mac_address: "",
+                group: null,
+                tag: null,
+            },
+            availableGroups: [],
+            availableTags: [],
+
+            // Edit modal
+            editModal: {
+                show: false,
+                saving: false,
+                assetId: null,
+                data: {
+                    friendly_name: "",
+                    monitor_type: "http",
+                    device_role: "",
+                    hostname: "http://",
+                    mac_address: "",
+                    group: null,
+                    tag: null,
+                },
+            },
+        };
+    },
+
+    computed: {
+        filteredAssets() {
+            let list = this.assets;
+
+            // ─ Three-state filter ─────────────────────────────────────────
+            if (this.filterState === "stock") {
+                list = list.filter(a => ["inventory", "staging"].includes(a.lifecycle_state));
+            } else if (this.filterState === "online") {
+                list = list.filter(a =>
+                    a.lifecycle_state === "deployed" &&
+                    this.$root.lastHeartbeatList[a.current_monitor_id]?.status === 1
+                );
+            } else if (this.filterState === "offline") {
+                list = list.filter(a =>
+                    a.lifecycle_state === "deployed" &&
+                    this.$root.lastHeartbeatList[a.current_monitor_id]?.status !== 1
+                );
+            }
+
+            // ─ Search ─────────────────────────────────────────────────────
+            if (this.searchQuery.trim()) {
+                const q = this.searchQuery.trim().toLowerCase();
+                list = list.filter(a => {
+                    const cfg = this._parseConfig(a);
+                    return (
+                        (a.asset_code || "").toLowerCase().includes(q) ||
+                        (a.mac_address || "").toLowerCase().includes(q) ||
+                        (a.device_type || "").toLowerCase().includes(q) ||
+                        (cfg.monitor_type || "").toLowerCase().includes(q) ||
+                        (cfg.hostname || "").toLowerCase().includes(q)
+                    );
+                });
+            }
+
+            // ─ Region filter ───────────────────────────────────────────────
+            if (this.filterGroup) {
+                list = list.filter(a => {
+                    const cfg = this._parseConfig(a);
+                    return cfg.group_id === this.filterGroup.id;
+                });
+            }
+
+            return list;
+        },
+
+        // Assets filtered only by region (used for counts)
+        regionFilteredAssets() {
+            if (!this.filterGroup) return this.assets;
+            return this.assets.filter(a => {
+                try {
+                    const cfg = typeof a.custom_json === 'string' ? JSON.parse(a.custom_json) : (a.custom_json || {});
+                    return cfg.group_id === this.filterGroup.id;
+                } catch { return false; }
+            });
+        },
+
+        countAll() {
+            return this.regionFilteredAssets.length;
+        },
+        countStock() {
+            return this.regionFilteredAssets.filter(a => ["inventory", "staging"].includes(a.lifecycle_state)).length;
+        },
+        countOnline() {
+            return this.regionFilteredAssets.filter(a => a.lifecycle_state === "deployed" && this.$root.lastHeartbeatList[a.current_monitor_id]?.status === 1).length;
+        },
+        countOffline() {
+            return this.regionFilteredAssets.filter(a => a.lifecycle_state === "deployed" && this.$root.lastHeartbeatList[a.current_monitor_id]?.status !== 1).length;
+        },
+
+    },
+
+    watch: {
+        showQuickAdd(newVal) {
+            if (newVal) {
+                this.lastAddedName = null;
+                this.$nextTick(() => {
+                    if (this.$refs.inputFriendlyName) this.$refs.inputFriendlyName.focus();
+                });
+            }
+        },
+        '$root.monitorList': {
+            handler(val) {
+                this.availableGroups = Object.values(val || {}).filter(m => m.type === 'group');
+            },
+            immediate: true,
+            deep: false,
+        },
+        'quickAdd.device_role'(newVal) {
+            const manualRoles = ['router', 'standard_switch', 'ring_switch', 'power_node', 'ats_power_node', 'starlink'];
+            if (manualRoles.includes(newVal)) {
+                this.quickAdd.monitor_type = 'manual';
+            }
+        },
+    },
+
+    mounted() {
+        this.loadAssets();
+        this.loadGroupsAndTags();
+
+        // Autofocus search
+        this.$nextTick(() => {
+            if (this.$refs.searchInput) this.$refs.searchInput.focus();
+        });
+
+        // justDeployed highlight
+        if (this.$route.query.justDeployed) {
+            this.justDeployedId = parseInt(this.$route.query.justDeployed);
+            setTimeout(() => {
+                this.justDeployedId = null;
+                const q = { ...this.$route.query };
+                delete q.justDeployed;
+                this.$router.replace({ query: q });
+            }, 3000);
+        }
+    },
+
+    methods: {
+        // ── Data ─────────────────────────────────────────────────────────────
+        loadAssets() {
+            this.loading = true;
+            this.error = null;
+            this.$root.getSocket().emit("listInventoryAssets", {}, (res) => {
+                this.loading = false;
+                if (res.ok) {
+                    this.assets = res.data || [];
+                } else {
+                    this.error = res.msg || this.$t("Failed to load inventory.");
+                }
+            });
+        },
+        loadGroupsAndTags() {
+            // Groups: derived from monitorList
+            this.availableGroups = Object.values(this.$root.monitorList || {}).filter(m => m.type === 'group');
+            // Tags: fetch via socket
+            this.$root.getSocket().emit("getTags", (res) => {
+                if (res.ok) {
+                    this.availableTags = res.tags || [];
+                }
+            });
+        },
+
+        // ── Quick Register ────────────────────────────────────────────────────
+        openQuickAdd() {
+            this.showQuickAdd = true;
+        },
+        closeQuickAdd() {
+            this.showQuickAdd = false;
+            this.lastAddedName = null;
+        },
+        onQuickAddTypeChange() {
+            if (this.quickAdd.monitor_type === "http" && !this.quickAdd.hostname) {
+                this.quickAdd.hostname = "http://";
+            }
+            if (this.quickAdd.monitor_type !== "manual" && (!this.quickAdd.friendly_name || this.quickAdd.friendly_name === "")) {
+                this.quickAdd.friendly_name = "172.16.10.";
+            } else if (this.quickAdd.monitor_type === "manual" && this.quickAdd.friendly_name && this.quickAdd.friendly_name.startsWith("172.16.10.")) {
+                this.quickAdd.friendly_name = "";
+            }
+        },
+        onEditTypeChange() {
+            if (this.editModal.data.monitor_type === "http" && (!this.editModal.data.hostname || this.editModal.data.hostname === "https://")) {
+                this.editModal.data.hostname = "http://";
+            }
+            if (this.editModal.data.monitor_type !== "manual" && (!this.editModal.data.friendly_name || this.editModal.data.friendly_name === "")) {
+                this.editModal.data.friendly_name = "172.16.10.";
+            } else if (this.editModal.data.monitor_type === "manual" && this.editModal.data.friendly_name && this.editModal.data.friendly_name.startsWith("172.16.10.")) {
+                this.editModal.data.friendly_name = "";
+            }
+        },
+        onQuickAddGroupChange() {
+            if (this.quickAdd.group) {
+                const groupName = this.quickAdd.group.name;
+                const matchingTag = this.availableTags.find(t => t.name === groupName);
+                if (matchingTag) {
+                    this.quickAdd.tag = matchingTag;
+                }
+            } else {
+                this.quickAdd.tag = null;
+            }
+        },
+        onEditGroupChange() {
+            if (this.editModal.data.group) {
+                const groupName = this.editModal.data.group.name;
+                const matchingTag = this.availableTags.find(t => t.name === groupName);
+                if (matchingTag) {
+                    this.editModal.data.tag = matchingTag;
+                }
+            } else {
+                this.editModal.data.tag = null;
+            }
+        },
+        handleIpInput(event, formName) {
+            const form = formName === 'quickAdd' ? this.quickAdd : this.editModal.data;
+            if (form.monitor_type === 'manual') return;
+
+            let val = event.target.value;
+
+            // If the length is less than the prefix length (10), they deleted part of the prefix!
+            if (val.length < 10) {
+                if (formName === 'quickAdd') this.quickAddDeletedPrefix = true;
+                else this.editModalDeletedPrefix = true;
+                return;
+            }
+
+            const deletedPrefix = formName === 'quickAdd' ? this.quickAddDeletedPrefix : this.editModalDeletedPrefix;
+
+            // If they have intentionally deleted the prefix, let them type freely without prefixing
+            if (deletedPrefix) return;
+
+            if (!val.startsWith("172.16.10.")) {
+                if (!val.startsWith("172")) {
+                    form.friendly_name = "172.16.10." + val;
+                }
+            }
+        },
+        handleIpFocus(event, formName) {
+            const form = formName === 'quickAdd' ? this.quickAdd : this.editModal.data;
+            if (form.monitor_type === 'manual') return;
+
+            let val = event.target.value;
+            if (!val || val.trim() === "") {
+                form.friendly_name = "172.16.10.";
+                if (formName === 'quickAdd') this.quickAddDeletedPrefix = false;
+                else this.editModalDeletedPrefix = false;
+            } else if (!val.startsWith("172.16.10.")) {
+                // If they focus on a non-172.16.10. IP, disable prefixing so they can edit it freely
+                if (formName === 'quickAdd') this.quickAddDeletedPrefix = true;
+                else this.editModalDeletedPrefix = true;
+            } else {
+                if (formName === 'quickAdd') this.quickAddDeletedPrefix = false;
+                else this.editModalDeletedPrefix = false;
+            }
+        },
+        submitQuickAdd() {
+            this.adding = true;
+            const payload = {
+                // asset_code repurposed as friendly_name for monitor
+                asset_code: this.quickAdd.friendly_name,
+                // device_type repurposed as device_role (physical role in monitor)
+                device_type: this.quickAdd.device_role,
+                mac_address: this.quickAdd.monitor_type === 'manual' ? '' : this.quickAdd.mac_address,
+                // monitor_type + hostname stored in custom_json
+                custom_json: {
+                    monitor_type: this.quickAdd.monitor_type,
+                    hostname: this.quickAdd.monitor_type === 'manual' ? '' : this.quickAdd.hostname,
+                    group_id: this.quickAdd.group ? this.quickAdd.group.id : null,
+                    tag_ids: this.quickAdd.tag ? [this.quickAdd.tag.id] : [],
+                },
+                lifecycle_state: "staging",
+            };
+
+            this.$root.getSocket().emit("createInventoryAsset", payload, (res) => {
+                this.adding = false;
+                if (res.ok) {
+                    // Inline feedback — no toast, keeps scan rhythm
+                    this.lastAddedName = this.quickAdd.friendly_name;
+
+                    // Clear form (keep monitor_type + physical_role as defaults for batch entry)
+                    this.quickAdd.friendly_name = this.quickAdd.monitor_type === "manual" ? "" : "172.16.10.";
+                    this.quickAdd.hostname = this.quickAdd.monitor_type === "http" ? "http://" : "";
+                    this.quickAdd.mac_address = "";
+                    this.quickAdd.group = null;
+                    this.quickAdd.tag = null;
+
+                    // Auto-focus back to Friendly Name for next device
+                    this.$nextTick(() => {
+                        if (this.$refs.inputFriendlyName) this.$refs.inputFriendlyName.focus();
+                    });
+
+                    this.loadAssets();
+                } else {
+                    this.$root.toastError(res.msg);
+                }
+            });
+        },
+
+        // ── Deploy → existing Add Monitor lifecycle ───────────────────────────
+        deployAsset(asset) {
+            // Pass inventoryAssetId; EditMonitor reads the pre-config and applies it.
+            // The actual monitor lifecycle (heartbeat/GIS) starts only after monitor save.
+            this.$router.push(`/add?inventoryAssetId=${asset.id}`);
+        },
+
+        // ── Unbind (now deletes the monitor entirely) ─────────────────────────
+        unbindAsset(asset) {
+            const name = this.getFriendlyName(asset);
+            const msg = `确定要解绑并删除相关的监控项 "${name}" 吗？\n删除后该资产将重置为待部署状态。`;
+            if (confirm(msg)) {
+                if (!asset.current_monitor_id) {
+                    this.$root.toastError("No monitor linked to this asset.");
+                    return;
+                }
+                this.$root.getSocket().emit("deleteMonitor", asset.current_monitor_id, false, (res) => {
+                    if (res.ok) {
+                        this.$root.toastRes(res);
+                        this.loadAssets();
+                    } else {
+                        this.$root.toastError(res.msg);
+                    }
+                });
+            }
+        },
+
+        // ── Search ────────────────────────────────────────────────────────────
+        clearSearch() {
+            this.searchQuery = "";
+            this.$nextTick(() => {
+                if (this.$refs.searchInput) this.$refs.searchInput.focus();
+            });
+        },
+
+        // ── Display Helpers ───────────────────────────────────────────────────
+        _parseConfig(asset) {
+            try {
+                const raw = asset.custom_json;
+                if (!raw) return {};
+                if (typeof raw === "object") return raw;
+                return JSON.parse(raw);
+            } catch { return {}; }
+        },
+        getFriendlyName(asset) {
+            return asset.asset_code || asset.mac_address || `Asset #${asset.id}`;
+        },
+        getAssetTag(asset) {
+            const cfg = this._parseConfig(asset);
+            if (cfg.tag_ids && cfg.tag_ids.length > 0) {
+                return this.availableTags.find(t => t.id === cfg.tag_ids[0]) || null;
+            }
+            return null;
+        },
+        getMonitorType(asset) {
+            return this._parseConfig(asset).monitor_type || "http";
+        },
+        getPhysicalRole(asset) {
+            const role = asset.device_type;
+            if (!role) return "";
+            return this.$t("role_" + role);
+        },
+        getHostname(asset) {
+            return this._parseConfig(asset).hostname || "";
+        },
+
+        // ── Status Dots ───────────────────────────────────────────────────────
+        getStatusDotClass(asset) {
+            if (!["deployed"].includes(asset.lifecycle_state)) return "dot-stock";
+            const s = this.$root.lastHeartbeatList[asset.current_monitor_id]?.status;
+            if (s === 1) return "dot-up";
+            if (s === 0) return "dot-down";
+            return "dot-pending";
+        },
+        getStatusDotTitle(asset) {
+            if (!["deployed"].includes(asset.lifecycle_state)) return this.$t("In Stock");
+            const s = this.$root.lastHeartbeatList[asset.current_monitor_id]?.status;
+            if (s === 1) return this.$t("Online");
+            if (s === 0) return this.$t("Offline");
+            return this.$t("Pending");
+        },
+        getMonitorStatusColor(monitorId) {
+            const s = this.$root.lastHeartbeatList[monitorId]?.status;
+            if (s === 1) return "dot-up";
+            if (s === 0) return "dot-down";
+            return "dot-pending";
+        },
+        formatMac(event, target) {
+            const input = event.target;
+            const startPos = input.selectionStart;
+            let val = input.value;
+            
+            // Allow deleting colon by removing the preceding character if backspacing a colon
+            // but normally the input event already has the new string without the colon.
+            
+            let clean = val.replace(/[^a-fA-F0-9]/g, '').toUpperCase();
+            let formatted = clean.match(/.{1,2}/g)?.join(':')?.substring(0, 17) || '';
+            
+            if (target === 'quickAdd') {
+                this.quickAdd.mac_address = formatted;
+            } else {
+                this.editModal.data.mac_address = formatted;
+            }
+        },
+
+        // ── Edit Modal ──────────────────────────────────────────────────────
+        openEditModal(asset) {
+            const cfg = this._parseConfig(asset);
+            this.editModal.assetId = asset.id;
+
+            // Find selected group from availableGroups
+            const selectedGroup = cfg.group_id 
+                ? this.availableGroups.find(g => g.id === cfg.group_id) || null
+                : null;
+                
+            // Find selected tag from availableTags
+            const selectedTag = (cfg.tag_ids && cfg.tag_ids.length > 0)
+                ? this.availableTags.find(t => t.id === cfg.tag_ids[0]) || null
+                : null;
+
+            this.editModal.data = {
+                friendly_name: asset.asset_code || "",
+                monitor_type: cfg.monitor_type || "http",
+                hostname: cfg.hostname || (cfg.monitor_type === "ping" ? "" : "http://"),
+                mac_address: asset.mac_address || "",
+                device_role: asset.device_type || "",
+                group: selectedGroup,
+                tag: selectedTag,
+            };
+            this.editModal.saving = false;
+            this.editModal.show = true;
+        },
+        closeEditModal() {
+            this.editModal.show = false;
+        },
+        saveEditAsset() {
+            if (!this.editModal.data.friendly_name.trim()) return;
+            this.editModal.saving = true;
+            const payload = {
+                id: this.editModal.assetId,
+                asset_code: this.editModal.data.friendly_name.trim(),
+                device_type: this.editModal.data.device_role,
+                mac_address: this.editModal.data.monitor_type === 'manual' ? '' : this.editModal.data.mac_address,
+                custom_json: {
+                    monitor_type: this.editModal.data.monitor_type,
+                    hostname: this.editModal.data.monitor_type === 'manual' ? '' : this.editModal.data.hostname,
+                    group_id: this.editModal.data.group ? this.editModal.data.group.id : null,
+                    tag_ids: this.editModal.data.tag ? [this.editModal.data.tag.id] : [],
+                },
+            };
+            this.$root.getSocket().emit("updateInventoryAsset", payload, (res) => {
+                this.editModal.saving = false;
+                if (res.ok) {
+                    this.closeEditModal();
+                    this.loadAssets();
+                } else {
+                    this.$root.toastError(res.msg);
+                }
+            });
+        },
+
+        // ── Delete ───────────────────────────────────────────────────────────
+        confirmDeleteAsset(asset) {
+            const name = this.getFriendlyName(asset);
+            const isZh = this.$i18n.locale && this.$i18n.locale.startsWith('zh');
+            const warning = isZh 
+                ? "⚠️ 警告：删除该资产将同时清除地图上的位置标注以及所有关联的监控项目！" 
+                : "⚠️ Warning: Deleting this asset will also remove its map markers and all associated items!";
+            const msg = `${this.$t('deleteAssetMsg')}\n\n${warning}\n\n${name}`;
+            if (confirm(msg)) {
+                this.$root.getSocket().emit("deleteInventoryAsset", asset.id, (res) => {
+                    if (res.ok) {
+                        this.loadAssets();
+                    } else {
+                        this.$root.toastError(res.msg);
+                    }
+                });
+            }
+        },
+    },
+};
+</script>
+
+<style lang="scss" scoped>
+@import "../assets/vars.scss";
+
+/* ── Layout ─────────────────────────────────────────────────────────────── */
+.inventory-center {
+    max-width: 1400px;
+}
+
+/* ── Compact VueMultiselect (matches form-select-sm height) ─────────────── */
+:deep(.inv-multiselect-sm) {
+    .multiselect__tags {
+        min-height: 31px;
+        padding: 3px 30px 3px 8px;
+        border-radius: 4px;
+        font-size: 13px;
+    }
+    .multiselect__placeholder,
+    .multiselect__single,
+    .multiselect__input {
+        font-size: 13px;
+        margin: 0;
+        padding: 0;
+        line-height: 22px;
+    }
+    .multiselect__select {
+        height: 31px;
+    }
+    .multiselect__option {
+        min-height: 32px;
+        padding: 6px 12px;
+        font-size: 13px;
+    }
+    .multiselect__tag {
+        font-size: 12px;
+        padding: 2px 20px 2px 8px;
+        margin-bottom: 2px;
+    }
+}
+
+/* ── Register Panel ─────────────────────────────────────────────────────── */
+.register-panel {
+    border: 1px solid rgba(var(--bs-primary-rgb), 0.35);
+    border-radius: 8px;
+    overflow: hidden;
+}
+.register-panel-header {
+    background: rgba(var(--bs-primary-rgb), 0.08);
+    border-bottom: 1px solid rgba(var(--bs-primary-rgb), 0.2);
+    padding: 8px 14px;
+    font-size: 13px;
+}
+.register-panel-body {
+    padding: 12px 14px 14px;
+}
+.register-feedback {
+    font-size: 13px;
+    padding: 6px 10px;
+    background: rgba(40, 167, 69, 0.08);
+    border: 1px solid rgba(40, 167, 69, 0.25);
+    border-radius: 5px;
+    color: #198754;
+}
+
+/* ── Table ─────────────────────────────────────────────────────────────── */
+.inv-table {
+    font-size: 13px;
+}
+.inv-table th {
+    font-size: 11px;
+    text-transform: uppercase;
+    letter-spacing: 0.03em;
+    color: var(--bs-secondary);
+    padding: 6px 8px;
+    border-bottom-width: 1px;
+    white-space: nowrap;
+}
+.inv-table td {
+    padding: 5px 8px;
+    vertical-align: middle;
+}
+.inv-table tbody tr:hover {
+    background: rgba(var(--bs-primary-rgb), 0.04);
+}
+
+/* ── Type Badge ─────────────────────────────────────────────────────────── */
+.type-badge {
+    display: inline-block;
+    padding: 1px 7px;
+    border-radius: 3px;
+    font-size: 11px;
+    font-family: monospace;
+    font-weight: 600;
+    text-transform: uppercase;
+    background: rgba(var(--bs-dark-rgb), 0.08);
+    color: var(--bs-body-color);
+    border: 1px solid rgba(var(--bs-dark-rgb), 0.12);
+}
+.dark .type-badge {
+    background: rgba(255,255,255,0.08);
+    border-color: rgba(255,255,255,0.12);
+}
+.type-badge.type-http {
+    background: rgba(34, 197, 94, 0.15);
+    color: #22c55e;
+    border-color: rgba(34, 197, 94, 0.3);
+}
+.dark .type-badge.type-http {
+    background: rgba(34, 197, 94, 0.2);
+    color: #4ade80;
+    border-color: rgba(34, 197, 94, 0.4);
+}
+.type-badge.type-ping {
+    background: rgba(59, 130, 246, 0.15);
+    color: #3b82f6;
+    border-color: rgba(59, 130, 246, 0.3);
+}
+.dark .type-badge.type-ping {
+    background: rgba(59, 130, 246, 0.2);
+    color: #60a5fa;
+    border-color: rgba(59, 130, 246, 0.4);
+}
+.type-badge.type-tcp {
+    background: rgba(236, 72, 153, 0.15);
+    color: #ec4899;
+    border-color: rgba(236, 72, 153, 0.3);
+}
+.dark .type-badge.type-tcp {
+    background: rgba(236, 72, 153, 0.2);
+    color: #f472b6;
+    border-color: rgba(236, 72, 153, 0.4);
+}
+.type-badge.type-dns {
+    background: rgba(245, 158, 11, 0.15);
+    color: #d97706;
+    border-color: rgba(245, 158, 11, 0.3);
+}
+.dark .type-badge.type-dns {
+    background: rgba(245, 158, 11, 0.2);
+    color: #fbbf24;
+    border-color: rgba(245, 158, 11, 0.4);
+}
+.type-badge.type-snmp {
+    background: rgba(139, 92, 246, 0.15);
+    color: #8b5cf6;
+    border-color: rgba(139, 92, 246, 0.3);
+}
+.dark .type-badge.type-snmp {
+    background: rgba(139, 92, 246, 0.2);
+    color: #a78bfa;
+    border-color: rgba(139, 92, 246, 0.4);
+}
+.type-badge.type-manual {
+    background: rgba(107, 114, 128, 0.15);
+    color: #6b7280;
+    border-color: rgba(107, 114, 128, 0.3);
+}
+.dark .type-badge.type-manual {
+    background: rgba(107, 114, 128, 0.2);
+    color: #9ca3af;
+    border-color: rgba(107, 114, 128, 0.4);
+}
+
+/* ── Status Dots ─────────────────────────────────────────────────────────── */
+.status-dot {
+    display: inline-block;
+    width: 9px;
+    height: 9px;
+    border-radius: 50%;
+}
+.status-dot-sm {
+    display: inline-block;
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+}
+.dot-up      { background-color: #28a745; box-shadow: 0 0 4px #28a745; }
+.dot-down    { background-color: #dc3545; box-shadow: 0 0 4px #dc3545; }
+.dot-pending { background-color: #ffc107; }
+.dot-stock   { background-color: #adb5bd; }
+
+/* ── Deploy Highlight ───────────────────────────────────────────────────── */
+@keyframes highlightFade {
+    0%   { background-color: rgba(40, 167, 69, 0.25); }
+    100% { background-color: transparent; }
+}
+.just-deployed-highlight {
+    animation: highlightFade 3s ease-out forwards;
+}
+
+/* ── Edit Modal ─────────────────────────────────────────────────────────── */
+.modal-backdrop-inv {
+    position: fixed;
+    inset: 0;
+    background: rgba(0, 0, 0, 0.55);
+    z-index: 1050;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    backdrop-filter: blur(4px);
+}
+.modal-box-inv {
+    background: var(--bs-body-bg, #fff);
+    border: 1px solid rgba(var(--bs-border-color-rgb, 0,0,0), 0.15);
+    border-radius: 10px;
+    width: 640px;
+    max-width: 95vw;
+    display: flex;
+    flex-direction: column;
+    animation: modalSlideIn 0.18s ease-out;
+
+    .dark & {
+        background-color: $dark-bg !important;
+        border-color: $dark-border-color !important;
+        color: $dark-font-color !important;
+    }
+}
+@keyframes modalSlideIn {
+    from { opacity: 0; transform: translateY(-16px); }
+    to   { opacity: 1; transform: translateY(0); }
+}
+.modal-box-header {
+    padding: 12px 16px;
+    border-bottom: 1px solid rgba(var(--bs-border-color-rgb, 0,0,0), 0.12);
+    font-size: 14px;
+
+    .dark & {
+        border-bottom-color: $dark-border-color !important;
+    }
+}
+.modal-box-body {
+    padding: 16px;
+}
+.modal-box-footer {
+    padding: 10px 16px;
+    border-top: 1px solid rgba(var(--bs-border-color-rgb, 0,0,0), 0.12);
+
+    .dark & {
+        border-top-color: $dark-border-color !important;
+    }
+}
+/* ── Region Filter ───────────────────────────────────────────────────────── */
+.region-filter-wrapper {
+    display: flex;
+    align-items: center;
+}
+.region-filter-select {
+    min-width: 120px;
+    max-width: 180px;
+    font-size: 13px;
+    height: 31px;
+    padding-top: 3px;
+    padding-bottom: 3px;
+    cursor: pointer;
+    border-color: rgba(var(--bs-border-color-rgb, 0,0,0), 0.2);
+
+    &:focus {
+        border-color: rgba(var(--bs-primary-rgb), 0.6);
+        box-shadow: 0 0 0 2px rgba(var(--bs-primary-rgb), 0.15);
+    }
+}
+.search-wrapper {
+    display: flex;
+    align-items: center;
+    position: relative;
+    flex: 0 0 auto;
+    min-width: 0;
+    width: 240px;
+    margin-left: auto;
+    order: 1;
+
+    form {
+        width: 100%;
+    }
+}
+.search-icon {
+    position: absolute;
+    right: 10px;
+    color: #c0c0c0;
+    cursor: pointer;
+    transition: all ease-in-out 0.1s;
+    z-index: 1;
+
+    &:hover {
+        opacity: 0.5;
+    }
+}
+.search-input {
+    width: 100%;
+    padding-right: 30px;
+    transition: none !important;
+
+    &:focus {
+        border-color: $dark-border-color !important;
+        box-shadow: none !important;
+    }
+}
+
+/* ── Filter Pills Style (Matching Dashboard Filter UI) ──────────────────── */
+.btn-outline-normal {
+    padding: 4px 12px;
+    border: 1px solid #ced4da;
+    border-radius: 25px;
+    background-color: transparent;
+    color: #495057;
+    transition: all ease-in-out 0.15s;
+
+    .dark & {
+        color: $dark-font-color;
+        border: 1px solid $dark-font-color2;
+    }
+
+    &:hover {
+        background-color: rgba(0, 0, 0, 0.05);
+        color: #212529;
+
+        .dark & {
+            background-color: rgba(255, 255, 255, 0.05);
+            color: white;
+        }
+    }
+}
+
+.btn-check:checked + .btn-outline-normal {
+    background-color: $highlight-white;
+    border-color: $highlight !important;
+    color: #212529 !important;
+    font-weight: 600;
+
+    .dark & {
+        background-color: $dark-font-color2 !important;
+        border-color: $dark-font-color2 !important;
+        color: $dark-font-color !important;
+    }
+}
+</style>

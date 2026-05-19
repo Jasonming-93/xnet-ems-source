@@ -42,31 +42,6 @@
             <!-- 占位符，保持对齐 -->
         </div>
 
-        <!-- 第二行：状态与 MAC 地址 -->
-        <div class="col-md-6 mt-3">
-            <label for="physical-status" class="form-label w-100 text-center">{{ $t("physicalStatus") }}</label>
-            <select
-                id="physical-status"
-                v-model="localMonitor.physicalStatus"
-                class="form-select"
-            >
-                <option :value="null">— {{ $t("None") }} —</option>
-                <option value="pending-deploy">{{ $t("statusPendingDeploy") }}</option>
-                <option value="normal">{{ $t("statusNormal") }}</option>
-                <option value="fault">{{ $t("statusFault") }}</option>
-            </select>
-        </div>
-
-        <div class="col-md-6 mt-3">
-            <label for="mac-address" class="form-label w-100 text-center">{{ $t("macAddress") }}</label>
-            <input
-                id="mac-address"
-                v-model="localMonitor.macAddress"
-                type="text"
-                class="form-control"
-                :placeholder="$t('macAddress')"
-            />
-        </div>
     </div>
 </template>
 

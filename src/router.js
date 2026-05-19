@@ -12,6 +12,7 @@ const Settings = () => import("./pages/Settings.vue");
 import Setup from "./pages/Setup.vue";
 import StatusPage from "./pages/StatusPage.vue";
 import Entry from "./pages/Entry.vue";
+const InventoryCenter = () => import("./pages/InventoryCenter.vue");
 import ManageStatusPage from "./pages/ManageStatusPage.vue";
 import AddStatusPage from "./pages/AddStatusPage.vue";
 import NotFound from "./pages/NotFound.vue";
@@ -83,6 +84,10 @@ const routes = [
                     {
                         path: "/list",
                         component: List,
+                    },
+                    {
+                        path: "/inventory",
+                        component: InventoryCenter,
                     },
                     {
                         path: "/settings",

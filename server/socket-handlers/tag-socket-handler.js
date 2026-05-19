@@ -66,7 +66,11 @@ function tagSocketHandler(socket, { checkLogin, server }) {
     socket.on("addMonitorTag", async (tagID, monitorID, value, callback) => {
         try {
             checkLogin(socket);
-            await R.exec("INSERT INTO monitor_tag (tag_id, monitor_id, value) VALUES (?, ?, ?)", [tagID, monitorID, value]);
+            const val = (value === undefined || value === "") ? null : value;
+            const exists = await R.getCell("SELECT 1 FROM monitor_tag WHERE tag_id = ? AND monitor_id = ? AND value IS ?", [tagID, monitorID, val]);
+            if (!exists) {
+                await R.exec("INSERT INTO monitor_tag (tag_id, monitor_id, value) VALUES (?, ?, ?)", [tagID, monitorID, val]);
+            }
             await server.sendUpdateMonitorIntoList(socket, monitorID);
             callback({ ok: true, msg: "successAdded", msgi18n: true });
         } catch (e) {

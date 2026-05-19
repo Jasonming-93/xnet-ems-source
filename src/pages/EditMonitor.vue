@@ -148,7 +148,7 @@
 
                             <!-- Friendly Name -->
                             <div class="my-3">
-                                <label for="name" class="form-label">{{ $t("Friendly Name") }}</label>
+                                <label for="name" class="form-label">{{ ['group', 'manual'].includes(monitor.type) ? $t("Friendly Name") : $t("Intranet IP") }}</label>
                                 <input
                                     id="name"
                                     v-model="monitor.name"
@@ -170,7 +170,7 @@
                                 "
                                 class="my-3"
                             >
-                                <label for="url" class="form-label">{{ $t("URL") }}</label>
+                                <label for="url" class="form-label">{{ $t("Extranet IP") }}</label>
                                 <input
                                     id="url"
                                     v-model="monitor.url"
@@ -179,28 +179,28 @@
                                     :pattern="monitor.type !== 'websocket-upgrade' ? 'https?://.+' : 'wss?://.+'"
                                     required
                                     data-testid="url-input"
-                                />
-                            </div>
+                                  />
+                              </div>
 
-                            <!-- Hostname -->
-                            <!-- TCP Port / Ping / DNS / Steam / MQTT / Radius / Tailscale Ping / SNMP / SMTP / SIP Options only -->
-                            <div
-                                v-if="
-                                    monitor.type === 'port' ||
-                                    monitor.type === 'ping' ||
-                                    monitor.type === 'dns' ||
-                                    monitor.type === 'steam' ||
-                                    monitor.type === 'gamedig' ||
-                                    monitor.type === 'mqtt' ||
-                                    monitor.type === 'radius' ||
-                                    monitor.type === 'tailscale-ping' ||
-                                    monitor.type === 'smtp' ||
-                                    monitor.type === 'snmp' ||
-                                    monitor.type === 'sip-options'
-                                "
-                                class="my-3"
-                            >
-                                <label for="hostname" class="form-label">{{ $t("Hostname") }}</label>
+                              <!-- Hostname -->
+                              <!-- TCP Port / Ping / DNS / Steam / MQTT / Radius / Tailscale Ping / SNMP / SMTP / SIP Options only -->
+                              <div
+                                  v-if="
+                                      monitor.type === 'port' ||
+                                      monitor.type === 'ping' ||
+                                      monitor.type === 'dns' ||
+                                      monitor.type === 'steam' ||
+                                      monitor.type === 'gamedig' ||
+                                      monitor.type === 'mqtt' ||
+                                      monitor.type === 'radius' ||
+                                      monitor.type === 'tailscale-ping' ||
+                                      monitor.type === 'smtp' ||
+                                      monitor.type === 'snmp' ||
+                                      monitor.type === 'sip-options'
+                                  "
+                                  class="my-3"
+                              >
+                                  <label for="hostname" class="form-label">{{ $t("Extranet IP") }}</label>
                                 <input
                                     id="hostname"
                                     v-model="monitor.hostname"
@@ -220,21 +220,39 @@
 
                             <!-- X-NET 扩展资产信息区域：统一包裹在背景边框内 -->
                             <div v-if="monitor.type !== 'group'" class="xnet-asset-container p-3 my-3">
+                                <!-- Link Physical Asset from Inventory (Add mode only, optional) -->
+                                <div v-if="isAdd" class="mb-3 pb-3" style="border-bottom: 1px dashed rgba(var(--bs-primary-rgb), 0.2);">
+                                    <label class="form-label text-reset d-flex justify-content-between align-items-center w-100" style="font-size: 12px; letter-spacing: 0.04em;">
+                                        <span>{{ $t('Link from Inventory') || 'LINK PHYSICAL ASSET (OPTIONAL)' }}</span>
+                                        <span v-if="unassignedCount !== null" class="text-secondary">
+                                            (未部署/在库: {{ unassignedCount }})
+                                        </span>
+                                    </label>
+                                    <InventoryPickerPanel
+                                        ref="inventoryPicker"
+                                        @asset-selected="onInventoryAssetSelected"
+                                        @asset-cleared="onInventoryAssetCleared"
+                                        @unassigned-count="unassignedCount = $event"
+                                    />
+                                </div>
+
                                 <PhysicalAssetForm v-model="monitor" />
                                 <PPPoEForm v-model="monitor" />
                                 <TopologyRelationForm v-model="monitor" :monitorList="$root.monitorList" />
-                                <GeoLocationForm v-model="monitor" />
 
-                                <!-- Link Physical Asset from Inventory (Add mode only, optional) -->
-                                <div v-if="isAdd" class="mt-3 pt-3" style="border-top: 1px dashed rgba(var(--bs-primary-rgb), 0.2);">
-                                    <label class="form-label text-muted" style="font-size: 12px; letter-spacing: 0.04em;">
-                                        {{ $t('Link from Inventory') || 'LINK PHYSICAL ASSET (OPTIONAL)' }}
-                                    </label>
-                                    <InventoryPickerPanel
-                                        @asset-selected="onInventoryAssetSelected"
-                                        @asset-cleared="onInventoryAssetCleared"
-                                    />
+                                <div class="row g-3 mt-1">
+                                    <div class="col-12">
+                                        <input
+                                            id="mac-address"
+                                            v-model="monitor.macAddress"
+                                            type="text"
+                                            class="form-control"
+                                            :placeholder="$t('macAddress')"
+                                        />
+                                    </div>
                                 </div>
+
+                                <GeoLocationForm v-model="monitor" />
                             </div>
 
                             <!-- Manual Status switcher -->
@@ -1311,7 +1329,7 @@ const pushTokenLength = 32;
 
 const defaultValueList = {
     http: {
-        url: "https://",
+        url: "http://",
         accepted_statuscodes: ["200-299"],
     },
     "websocket-upgrade": {
@@ -1428,6 +1446,7 @@ export default {
 
     data() {
         return {
+            unassignedCount: null,
             activeTab: "general",
             minInterval: MIN_INTERVAL_SECOND,
             maxInterval: MAX_INTERVAL_SECOND,
@@ -1721,6 +1740,29 @@ export default {
 
         "$route.fullPath"() {
             this.init();
+        },
+
+        "monitor.device_role"(newVal) {
+            const manualRoles = ['router', 'standard_switch', 'ring_switch', 'power_node', 'ats_power_node', 'starlink'];
+            if (manualRoles.includes(newVal)) {
+                this.monitor.type = 'manual';
+            }
+        },
+
+        "monitor.parent"(newVal) {
+            if (newVal) {
+                let groupName = null;
+                if (newVal === -1) {
+                    groupName = this.draftGroupName;
+                } else {
+                    const group = this.sortedGroupMonitorList.find(g => g.id === newVal);
+                    groupName = group ? group.name : null;
+                }
+
+                if (groupName && this.$refs.tagsManager) {
+                    this.$refs.tagsManager.autoAddTagByName(groupName);
+                }
+            }
         },
 
         "monitor.interval"(value, oldValue) {
@@ -2031,6 +2073,17 @@ export default {
                         this.monitor.notificationIDList[this.$root.notificationList[i].id] = true;
                     }
                 }
+
+                if (this.$route.query.inventoryAssetId) {
+                    this.$root.getSocket().emit("getInventoryAsset", parseInt(this.$route.query.inventoryAssetId), (res) => {
+                        if (res.ok && res.data) {
+                            if (this.$refs.inventoryPicker) {
+                                this.$refs.inventoryPicker.selected = res.data;
+                            }
+                            this.onInventoryAssetSelected(res.data);
+                        }
+                    });
+                }
             } else if (this.isEdit || this.isClone) {
                 this.$root.getSocket().emit("getMonitor", this.$route.params.id, (res) => {
                     if (res.ok) {
@@ -2206,17 +2259,21 @@ export default {
 
                         // ─── Inventory Auto-Bind ───────────────────────────────────────────
                         // If user selected an inventory asset, bind the new monitor to it.
-                        // This is fire-and-forget; a failure here must never block navigation.
+                        // We await this to ensure the lifecycle_state is updated to 'deployed'
+                        // before the router pushes to /inventory and triggers loadAssets().
                         if (this.inventoryAssetId) {
-                            this.$root.getSocket().emit(
-                                "bindInventoryAsset",
-                                { id: this.inventoryAssetId, monitor_id: res.monitorID },
-                                (bindRes) => {
-                                    if (!bindRes.ok) {
-                                        console.warn("[Inventory] Auto-bind failed:", bindRes.msg);
+                            await new Promise((resolve) => {
+                                this.$root.getSocket().emit(
+                                    "bindInventoryAsset",
+                                    { id: this.inventoryAssetId, monitor_id: res.monitorID },
+                                    (bindRes) => {
+                                        if (!bindRes.ok) {
+                                            console.warn("[Inventory] Auto-bind failed:", bindRes.msg);
+                                        }
+                                        resolve();
                                     }
-                                }
-                            );
+                                );
+                            });
                         }
                         // ──────────────────────────────────────────────────────────────────
 
@@ -2232,7 +2289,10 @@ export default {
                             this.$root.toastSuccess(
                                 this.$t("Auto-created Status Page for this group.") + " → " + spUrl
                             );
-                            this.$router.push("/dashboard/" + res.monitorID);
+                        }
+                        
+                        if (this.$route.query.inventoryAssetId) {
+                            this.$router.push(`/inventory?justDeployed=${this.$route.query.inventoryAssetId}`);
                         } else {
                             this.$router.push("/dashboard/" + res.monitorID);
                         }
@@ -2252,6 +2312,14 @@ export default {
                     this.processing = false;
                     this.$root.toastRes(res);
                     this.init();
+
+                    // If a Status Page was auto-created for this Group Monitor, notify the user
+                    if (res.ok && res.statusPageSlug) {
+                        const spUrl = "/status/" + res.statusPageSlug;
+                        this.$root.toastSuccess(
+                            this.$t("Auto-created Status Page for this group.") + " → " + spUrl
+                        );
+                    }
 
                     // Start the new parent monitor after edit is done
                     if (createdNewParent) {
@@ -2396,38 +2464,98 @@ export default {
 
         /**
          * Called when an inventory asset is selected in the picker.
-         * Auto-fills hostname, name, and physical asset fields from the asset.
+         *
+         * Reads the Pre-configured Monitor Pool fields stored in the asset and
+         * applies them to the monitor form. The fields are:
+         *   asset.asset_code        → monitor.name  (friendly_name)
+         *   custom_json.monitor_type → monitor.type
+         *   custom_json.hostname     → monitor.hostname / monitor.url
+         *   asset.device_type        → monitor.device_role (Physical Role)
+         *   asset.mac_address        → monitor.macAddress (physical ID)
+         *
+         * GIS, heartbeat, and realtime chains are NOT touched here.
+         * They start only after the monitor is saved via the normal lifecycle.
          * @param {object} asset Inventory asset object
-         * @returns {void}
          */
         onInventoryAssetSelected(asset) {
             this.inventoryAssetId = asset.id;
-            // Auto-fill hostname/IP from MAC or serial if no hostname yet
-            if (!this.monitor.hostname && asset.mac_address) {
-                this.monitor.hostname = asset.mac_address;
+
+            // ── Parse pre-config from custom_json ────────────────────────────
+            let preConfig = {};
+            try {
+                const raw = asset.custom_json;
+                if (raw && typeof raw === "object") {
+                    preConfig = raw;
+                } else if (raw && typeof raw === "string") {
+                    preConfig = JSON.parse(raw);
+                }
+            } catch { /* ignore */ }
+
+            // 1. Apply Monitor Type (pre-configured in inventory)
+            if (preConfig.monitor_type) {
+                this.monitor.type = preConfig.monitor_type;
             }
-            
-            // Auto-fill physical asset fields
-            if (asset.mac_address) {
+
+            // 2. Apply Friendly Name (asset_code repurposed as friendly_name)
+            if (!this.monitor.name) {
+                this.monitor.name = asset.asset_code || asset.mac_address || "";
+            }
+
+            // 3. Apply Hostname / URL (pre-configured in inventory)
+            if (preConfig.hostname) {
+                const h = preConfig.hostname;
+                if (!this.monitor.hostname) {
+                    this.monitor.hostname = h;
+                }
+                // For HTTP-type monitors, fill the url field.
+                // We must also override bare placeholder defaults ("https://", "wss://")
+                // that the monitor.type watcher fills in before we get here.
+                const urlPlaceholders = ["https://", "http://", "wss://", ""];
+                const urlIsPlaceholder = !this.monitor.url || urlPlaceholders.includes(this.monitor.url);
+                if (urlIsPlaceholder && (preConfig.monitor_type === "http" || h.startsWith("http"))) {
+                    this.monitor.url = h.startsWith("http") ? h : `http://${h}`;
+                }
+            }
+
+            // 4. Apply Physical Role (device_type mapped to monitor.device_role)
+            if (asset.device_type) {
+                this.monitor.device_role = asset.device_type;
+            }
+
+            // 5. MAC address → physical asset identifier (existing field, unchanged)
+            if (asset.mac_address && !this.monitor.macAddress) {
                 this.monitor.macAddress = asset.mac_address;
             }
-            if (asset.lifecycle_state === 'inventory' || asset.lifecycle_state === 'staging') {
-                this.monitor.physicalStatus = 'pending-deploy';
+
+            // 6. Region (group_id) → monitor.parent (区域 → 父组)
+            if (preConfig.group_id && !this.monitor.parent) {
+                if (this.$root.monitorList && this.$root.monitorList[preConfig.group_id]) {
+                    this.monitor.parent = preConfig.group_id;
+                } else {
+                    console.warn(`[Inventory] Pre-configured group ${preConfig.group_id} no longer exists. Skipping assignment.`);
+                }
             }
-            
-            // Auto-generate recommended name
-            if (!this.monitor.name) {
-                const parts = [];
-                if (asset.vendor) parts.push(asset.vendor);
-                if (asset.device_model) parts.push(asset.device_model);
-                if (parts.length === 0 && asset.asset_code) parts.push(asset.asset_code);
-                
-                // Add MAC or SN tail to ensure uniqueness
-                const tail = asset.mac_address ? asset.mac_address.slice(-5).replace(/:/g, '') : 
-                            (asset.serial_number ? asset.serial_number.slice(-4) : '');
-                if (tail) parts.push(tail);
-                
-                this.monitor.name = parts.join('-').toUpperCase();
+
+            // 7. Tags (tag_ids) → pre-fill TagsManager
+            if (preConfig.tag_ids && preConfig.tag_ids.length > 0 && this.$refs.tagsManager) {
+                this.$root.getSocket().emit("getTags", (res) => {
+                    if (res.ok && res.tags) {
+                        const matchedTags = res.tags.filter(t => preConfig.tag_ids.includes(t.id));
+                        for (const tag of matchedTags) {
+                            // Only add if not already present
+                            const alreadyAdded = this.$refs.tagsManager.newTags.some(nt => nt.id === tag.id);
+                            if (!alreadyAdded) {
+                                this.$refs.tagsManager.newTags.push({
+                                    id: tag.id,
+                                    name: tag.name,
+                                    color: tag.color,
+                                    value: "",
+                                    new: true,
+                                });
+                            }
+                        }
+                    }
+                });
             }
         },
 

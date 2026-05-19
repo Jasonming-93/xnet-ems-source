@@ -179,6 +179,90 @@ class InventoryAssetService {
         await logAudit(bean.id, "lifecycle_change", beforeState, bean.export(), operator, ip);
         return bean;
     }
+
+    static async deleteAsset(inventoryId, operator = null, ip = null) {
+        let bean = await R.findOne("inventory_assets", " id = ? ", [inventoryId]);
+        if (!bean) throw new Error("Inventory asset not found");
+
+        const beforeState = bean.export();
+        
+        if (bean.current_monitor_id) {
+            const Monitor = require("../model/monitor");
+            try {
+                await Monitor.deleteMonitor(bean.current_monitor_id, operator ? parseInt(operator) : null);
+            } catch (err) {
+                log.error("inventory", "Failed to delete linked monitor during asset deletion: " + err.message);
+            }
+        }
+
+        await R.trash(bean);
+        await logAudit(inventoryId, "delete", beforeState, null, operator, ip);
+        return true;
+    }
+
+    /**
+     * Called automatically when the linked monitor is deleted.
+     * Finds the inventory asset bound to this monitor and reverts it to staging.
+     * Never throws — failure is silent to avoid blocking monitor deletion flow.
+     */
+    static async unbindMonitorByMonitorId(monitorId, operator = null, ip = null) {
+        try {
+            let bean = await R.findOne("inventory_assets", " current_monitor_id = ? ", [monitorId]);
+            if (!bean) return null; // No asset linked — nothing to do
+
+            const beforeState = bean.export();
+            bean.current_monitor_id = null;
+            // Revert lifecycle to staging so the asset can be redeployed
+            if (bean.lifecycle_state === "deployed" || bean.lifecycle_state === "maintenance") {
+                bean.lifecycle_state = "staging";
+            }
+            bean.updated_at = R.isoDateTimeMillis(new Date());
+            await R.store(bean);
+            await logAudit(bean.id, "auto_unbind_monitor_deleted", beforeState, bean.export(), operator || "system", ip);
+            return bean;
+        } catch (e) {
+            // Log but never throw — monitor deletion must not be blocked by inventory errors
+            log.error("inventory", `unbindMonitorByMonitorId failed for monitor ${monitorId}: ${e.message}`);
+            return null;
+        }
+    }
+    /**
+     * When an operator edits a deployed monitor's URL/hostname/type, sync the
+     * corresponding fields back into the linked inventory asset's custom_json.
+     * Never throws — failure is silent to avoid blocking monitor save flow.
+     */
+    static async syncFromMonitor(monitorId, monitorData, operator = null, ip = null) {
+        try {
+            let bean = await R.findOne("inventory_assets", " current_monitor_id = ? ", [monitorId]);
+            if (!bean) return null;
+
+            const isHttp = ["http", "keyword", "real-browser", "websocket-upgrade"].includes(monitorData.type);
+            const hostname = isHttp
+                ? (monitorData.url || monitorData.hostname || "")
+                : (monitorData.hostname || "");
+
+            let cfg = {};
+            try {
+                const raw = bean.custom_json;
+                if (raw && typeof raw === "object") cfg = raw;
+                else if (raw && typeof raw === "string") cfg = JSON.parse(raw);
+            } catch { /* ignore */ }
+
+            if (monitorData.type) cfg.monitor_type = monitorData.type;
+            if (hostname) cfg.hostname = hostname;
+
+            const beforeState = bean.export();
+            bean.custom_json = JSON.stringify(cfg);
+            if (monitorData.name) bean.asset_code = monitorData.name;
+            bean.updated_at = R.isoDateTimeMillis(new Date());
+            await R.store(bean);
+            await logAudit(bean.id, "sync_from_monitor_edit", beforeState, bean.export(), operator || "system", ip);
+            return bean;
+        } catch (e) {
+            log.error("inventory", `syncFromMonitor failed for monitor ${monitorId}: ${e.message}`);
+            return null;
+        }
+    }
 }
 
 module.exports = InventoryAssetService;

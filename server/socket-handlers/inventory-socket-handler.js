@@ -77,6 +77,27 @@ function inventorySocketHandler(socket, server, io, { checkLogin }) {
             callback({ ok: false, msg: e.message });
         }
     });
+    // ── DELETE ──────────────────────────────────────────────────────────────
+    socket.on("deleteInventoryAsset", async (id, callback) => {
+        try {
+            checkLogin(socket);
+            if (!id) return callback({ ok: false, msg: "id is required" });
+
+            const asset = await R.findOne("inventory_assets", " id = ? ", [id]);
+            const monitorID = asset?.current_monitor_id;
+
+            await InventoryAssetService.deleteAsset(id, String(socket.userID));
+
+            if (monitorID) {
+                await server.sendDeleteMonitorFromList(socket, monitorID);
+            }
+
+            callback({ ok: true });
+        } catch (e) {
+            log.error("inventory", e);
+            callback({ ok: false, msg: e.message });
+        }
+    });
 
     // ── BIND (link monitor to inventory) ────────────────────────────────────
     socket.on("bindInventoryAsset", async (data, callback) => {

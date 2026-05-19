@@ -230,6 +230,16 @@ export default {
                     if (typeof window !== "undefined" && window.__XNET_DEBUG__) {
                         window.__XNET_DEBUG__.runtime = () => LongRunObserver.runtime();
                     }
+
+                    // ─── [Group Lifecycle] 首次加载后静默补建历史遗留状态页 ───
+                    // 对所有已存在但缺少状态页的 Group Monitor（如 "1233"）自动补建。
+                    // 仅在首次连接时运行一次，重连不再触发。
+                    socket.emit("syncGroupStatusPages", (res) => {
+                        if (res?.ok && res.created > 0) {
+                            console.info(`[XNetEMS] Auto-synced ${res.created} Group Status Page(s).`);
+                        }
+                    });
+                    // ─────────────────────────────────────────────────────────
                 } else {
                     // 重连后新 Snapshot 到达：游运观测器重设基线，双轨校验器继续运行
                     if (FeatureFlags.ENABLE_DEBUG_METRICS) {
@@ -238,6 +248,7 @@ export default {
                 }
                 // ─────────────────────────────────────────────────────────────
             });
+
 
             socket.on("updateMonitorIntoList", (data) => {
                 const handler = () => {

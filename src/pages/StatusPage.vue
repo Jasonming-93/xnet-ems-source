@@ -437,7 +437,7 @@
             <strong v-if="editMode">{{ $t("Description") }}:</strong>
             <Editable
                 v-if="enableEditMode"
-                v-model="config.description"
+                v-model="configDescription"
                 :contenteditable="editMode"
                 tag="div"
                 class="mb-4 description"
@@ -453,10 +453,14 @@
             <!-- eslint-enable vue/no-v-html-->
 
             <div v-if="editMode" class="mb-4">
-                <div>
-                    <button class="btn btn-primary btn-add-group me-2" data-testid="add-group-button" @click="addGroup">
+                <div class="d-flex align-items-center flex-wrap gap-2">
+                    <button class="btn btn-primary btn-add-group" data-testid="add-group-button" @click="addGroup">
                         <font-awesome-icon icon="plus" />
                         {{ $t("Add Group") }}
+                    </button>
+                    <button class="btn btn-primary btn-add-group" @click="autoAddMonitorsByTags">
+                        <font-awesome-icon icon="magic" />
+                        根据标签自动添加设备
                     </button>
                 </div>
 
@@ -871,10 +875,22 @@ export default {
         },
 
         descriptionHTML() {
-            if (this.config.description != null) {
+            if (this.config.description != null && this.config.description !== "__xnet_auto_generated__") {
                 return DOMPurify.sanitize(marked(this.config.description));
             } else {
                 return "";
+            }
+        },
+
+        configDescription: {
+            get() {
+                if (this.config.description === "__xnet_auto_generated__") {
+                    return "";
+                }
+                return this.config.description;
+            },
+            set(val) {
+                this.config.description = val;
             }
         },
 
@@ -1007,6 +1023,11 @@ export default {
                         }
                     }
                 }
+            }
+
+            // Auto-add monitors to matching groups by tag when in edit mode
+            if (this.editMode && count > 0) {
+                this.autoAddMonitorsByTags({ silent: true });
             }
         },
     },
@@ -1243,6 +1264,14 @@ export default {
 
                 // Try to fix #1658
                 this.loadedData = true;
+
+                // Auto-add monitors to matching groups after monitorList loads
+                // Use a short delay to wait for socket data to arrive
+                setTimeout(() => {
+                    if (this.editMode && Object.keys(this.$root.monitorList).length > 0) {
+                        this.autoAddMonitorsByTags({ silent: true });
+                    }
+                }, 1500);
             }
         },
 
@@ -1328,6 +1357,61 @@ export default {
                 name: groupName,
                 monitorList: [],
             });
+        },
+
+        autoAddMonitorsByTags(options = {}) {
+            const silent = options.silent || false;
+            let addedCount = 0;
+            // Ensure there is at least one group. If not, create one matching the Status Page's title
+            if (this.$root.publicGroupList.length === 0) {
+                this.$root.publicGroupList.push({
+                    name: this.config.title || "默认分组",
+                    monitorList: [],
+                });
+            }
+
+            // Gather all monitors in the system (available in $root.monitorList)
+            const allMonitors = Object.values(this.$root.monitorList || {});
+
+            // For each group on the status page
+            for (let group of this.$root.publicGroupList) {
+                const groupName = (group.name || "").trim().toLowerCase();
+                if (!groupName) continue;
+
+                // Find monitors that have a tag matching this group's name
+                for (let monitor of allMonitors) {
+                    if (!monitor || !monitor.tags || !Array.isArray(monitor.tags)) continue;
+
+                    // Check if monitor has matching tag
+                    const hasMatchingTag = monitor.tags.some(tag => {
+                        const tagName = (tag.name || "").trim().toLowerCase();
+                        return tagName === groupName;
+                    });
+
+                    if (hasMatchingTag) {
+                        // Check if already in this group
+                        const alreadyInGroup = group.monitorList.some(m => m.id === monitor.id);
+                        if (!alreadyInGroup) {
+                            group.monitorList.push(monitor);
+                            addedCount++;
+                        }
+                    }
+                }
+            }
+
+            if (silent) {
+                // Silent mode: only log to console for debugging
+                if (addedCount > 0) {
+                    console.log(`[XNET] Auto-added ${addedCount} monitors to groups by tag matching.`);
+                }
+            } else {
+                // Manual button click: show toast feedback
+                if (addedCount > 0) {
+                    this.$root.toastSuccess(`成功自动识别标签并添加了 ${addedCount} 个监控项！`);
+                } else {
+                    this.$root.toastInfo("未找到有匹配标签且尚未添加的监控项。");
+                }
+            }
         },
 
         /**

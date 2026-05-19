@@ -1,80 +1,88 @@
 <template>
-    <div class="inv-picker">
-        <div class="inv-picker-header" @click="toggleExpanded">
-            <span class="inv-picker-icon">📦</span>
-            <span class="inv-picker-label">
-                {{ selected ? `Linked: ${selected.asset_code || selected.device_model || 'Asset #' + selected.id}` : 'Link from Inventory (optional)' }}
-            </span>
-            <span class="inv-picker-badge" v-if="selected">
-                <span class="inv-badge" :class="`badge-${selected.lifecycle_state}`">{{ selected.lifecycle_state }}</span>
-            </span>
-            <button v-if="selected" class="inv-clear-btn" @click.stop="clearSelection" title="Remove link">✕</button>
-            <span class="inv-chevron">{{ expanded ? '▲' : '▼' }}</span>
+    <div class="inv-picker-container">
+        <!-- ── Region selector row (separate, above picker) ────────────────── -->
+        <div v-if="availableGroups.length > 0" class="inv-region-row">
+            <span class="inv-region-label">📌 区域</span>
+            <select v-model="filterGroup" class="inv-region-row-select">
+                <option :value="null" disabled hidden>— 选择区域… —</option>
+                <option v-for="g in availableGroups" :key="g.id" :value="g">{{ g.name }}</option>
+            </select>
+            <button v-if="filterGroup" class="inv-region-clear-btn" @click="filterGroup = null" title="清除区域">✕</button>
         </div>
 
-        <div v-if="expanded" class="inv-picker-body">
-            <div v-if="loading" class="inv-loading">Loading inventory…</div>
-            <div v-else-if="error" class="inv-error">{{ error }}</div>
-            <template v-else>
-                <input
-                    v-model="search"
-                    class="inv-search"
-                    placeholder="Search asset code, SN, MAC, model…"
-                    @click.stop
-                />
-                <div v-if="filteredAssets.length === 0 && !showQuickAdd" class="inv-empty">
-                    No deployable assets found.
-                    <a href="#" class="d-inline-block mt-2" @click.prevent="showQuickAdd = true">Quick Register Asset</a>
+        <!-- ── Picker (search bar + expanded body) ──────────────────────────── -->
+        <div class="inv-picker" v-if="!availableGroups.length || filterGroup || selected">
+            <div class="inv-picker-header" @click="focusOrToggle">
+                <span class="inv-picker-icon">📦</span>
+
+                <template v-if="selected">
+                    <span class="inv-picker-label">
+                        {{ $t('inv_linked', { name: selected.asset_code || selected.device_model || ('Asset #' + selected.id) }) }}
+                    </span>
+                    <span class="inv-picker-badge">
+                        <span class="inv-badge" :class="`badge-${selected.lifecycle_state}`">{{ formatLifecycle(selected.lifecycle_state) }}</span>
+                    </span>
+                    <button class="inv-clear-btn" @click.stop="clearSelection" :title="$t('inv_remove_link')">✕</button>
+                </template>
+                <template v-else>
+                    <span class="inv-picker-placeholder">点击展开选择设备…</span>
+                </template>
+
+                <span class="inv-chevron" @click.stop="toggleExpanded">{{ expanded ? '▲' : '▼' }}</span>
+            </div>
+
+            <div v-if="expanded" class="inv-picker-body">
+                <!-- Search at top of body -->
+                <div class="inv-search-row">
+                    <input
+                        ref="searchInput"
+                        v-model="search"
+                        class="inv-search-body"
+                        placeholder="搜索资产内网IP尾数…"
+                        @click.stop
+                    />
                 </div>
 
-                <!-- Quick Add Form -->
-                <div v-if="showQuickAdd" class="inv-quick-add p-3 mb-2 rounded" style="background: rgba(var(--bs-primary-rgb), 0.05); border: 1px dashed rgba(var(--bs-primary-rgb), 0.3);">
-                    <div class="d-flex justify-content-between align-items-center mb-2">
-                        <span class="fw-semibold" style="font-size: 13px;">Quick Register Asset</span>
-                        <button type="button" class="btn-close" style="font-size: 10px;" aria-label="Close" @click="showQuickAdd = false"></button>
+                <div v-if="loading" class="inv-loading">{{ $t('Loading inventory...') }}</div>
+                <div v-else-if="error" class="inv-error">{{ error }}</div>
+                <template v-else>
+                    <div v-if="filteredAssets.length === 0" class="inv-empty">
+                        {{ $t('inv_no_assets') }}
                     </div>
-                    <div class="row g-2">
-                        <div class="col-sm-6">
-                            <input v-model="quickAddData.mac_address" class="form-control form-control-sm" placeholder="MAC Address" @click.stop />
-                        </div>
-                        <div class="col-sm-6">
-                            <input v-model="quickAddData.device_model" class="form-control form-control-sm" placeholder="Device Model" @click.stop />
-                        </div>
-                        <div class="col-sm-6">
-                            <input v-model="quickAddData.asset_code" class="form-control form-control-sm" placeholder="Asset Code (optional)" @click.stop />
-                        </div>
-                        <div class="col-sm-6">
-                            <button type="button" class="btn btn-sm btn-primary w-100" :disabled="!quickAddData.mac_address || !quickAddData.device_model || adding" @click.stop="submitQuickAdd">
-                                {{ adding ? 'Saving...' : 'Save & Select' }}
-                            </button>
-                        </div>
-                    </div>
-                </div>
-                <div class="inv-cards-grid">
-                    <div
-                        v-for="asset in filteredAssets"
-                        :key="asset.id"
-                        class="inv-asset-card"
-                        :class="{ 'is-selected': selected && selected.id === asset.id }"
-                        @click="selectAsset(asset)"
-                    >
-                        <div class="inv-card-header">
-                            <span class="inv-asset-code">{{ asset.asset_code || 'No Asset Code' }}</span>
-                            <span class="inv-badge" :class="`badge-${asset.lifecycle_state}`">{{ asset.lifecycle_state }}</span>
-                        </div>
-                        <div class="inv-card-body">
-                            <div class="inv-card-row">
-                                <span class="inv-card-label">Model:</span>
-                                <span class="inv-card-value">{{ asset.device_model || '—' }} {{ asset.vendor ? `(${asset.vendor})` : '' }}</span>
+                    <div class="inv-cards-grid">
+                        <div
+                            v-for="asset in filteredAssets"
+                            :key="asset.id"
+                            class="inv-asset-card"
+                            :class="{ 'is-selected': selected && selected.id === asset.id }"
+                            @click="selectAsset(asset)"
+                        >
+                            <div class="inv-card-header">
+                                <span class="inv-asset-code">{{ asset.asset_code || $t('inv_no_asset_code') }}</span>
+                                <span class="inv-badge" :class="`badge-${asset.lifecycle_state}`">{{ formatLifecycle(asset.lifecycle_state) }}</span>
                             </div>
-                            <div class="inv-card-row">
-                                <span class="inv-card-label">MAC:</span>
-                                <span class="inv-card-value mono">{{ asset.mac_address || '—' }}</span>
+                            <div class="inv-card-body">
+                                <div class="inv-card-row">
+                                    <span class="inv-card-label">设备角色:</span>
+                                    <span class="inv-card-value">{{ formatRole(asset.device_type) || '—' }}</span>
+                                </div>
+                                <div class="inv-card-row">
+                                    <span class="inv-card-label">类型:</span>
+                                    <span class="inv-card-value">{{ asset.device_model || '—' }}</span>
+                                </div>
+                                <div class="inv-card-row full-width">
+                                    <span class="inv-card-label">外网 IP:</span>
+                                    <span class="inv-card-value mono">{{ getCustomField(asset, 'hostname') || '—' }}</span>
+                                </div>
+                                <div class="inv-card-row full-width">
+                                    <span class="inv-card-label">MAC 地址:</span>
+                                    <span class="inv-card-value mono">{{ asset.mac_address || '—' }}</span>
+                                </div>
                             </div>
                         </div>
                     </div>
-                </div>
-            </template>
+                </template>
+            </div>
         </div>
     </div>
 </template>
@@ -91,34 +99,69 @@ export default {
             assets: [],
             search: "",
             selected: null,
-            showQuickAdd: false,
-            adding: false,
-            quickAddData: {
-                mac_address: "",
-                device_model: "",
-                asset_code: ""
-            },
+            filterGroup: null,  // null = all regions
         };
     },
+    watch: {
+        filterGroup(newVal) {
+            // Auto-expand when a region is selected
+            if (newVal) {
+                this.expanded = true;
+                this.$nextTick(() => {
+                    if (this.$refs.searchInput) this.$refs.searchInput.focus();
+                });
+            }
+        },
+        expanded(newVal) {
+            if (newVal) {
+                if (this.assets.length === 0 && !this.loading) {
+                    this.loadAssets();
+                }
+                if (!this.selected) {
+                    this.$nextTick(() => {
+                        if (this.$refs.searchInput) {
+                            this.$refs.searchInput.focus();
+                        }
+                    });
+                }
+            }
+        },
+        regionFilteredUnassigned(newList) {
+            this.$emit("unassigned-count", newList.length);
+        }
+    },
     computed: {
-        filteredAssets() {
+        availableGroups() {
+            const list = this.$root?.monitorList;
+            if (!list || typeof list !== 'object') return [];
+            return Object.values(list).filter(m => m.type === 'group');
+        },
+        regionFilteredUnassigned() {
             let list = this.assets.filter(a => ["inventory", "staging"].includes(a.lifecycle_state));
+            if (this.filterGroup) {
+                list = list.filter(a => {
+                    try {
+                        const cfg = typeof a.custom_json === 'string' ? JSON.parse(a.custom_json) : (a.custom_json || {});
+                        return cfg.group_id === this.filterGroup.id;
+                    } catch { return false; }
+                });
+            }
+            return list;
+        },
+        filteredAssets() {
+            let list = this.regionFilteredUnassigned;
+            // Search filter (IP suffix)
             if (this.search.trim()) {
                 const q = this.search.trim().toLowerCase();
                 list = list.filter(a =>
-                    (a.asset_code||"").toLowerCase().includes(q) ||
-                    (a.serial_number||"").toLowerCase().includes(q) ||
-                    (a.mac_address||"").toLowerCase().includes(q) ||
-                    (a.device_model||"").toLowerCase().includes(q) ||
-                    (a.vendor||"").toLowerCase().includes(q)
+                    (a.asset_code || "").toLowerCase().endsWith(q)
                 );
             }
             return list;
         },
     },
     mounted() {
-        // Lazy load: do NOT fetch on mount.
-        // Assets are fetched only when the user manually expands the picker.
+        this.loadAssets();
     },
     methods: {
         loadAssets() {
@@ -128,16 +171,22 @@ export default {
                 this.loading = false;
                 if (res.ok) {
                     this.assets = res.data || [];
+                    this.$emit("unassigned-count", this.regionFilteredUnassigned.length);
                 } else {
-                    this.error = res.msg || "Failed to load inventory.";
+                    this.error = res.msg || this.$t("Failed to load inventory.");
                 }
             });
         },
+        focusOrToggle() {
+            this.expanded = !this.expanded;
+            if (this.expanded) {
+                this.$nextTick(() => {
+                    if (this.$refs.searchInput) this.$refs.searchInput.focus();
+                });
+            }
+        },
         toggleExpanded() {
             this.expanded = !this.expanded;
-            if (this.expanded && this.assets.length === 0 && !this.loading) {
-                this.loadAssets();
-            }
         },
         selectAsset(asset) {
             this.selected = asset;
@@ -148,47 +197,85 @@ export default {
             this.selected = null;
             this.$emit("asset-cleared");
         },
-        submitQuickAdd() {
-            this.adding = true;
-            const payload = {
-                mac_address: this.quickAddData.mac_address,
-                device_model: this.quickAddData.device_model,
-                asset_code: this.quickAddData.asset_code,
-                lifecycle_state: "inventory" // default for newly added
-            };
-            this.$root.getSocket().emit("createInventoryAsset", payload, (res) => {
-                this.adding = false;
-                if (res.ok) {
-                    this.showQuickAdd = false;
-                    this.quickAddData = { mac_address: "", device_model: "", asset_code: "" };
-                    // Reload list and automatically select the newly created one
-                    this.loading = true;
-                    this.$root.getSocket().emit("listInventoryAssets", {}, (listRes) => {
-                        this.loading = false;
-                        if (listRes.ok) {
-                            this.assets = listRes.data || [];
-                            const newlyAdded = this.assets.find(a => a.id === res.data.id);
-                            if (newlyAdded) {
-                                this.selectAsset(newlyAdded);
-                            }
-                        }
-                    });
-                } else {
-                    this.error = res.msg || "Failed to create asset.";
-                }
-            });
+        getCustomField(asset, field) {
+            try {
+                if (!asset.custom_json) return '';
+                const parsed = typeof asset.custom_json === 'string' ? JSON.parse(asset.custom_json) : asset.custom_json;
+                return parsed[field] || '';
+            } catch (e) {
+                return '';
+            }
         },
+        formatRole(roleKey) {
+            if (!roleKey) return '';
+            return this.$t('role_' + roleKey) || roleKey;
+        },
+        formatLifecycle(state) {
+            if (!state) return '';
+            const map = {
+                inventory: "未部署/在库",
+                staging: "未部署/在库",
+                deployed: "已部署",
+                maintenance: "维护中",
+                retired: "已退役"
+            };
+            return map[state] || state;
+        }
     },
 };
 </script>
 
 <style scoped>
+/* ── Container ──────────────────────────────────────────────────────────── */
+.inv-picker-container {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+/* ── Region row (standalone above picker) ───────────────────────────────── */
+.inv-region-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 6px 12px;
+    background: var(--bs-body-bg);
+    border: 1px solid var(--bs-border-color);
+    border-radius: 6px;
+}
+.dark .inv-region-row {
+    background-color: #070a10;
+    border-color: #1d2634;
+}
+.inv-region-label {
+    font-size: 12px;
+    color: var(--bs-secondary);
+    white-space: nowrap;
+    flex-shrink: 0;
+}
+.inv-region-row-select {
+    flex: 1;
+    background: transparent;
+    border: none;
+    color: var(--bs-body-color);
+    font-size: 14px;
+    font-weight: 500;
+    outline: none;
+    cursor: pointer;
+    min-width: 0;
+}
+.dark .inv-region-row-select { color: #f0f6fc; }
+.inv-region-row-select:focus { outline: none; }
+
 .inv-picker {
-    border: 1px solid rgba(var(--bs-primary-rgb), 0.25);
-    border-radius: 10px;
+    border: 1px solid var(--bs-border-color);
+    border-radius: 6px;
     overflow: hidden;
-    background: rgba(var(--bs-primary-rgb), 0.03);
-    margin-bottom: 0;
+    background: var(--bs-body-bg);
+}
+.dark .inv-picker {
+    background-color: #070a10;
+    border-color: #1d2634;
 }
 .inv-picker-header {
     display: flex;
@@ -201,9 +288,15 @@ export default {
     font-weight: 500;
     transition: background 0.15s;
 }
-.inv-picker-header:hover { background: rgba(var(--bs-primary-rgb), 0.06); }
+.inv-picker-header:hover { background: transparent; }
 .inv-picker-icon { font-size: 16px; }
-.inv-picker-label { flex: 1; color: var(--bs-body-color); }
+.inv-picker-label {
+    flex: 1;
+    color: #495057;
+}
+.dark .inv-picker-label {
+    color: #f0f6fc !important;
+}
 .inv-picker-badge { margin-left: 4px; }
 .inv-clear-btn {
     background: none; border: none; color: rgba(var(--bs-danger-rgb), 0.7);
@@ -211,14 +304,90 @@ export default {
     transition: color 0.15s;
 }
 .inv-clear-btn:hover { color: var(--bs-danger); }
-.inv-chevron { font-size: 11px; color: var(--bs-secondary); }
-.inv-picker-body { border-top: 1px solid rgba(var(--bs-primary-rgb), 0.15); padding: 12px; max-height: 380px; overflow-y: auto; }
-.inv-search {
-    width: 100%; background: var(--bs-body-bg); border: 1px solid var(--bs-border-color);
-    border-radius: 7px; color: var(--bs-body-color); padding: 8px 11px;
-    font-size: 13px; outline: none; margin-bottom: 12px; box-sizing: border-box;
+.inv-chevron { font-size: 11px; color: var(--bs-secondary); margin-left: auto; flex-shrink: 0; }
+.dark .inv-chevron { color: #b1b8c0 !important; }
+.inv-picker-body { 
+    border-top: 1px solid var(--bs-border-color); 
+    padding: 12px; max-height: 380px; overflow-y: auto; 
 }
-.inv-search:focus { border-color: rgba(var(--bs-primary-rgb), 0.5); }
+.dark .inv-picker-body { border-top-color: #1d2634; }
+
+/* ── Header region selector ─────────────────────────────────────────────── */
+.inv-header-region-wrap {
+    flex: 1;
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    min-width: 0;
+}
+.inv-header-region-select {
+    flex: 1;
+    background: transparent !important;
+    border: none !important;
+    color: var(--bs-body-color);
+    outline: none;
+    box-shadow: none !important;
+    padding: 0;
+    font-size: 14px;
+    min-width: 0;
+    cursor: pointer;
+}
+.inv-header-region-select:focus { outline: none; box-shadow: none; }
+.dark .inv-header-region-select { color: #f0f6fc; }
+.inv-region-clear-btn {
+    background: none;
+    border: none;
+    color: rgba(220, 53, 69, 0.7);
+    cursor: pointer;
+    font-size: 11px;
+    padding: 0 2px;
+    line-height: 1;
+    flex-shrink: 0;
+}
+.inv-region-clear-btn:hover { color: #dc3545; }
+.inv-picker-placeholder {
+    flex: 1;
+    font-size: 14px;
+    color: var(--bs-secondary);
+    font-style: italic;
+}
+
+/* ── Body search input ──────────────────────────────────────────────────── */
+.inv-search-row {
+    margin-bottom: 10px;
+    padding-bottom: 10px;
+    border-bottom: 1px solid var(--bs-border-color);
+}
+.dark .inv-search-row { border-bottom-color: #1d2634; }
+.inv-search-body {
+    width: 100%;
+    background: rgba(0,0,0,0.12);
+    border: 1px solid rgba(255,255,255,0.1);
+    border-radius: 50rem;
+    color: var(--bs-body-color);
+    padding: 6px 12px;
+    font-size: 13px;
+    outline: none;
+    transition: all ease-in-out 0.15s;
+}
+.inv-search-body:focus {
+    border-color: rgba(0, 0, 0, 0.2);
+    box-shadow: none;
+}
+.dark .inv-search-body {
+    background: #070a10;
+    border-color: #1d2634;
+    color: #b1b8c0;
+}
+.dark .inv-search-body:focus {
+    border-color: #1d2634 !important;
+    box-shadow: none !important;
+}
+.dark .inv-search-body::placeholder { color: rgba(255,255,255,0.25); }
+
+.dark .inv-search-inline { color: #f0f6fc; }
+.inv-search-inline::placeholder { color: rgba(100, 100, 100, 0.5); }
+.dark .inv-search-inline::placeholder { color: rgba(255, 255, 255, 0.3); }
 .inv-loading, .inv-empty, .inv-error {
     text-align: center; padding: 16px; font-size: 13px;
     color: var(--bs-secondary);
@@ -232,17 +401,16 @@ export default {
 }
 
 .inv-asset-card {
-    background: var(--bs-body-bg);
-    border: 1px solid var(--bs-border-color);
+    background: rgba(var(--bs-primary-rgb), 0.02);
+    border: 1px solid rgba(var(--bs-primary-rgb), 0.15);
     border-radius: 8px;
     padding: 10px;
     cursor: pointer;
     transition: all 0.15s ease-in-out;
 }
-.inv-asset-card:hover {
-    border-color: rgba(var(--bs-primary-rgb), 0.5);
-    box-shadow: 0 4px 12px rgba(var(--bs-primary-rgb), 0.08);
-    transform: translateY(-1px);
+.dark .inv-asset-card {
+    background: rgba(255, 255, 255, 0.03);
+    border-color: #1d2634;
 }
 .inv-asset-card.is-selected {
     background: rgba(var(--bs-primary-rgb), 0.08);
@@ -258,21 +426,29 @@ export default {
     padding-bottom: 6px;
     border-bottom: 1px solid var(--bs-border-color);
 }
+.dark .inv-card-header { border-bottom-color: #1d2634; }
 .inv-asset-code { font-weight: 600; font-size: 13px; color: var(--bs-body-color); }
+.dark .inv-asset-code { color: #f0f6fc; }
 
 .inv-card-body {
-    display: flex;
-    flex-direction: column;
-    gap: 4px;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    column-gap: 24px;
+    row-gap: 6px;
+}
+.inv-card-row.full-width {
+    grid-column: 1 / -1;
 }
 .inv-card-row {
     display: flex;
-    justify-content: space-between;
+    justify-content: flex-start;
     align-items: baseline;
     font-size: 12px;
 }
-.inv-card-label { color: var(--bs-secondary); font-size: 11px; }
-.inv-card-value { color: var(--bs-body-color); text-align: right; }
+.inv-card-label { color: var(--bs-secondary); font-size: 11px; width: 60px; flex-shrink: 0; }
+.dark .inv-card-label { color: rgba(255, 255, 255, 0.4); }
+.inv-card-value { color: var(--bs-body-color); text-align: left; word-break: break-all; }
+.dark .inv-card-value { color: #b1b8c0; }
 .mono { font-family: monospace; font-size: 11.5px; }
 
 .inv-badge { display: inline-block; padding: 2px 8px; border-radius: 20px; font-size: 10px; font-weight: 600; text-transform: capitalize; }

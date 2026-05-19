@@ -684,6 +684,50 @@ export default {
             this.clearDraftTag();
             this.modal.hide();
         },
+        
+        /**
+         * Automatically adds a tag by name, creating it if it doesn't exist
+         * @param {string} tagName Name of the tag to add
+         * @returns {void}
+         */
+        autoAddTagByName(tagName) {
+            if (!tagName) return;
+
+            const normalizedName = tagName.trim().toLowerCase();
+
+            // Check if already selected
+            if (this.selectedTags.find(t => t.name && t.name.trim().toLowerCase() === normalizedName)) {
+                return; // Already added
+            }
+
+            // Check if it's in deleteTags, if so, undo delete
+            const undoDeleteIndex = this.deleteTags.findIndex(dTag => dTag.name && dTag.name.trim().toLowerCase() === normalizedName);
+            if (undoDeleteIndex > -1) {
+                this.deleteTags.splice(undoDeleteIndex, 1);
+                return;
+            }
+
+            // Find in existing tags
+            const existing = this.existingTags.find(t => t.name && t.name.trim().toLowerCase() === normalizedName);
+            if (existing) {
+                this.newTags.push({
+                    id: existing.id,
+                    color: existing.color,
+                    name: existing.name,
+                    value: "",
+                    new: true
+                });
+            } else {
+                // Not found, stage it as a new tag
+                this.newTags.push({
+                    id: null,
+                    color: "#2563EB",
+                    name: tagName.trim(),
+                    value: "",
+                    new: true
+                });
+            }
+        },
     },
 };
 </script>

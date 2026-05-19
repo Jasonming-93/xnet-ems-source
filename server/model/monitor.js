@@ -2183,6 +2183,7 @@ class Monitor extends BeanModel {
         }
 
         // Delete from database
+        await R.exec("DELETE FROM monitor_assets WHERE monitor_id = ?", [monitorID]);
         await R.exec("DELETE FROM monitor WHERE id = ? AND user_id = ? ", [monitorID, userID]);
     }
 
