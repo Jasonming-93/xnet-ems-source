@@ -138,6 +138,7 @@
 
 <script>
 import { patchCoords } from "../../engine/coordService.js";
+import MapPopupLocationService from "./MapPopupLocationService.js";
 
 export default {
     name: "MapPopup",
@@ -168,10 +169,17 @@ export default {
             locatingState: 'idle', // idle | locating | ready_to_save | saving
             editLat: '',
             editLng: '',
-            // 保存成功后的本地坐标（防止 props 未刷新时显示旧値）
+            // 保存成功后的本地坐标（防止 props 未刷新时显示旧值）
             savedLat: null,
             savedLng: null,
         };
+    },
+    // [B0-3] 生命周期隔离：标记组件是否存活，防止异步回调在组件销毁后继续执行
+    created() {
+        this._alive = true;
+    },
+    beforeUnmount() {
+        this._alive = false;
     },
     computed: {
         // BUG-3 FIX: 提升为 computed，确保用户保存新坐标后地图链接实时更新
@@ -184,8 +192,8 @@ export default {
             return String(this.monitor.hostname || '');
         },
         safeUrl() {
-            return this.unescapedHost ? 
-                (this.unescapedHost.startsWith('http') ? this.unescapedHost : 'http://' + this.unescapedHost) 
+            return this.unescapedHost ?
+                (this.unescapedHost.startsWith('http') ? this.unescapedHost : 'http://' + this.unescapedHost)
                 : 'javascript:void(0);';
         },
         hostDisplay() {
@@ -203,65 +211,34 @@ export default {
             const key = (this.monitor.links || {}).power;
             if (!key) return this.$t('none');
             return this.$te(key) ? this.$t(key) : key;
-        }
+        },
     },
     methods: {
-        /** 点击定位图标：① 蓝点 → ② GPS → ③ IP 三级兜底 */
-        async doLocate() {
-            this.locatingState = 'locating';
-
-            // ① 地图蓝点已有 GPS 坐标 → 直接用（瞬间，精度 5-20m）
-            // [重构] 优先使用 props，兼容遗留的 DOM 挂载黑魔法
-            const mapLoc = this.getLocation ? this.getLocation() : this.$el?.parentElement?._xnetGetLocation?.();
-            if (mapLoc) {
-                this.editLat = mapLoc.lat.toFixed(6);
-                this.editLng = mapLoc.lng.toFixed(6);
-                this.locatingState = 'ready_to_save';
-                return;
-            }
-
-            // ② 等待浏览器 GPS 定位（最多 8 秒，enableHighAccuracy）
-            if (navigator.geolocation) {
-                const gpsPos = await new Promise((resolve) => {
-                    let settled = false;
-                    const done = (val) => { if (!settled) { settled = true; resolve(val); } };
-                    const timer = setTimeout(() => done(null), 8000);
-                    navigator.geolocation.getCurrentPosition(
-                        (p) => { clearTimeout(timer); done(p); },
-                        () => { clearTimeout(timer); done(null); },
-                        { timeout: 8000, enableHighAccuracy: true, maximumAge: 0 }
-                    );
-                });
-
-                if (gpsPos && this.locatingState === 'locating') {
-                    this.editLat = gpsPos.coords.latitude.toFixed(6);
-                    this.editLng = gpsPos.coords.longitude.toFixed(6);
-                    this.locatingState = 'ready_to_save';
-                    return;
-                }
-            }
-
-            // ③ IP 粗定位兜底
-            if (this.locatingState === 'locating') {
-                await this._ipFallback();
-            }
+        /** 构建注入 Service 所需的 Context 对象 */
+        _buildLocationCtx() {
+            return {
+                isAlive:        () => this._alive,
+                getState:       () => this.locatingState,
+                setState:       (s) => { this.locatingState = s; },
+                setCoords:      (lat, lng) => { this.editLat = lat; this.editLng = lng; },
+                toastWarn:      (msg) => this.$root?.toastWarn?.(msg),
+                toastError:     (msg) => this.safeToastError(msg),
+                toastSuccess:   (msg) => this.$root?.toastSuccess?.(msg),
+                getMapLocation: () => this.getLocation ? this.getLocation() : this.$el?.parentElement?._xnetGetLocation?.(),
+                monitorId:      this.monitor.id,
+                patchCoords,
+                onSaved:        (id, lat, lng) => {
+                    this.savedLat = lat.toFixed(6);
+                    this.savedLng = lng.toFixed(6);
+                    this.locatingState = 'idle';
+                    if (this.onSaved) this.onSaved(id, lat, lng);
+                },
+            };
         },
 
-        async _ipFallback() {
-            try {
-                const resp = await fetch('https://ipapi.co/json/', { signal: AbortSignal.timeout(6000) });
-                if (!resp.ok) throw new Error('HTTP ' + resp.status);
-                const data = await resp.json();
-                if (!data.latitude || !data.longitude) throw new Error('no coords');
-                this.editLat = parseFloat(data.latitude).toFixed(6);
-                this.editLng = parseFloat(data.longitude).toFixed(6);
-                this.locatingState = 'ready_to_save';
-                // IP 粗定位成功后 Toast 提示精度
-                this.$root.toastWarn?.(`IP 粗定位（${data.city || ''}），精度约 10km，确认后请微调`);
-            } catch (_) {
-                this.locatingState = 'idle';
-                this.$root?.toastError?.('定位失败，请检查系统/浏览器位置权限');
-            }
+        /** 点击定位图标：① 蓝点 → ② GPS → ③ IP 三级兜底 */
+        async doLocate() {
+            await MapPopupLocationService.doLocate(this._buildLocationCtx());
         },
 
         cancelLocate() {
@@ -271,33 +248,21 @@ export default {
         },
 
         async saveCoords() {
-            const lat = parseFloat(this.editLat);
-            const lng = parseFloat(this.editLng);
-            if (isNaN(lat) || isNaN(lng)) {
-                alert('坐标无效，请重新定位');
-                return;
-            }
-            this.locatingState = 'saving';
+            await MapPopupLocationService.saveCoords(this._buildLocationCtx(), this.editLat, this.editLng);
+        },
 
+        safeToastError(message) {
             try {
-                // 委托 coordService 处理 REST + 缓存更新
-                await patchCoords(this.monitor.id, lat, lng);
-
-                this.savedLat = lat.toFixed(6);
-                this.savedLng = lng.toFixed(6);
-                this.locatingState = 'idle';
-
-                // 立即移动 marker（通过 prop 回调，兼容过渡期 DOM 黑魔法）
-                if (this.onSaved) {
-                    this.onSaved(this.monitor.id, lat, lng);
+                const msgStr = String(message || '');
+                if (this.$root && typeof this.$root.toastError === 'function') {
+                    this.$root.toastError(msgStr);
                 } else {
-                    this.$el?.parentElement?._xnetOnSaved?.(this.monitor.id, lat, lng);
+                    console.error(msgStr);
                 }
-                this.$root?.toastSuccess?.('坐标已保存 ✓');
             } catch (err) {
-                this.locatingState = 'ready_to_save';
-                const msg = `保存失败: ${err.message}`;
-                this.$root?.toastError ? this.$root.toastError(msg) : alert(msg);
+                try {
+                    console.error('safeToastError caught error:', err);
+                } catch (_) {}
             }
         },
     },

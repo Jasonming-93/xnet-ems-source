@@ -2269,4 +2269,8 @@ class Monitor extends BeanModel {
     }
 }
 
+const { createMonitorDeleteACL } = require("../core/acl/MonitorDeleteACL");
+Monitor.rawDeleteMonitor = Monitor.deleteMonitor;
+Monitor.deleteMonitor = createMonitorDeleteACL(Monitor.deleteMonitor);
+
 module.exports = Monitor;

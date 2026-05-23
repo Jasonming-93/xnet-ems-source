@@ -28,7 +28,7 @@
                     <font-awesome-icon icon="check-circle" class="me-1 text-success" />
                     <strong>{{ lastAddedName }}</strong> {{ $t('registered. Ready for next device.') }}
                 </div>
-                <form @submit.prevent="submitQuickAdd" class="row g-2 align-items-end">
+                <form class="row g-2 align-items-end" @submit.prevent="submitQuickAdd">
                     <!-- Physical Role -->
                     <div class="col-md-3">
                         <label class="form-label form-label-sm mb-1">{{ $t('device_role') }}</label>
@@ -60,7 +60,7 @@
                     <!-- Monitor Type -->
                     <div class="col-md-3">
                         <label class="form-label form-label-sm mb-1">{{ $t('Monitor Type') }} *</label>
-                        <select v-model="quickAdd.monitor_type" @change="onQuickAddTypeChange" class="form-select form-select-sm" required>
+                        <select v-model="quickAdd.monitor_type" class="form-select form-select-sm" required @change="onQuickAddTypeChange">
                             <option value="ping">Ping (ICMP)</option>
                             <option value="http">HTTP / HTTPS</option>
                             <option value="tcp">TCP Port</option>
@@ -72,30 +72,33 @@
                     <!-- Friendly Name (Intranet IP) -->
                     <div class="col-md-3">
                         <label class="form-label form-label-sm mb-1">{{ quickAdd.monitor_type === 'manual' ? $t('Friendly Name') : $t('Intranet IP') }} *</label>
-                        <input ref="inputFriendlyName" v-model="quickAdd.friendly_name"
-                            @input="handleIpInput($event, 'quickAdd')"
-                            @focus="handleIpFocus($event, 'quickAdd')"
+                        <input
+ref="inputFriendlyName" v-model="quickAdd.friendly_name"
                             type="text"
-                            class="form-control form-control-sm" :placeholder="quickAdd.monitor_type === 'manual' ? '设备名称' : '172.16.10.3'" required>
+                            class="form-control form-control-sm"
+                            :placeholder="quickAdd.monitor_type === 'manual' ? '设备名称' : '172.16.10.3'"
+                            required @input="handleIpInput($event, 'quickAdd')" @focus="handleIpFocus($event, 'quickAdd')">
                     </div>
                     <!-- Hostname / URL (Extranet IP) -->
                     <div v-if="quickAdd.monitor_type !== 'manual'" class="col-md-3">
                         <div class="d-flex justify-content-between">
                             <label class="form-label form-label-sm mb-1">{{ $t('Extranet IP') }} *</label>
                         </div>
-                        <input v-model="quickAdd.hostname" type="text"
+                        <input
+v-model="quickAdd.hostname" type="text"
                             class="form-control form-control-sm" placeholder="http://10.7.0.2:8003" :required="quickAdd.monitor_type !== 'manual'">
                     </div>
                     <!-- MAC Address -->
                     <div v-if="quickAdd.monitor_type !== 'manual'" class="col-md-3">
                         <label class="form-label form-label-sm mb-1">{{ $t('mac_address') }}</label>
-                        <input v-model="quickAdd.mac_address" @input="formatMac($event, 'quickAdd')" type="text"
-                               class="form-control form-control-sm font-monospace" :placeholder="$t('mac_placeholder')" maxlength="17">
+                        <input
+v-model="quickAdd.mac_address" type="text" class="form-control form-control-sm font-monospace"
+                               :placeholder="$t('mac_placeholder')" maxlength="17" @input="formatMac($event, 'quickAdd')">
                     </div>
                     <!-- Group / Partition -->
                     <div class="col-md-3">
                         <label class="form-label form-label-sm mb-1">区域</label>
-                        <select v-model="quickAdd.group" @change="onQuickAddGroupChange" class="form-select form-select-sm">
+                        <select v-model="quickAdd.group" class="form-select form-select-sm" @change="onQuickAddGroupChange">
                             <option :value="null">— 无区域 —</option>
                             <option v-for="g in availableGroups" :key="g.id" :value="g">{{ g.name }}</option>
                         </select>
@@ -122,16 +125,16 @@
         <div class="d-flex justify-content-between align-items-center mb-2 flex-wrap gap-2">
             <!-- Three-state filter -->
             <div class="btn-group btn-group-sm" role="group">
-                <input type="radio" class="btn-check" id="f-all" value="" v-model="filterState" autocomplete="off">
+                <input id="f-all" v-model="filterState" type="radio" class="btn-check" value="" autocomplete="off">
                 <label class="btn btn-outline-normal" for="f-all">{{ $t('All') }} ({{ countAll }})</label>
 
-                <input type="radio" class="btn-check" id="f-stock" value="stock" v-model="filterState" autocomplete="off">
+                <input id="f-stock" v-model="filterState" type="radio" class="btn-check" value="stock" autocomplete="off">
                 <label class="btn btn-outline-normal" for="f-stock">⚪ {{ $t('In Stock') }} ({{ countStock }})</label>
 
-                <input type="radio" class="btn-check" id="f-online" value="online" v-model="filterState" autocomplete="off">
+                <input id="f-online" v-model="filterState" type="radio" class="btn-check" value="online" autocomplete="off">
                 <label class="btn btn-outline-normal" for="f-online">🟢 {{ $t('Online') }} ({{ countOnline }})</label>
 
-                <input type="radio" class="btn-check" id="f-offline" value="offline" v-model="filterState" autocomplete="off">
+                <input id="f-offline" v-model="filterState" type="radio" class="btn-check" value="offline" autocomplete="off">
                 <label class="btn btn-outline-normal" for="f-offline">🔴 {{ $t('Offline') }} ({{ countOffline }})</label>
             </div>
 
@@ -149,7 +152,8 @@
                     <font-awesome-icon icon="times" />
                 </a>
                 <form @submit.prevent>
-                    <input v-model="searchQuery" ref="searchInput" type="text" class="form-control search-input"
+                    <input
+ref="searchInput" v-model="searchQuery" type="text" class="form-control search-input"
                            :placeholder="$t('Search name, MAC, hostname, type...')" autocomplete="off">
                 </form>
             </div>
@@ -176,18 +180,20 @@
                     </tr>
                 </thead>
                 <tbody>
-                    <tr v-for="asset in filteredAssets" :key="asset.id"
+                    <tr
+v-for="asset in filteredAssets" :key="asset.id"
                         :class="{ 'just-deployed-highlight': asset.id === justDeployedId }">
 
                         <!-- Status dot -->
                         <td class="ps-2">
-                            <span class="status-dot" :class="getStatusDotClass(asset)"
+                            <span
+class="status-dot" :class="getStatusDotClass(asset)"
                                   :title="getStatusDotTitle(asset)"></span>
                         </td>
 
                         <!-- Intranet IP / Physical Role -->
                         <td>
-                            <div class="font-monospace fw-bold text-light" style="font-size: 13.5px;">
+                            <div class="fw-bold" style="font-size: 13.5px;">
                                 {{ getFriendlyName(asset) || '—' }}
                             </div>
                             <div class="text-muted small mt-1" style="font-size: 11px;">
@@ -196,9 +202,11 @@
                         </td>
 
                         <!-- Hostname / URL -->
-                        <td class="font-monospace small text-truncate" style="max-width: 180px;"
+                        <td
+class="small text-truncate" style="max-width: 180px;"
                                  :title="getHostname(asset)">
-                            <a v-if="getHostname(asset)"
+                            <a
+v-if="getHostname(asset)"
                                :href="getHostname(asset).startsWith('http://') || getHostname(asset).startsWith('https://') ? getHostname(asset) : 'http://' + getHostname(asset)"
                                target="_blank"
                                rel="noopener noreferrer"
@@ -209,7 +217,7 @@
                         </td>
 
                         <!-- Name / MAC -->
-                        <td class="font-monospace text-muted small">
+                        <td class="text-muted small">
                             {{ asset.mac_address || '—' }}
                         </td>
 
@@ -224,7 +232,8 @@
                             <div class="d-flex align-items-center gap-1">
                                 <span class="status-dot-sm" :class="getStatusDotClass(asset)"></span>
                                 <template v-if="asset.lifecycle_state === 'deployed' && asset.current_monitor_id">
-                                    <router-link :to="`/dashboard/${asset.current_monitor_id}`"
+                                    <router-link
+:to="`/dashboard/${asset.current_monitor_id}`"
                                                  class="text-decoration-none small fw-bold"
                                                  :class="{
                                                      'text-success': getStatusDotClass(asset) === 'dot-up',
@@ -244,24 +253,28 @@
                         <td class="text-end pe-3">
                             <div class="d-flex justify-content-end align-items-center gap-1">
                                 <!-- Deploy / Unbind -->
-                                <button v-if="['inventory', 'staging'].includes(asset.lifecycle_state)"
+                                <button
+v-if="['inventory', 'staging'].includes(asset.lifecycle_state)"
                                         class="btn btn-success btn-sm px-3 fw-bold"
                                         @click="deployAsset(asset)">
                                     {{ $t('Deploy') }} →
                                 </button>
-                                <button v-else-if="asset.lifecycle_state === 'deployed'"
+                                <button
+v-else-if="asset.lifecycle_state === 'deployed'"
                                         class="btn btn-outline-secondary btn-sm"
                                         @click="unbindAsset(asset)">
                                     {{ $t('Unbind') }}
                                 </button>
                                 <!-- Edit -->
-                                <button class="btn btn-outline-primary btn-sm"
+                                <button
+class="btn btn-outline-primary btn-sm"
                                         :title="$t('Edit')"
                                         @click="openEditModal(asset)">
                                     <font-awesome-icon icon="edit" />
                                 </button>
                                 <!-- Delete -->
-                                <button class="btn btn-outline-danger btn-sm"
+                                <button
+class="btn btn-outline-danger btn-sm"
                                         :title="$t('Delete')"
                                         @click="confirmDeleteAsset(asset)">
                                     <font-awesome-icon icon="trash" />
@@ -292,7 +305,7 @@
                 <div class="row g-2">
                     <div class="col-md-6">
                         <label class="form-label form-label-sm">{{ $t('Monitor Type') }}</label>
-                        <select v-model="editModal.data.monitor_type" @change="onEditTypeChange" class="form-select form-select-sm">
+                        <select v-model="editModal.data.monitor_type" class="form-select form-select-sm" @change="onEditTypeChange">
                             <option value="ping">Ping (ICMP)</option>
                             <option value="http">HTTP / HTTPS</option>
                             <option value="tcp">TCP Port</option>
@@ -303,10 +316,11 @@
                     </div>
                     <div class="col-md-6">
                         <label class="form-label form-label-sm">{{ editModal.data.monitor_type === 'manual' ? $t('Friendly Name') : $t('Intranet IP') }} *</label>
-                        <input v-model="editModal.data.friendly_name"
-                            @input="handleIpInput($event, 'editModal')"
-                            @focus="handleIpFocus($event, 'editModal')"
-                            type="text" class="form-control form-control-sm" :placeholder="editModal.data.monitor_type === 'manual' ? '设备名称' : '172.16.10.3'" required>
+                        <input
+v-model="editModal.data.friendly_name"
+                            type="text"
+                            class="form-control form-control-sm"
+                            :placeholder="editModal.data.monitor_type === 'manual' ? '设备名称' : '172.16.10.3'" required @input="handleIpInput($event, 'editModal')" @focus="handleIpFocus($event, 'editModal')">
                     </div>
                     <div v-if="editModal.data.monitor_type !== 'manual'" class="col-md-6">
                         <label class="form-label form-label-sm">{{ $t('Extranet IP') }}</label>
@@ -314,7 +328,7 @@
                     </div>
                     <div v-if="editModal.data.monitor_type !== 'manual'" class="col-md-6">
                         <label class="form-label form-label-sm">{{ $t('mac_address') }}</label>
-                        <input v-model="editModal.data.mac_address" @input="formatMac($event, 'editModal')" type="text" class="form-control form-control-sm font-monospace" :placeholder="$t('mac_placeholder')" maxlength="17">
+                        <input v-model="editModal.data.mac_address" type="text" class="form-control form-control-sm font-monospace" :placeholder="$t('mac_placeholder')" maxlength="17" @input="formatMac($event, 'editModal')">
                     </div>
                     <div class="col-md-6">
                         <label class="form-label form-label-sm">{{ $t('device_role') }}</label>
@@ -346,7 +360,7 @@
                     <!-- Region -->
                     <div class="col-md-6">
                         <label class="form-label form-label-sm">区域</label>
-                        <select v-model="editModal.data.group" @change="onEditGroupChange" class="form-select form-select-sm">
+                        <select v-model="editModal.data.group" class="form-select form-select-sm" @change="onEditGroupChange">
                             <option :value="null">— 无区域 —</option>
                             <option v-for="g in availableGroups" :key="g.id" :value="g">{{ g.name }}</option>
                         </select>
@@ -372,12 +386,11 @@
 </template>
 
 <script>
-import VueMultiselect from "vue-multiselect";
 import Tag from "../components/Tag.vue";
 
 export default {
     name: "InventoryCenter",
-    components: { VueMultiselect, Tag },
+    components: { Tag },
 
     data() {
         return {
@@ -475,7 +488,7 @@ export default {
 
         // Assets filtered only by region (used for counts)
         regionFilteredAssets() {
-            if (!this.filterGroup) return this.assets;
+            if (!this.filterGroup) {return this.assets;}
             return this.assets.filter(a => {
                 try {
                     const cfg = typeof a.custom_json === 'string' ? JSON.parse(a.custom_json) : (a.custom_json || {});
@@ -504,7 +517,7 @@ export default {
             if (newVal) {
                 this.lastAddedName = null;
                 this.$nextTick(() => {
-                    if (this.$refs.inputFriendlyName) this.$refs.inputFriendlyName.focus();
+                    if (this.$refs.inputFriendlyName) {this.$refs.inputFriendlyName.focus();}
                 });
             }
         },
@@ -529,7 +542,7 @@ export default {
 
         // Autofocus search
         this.$nextTick(() => {
-            if (this.$refs.searchInput) this.$refs.searchInput.focus();
+            if (this.$refs.searchInput) {this.$refs.searchInput.focus();}
         });
 
         // justDeployed highlight
@@ -621,21 +634,21 @@ export default {
         },
         handleIpInput(event, formName) {
             const form = formName === 'quickAdd' ? this.quickAdd : this.editModal.data;
-            if (form.monitor_type === 'manual') return;
+            if (form.monitor_type === 'manual') {return;}
 
             let val = event.target.value;
 
             // If the length is less than the prefix length (10), they deleted part of the prefix!
             if (val.length < 10) {
-                if (formName === 'quickAdd') this.quickAddDeletedPrefix = true;
-                else this.editModalDeletedPrefix = true;
+                if (formName === 'quickAdd') {this.quickAddDeletedPrefix = true;}
+                else {this.editModalDeletedPrefix = true;}
                 return;
             }
 
             const deletedPrefix = formName === 'quickAdd' ? this.quickAddDeletedPrefix : this.editModalDeletedPrefix;
 
             // If they have intentionally deleted the prefix, let them type freely without prefixing
-            if (deletedPrefix) return;
+            if (deletedPrefix) {return;}
 
             if (!val.startsWith("172.16.10.")) {
                 if (!val.startsWith("172")) {
@@ -645,20 +658,20 @@ export default {
         },
         handleIpFocus(event, formName) {
             const form = formName === 'quickAdd' ? this.quickAdd : this.editModal.data;
-            if (form.monitor_type === 'manual') return;
+            if (form.monitor_type === 'manual') {return;}
 
             let val = event.target.value;
             if (!val || val.trim() === "") {
                 form.friendly_name = "172.16.10.";
-                if (formName === 'quickAdd') this.quickAddDeletedPrefix = false;
-                else this.editModalDeletedPrefix = false;
+                if (formName === 'quickAdd') {this.quickAddDeletedPrefix = false;}
+                else {this.editModalDeletedPrefix = false;}
             } else if (!val.startsWith("172.16.10.")) {
                 // If they focus on a non-172.16.10. IP, disable prefixing so they can edit it freely
-                if (formName === 'quickAdd') this.quickAddDeletedPrefix = true;
-                else this.editModalDeletedPrefix = true;
+                if (formName === 'quickAdd') {this.quickAddDeletedPrefix = true;}
+                else {this.editModalDeletedPrefix = true;}
             } else {
-                if (formName === 'quickAdd') this.quickAddDeletedPrefix = false;
-                else this.editModalDeletedPrefix = false;
+                if (formName === 'quickAdd') {this.quickAddDeletedPrefix = false;}
+                else {this.editModalDeletedPrefix = false;}
             }
         },
         submitQuickAdd() {
@@ -694,7 +707,7 @@ export default {
 
                     // Auto-focus back to Friendly Name for next device
                     this.$nextTick(() => {
-                        if (this.$refs.inputFriendlyName) this.$refs.inputFriendlyName.focus();
+                        if (this.$refs.inputFriendlyName) {this.$refs.inputFriendlyName.focus();}
                     });
 
                     this.loadAssets();
@@ -735,7 +748,7 @@ export default {
         clearSearch() {
             this.searchQuery = "";
             this.$nextTick(() => {
-                if (this.$refs.searchInput) this.$refs.searchInput.focus();
+                if (this.$refs.searchInput) {this.$refs.searchInput.focus();}
             });
         },
 
@@ -743,8 +756,8 @@ export default {
         _parseConfig(asset) {
             try {
                 const raw = asset.custom_json;
-                if (!raw) return {};
-                if (typeof raw === "object") return raw;
+                if (!raw) {return {};}
+                if (typeof raw === "object") {return raw;}
                 return JSON.parse(raw);
             } catch { return {}; }
         },
@@ -763,7 +776,7 @@ export default {
         },
         getPhysicalRole(asset) {
             const role = asset.device_type;
-            if (!role) return "";
+            if (!role) {return "";}
             return this.$t("role_" + role);
         },
         getHostname(asset) {
@@ -772,28 +785,27 @@ export default {
 
         // ── Status Dots ───────────────────────────────────────────────────────
         getStatusDotClass(asset) {
-            if (!["deployed"].includes(asset.lifecycle_state)) return "dot-stock";
+            if (!["deployed"].includes(asset.lifecycle_state)) {return "dot-stock";}
             const s = this.$root.lastHeartbeatList[asset.current_monitor_id]?.status;
-            if (s === 1) return "dot-up";
-            if (s === 0) return "dot-down";
+            if (s === 1) {return "dot-up";}
+            if (s === 0) {return "dot-down";}
             return "dot-pending";
         },
         getStatusDotTitle(asset) {
-            if (!["deployed"].includes(asset.lifecycle_state)) return this.$t("In Stock");
+            if (!["deployed"].includes(asset.lifecycle_state)) {return this.$t("In Stock");}
             const s = this.$root.lastHeartbeatList[asset.current_monitor_id]?.status;
-            if (s === 1) return this.$t("Online");
-            if (s === 0) return this.$t("Offline");
+            if (s === 1) {return this.$t("Online");}
+            if (s === 0) {return this.$t("Offline");}
             return this.$t("Pending");
         },
         getMonitorStatusColor(monitorId) {
             const s = this.$root.lastHeartbeatList[monitorId]?.status;
-            if (s === 1) return "dot-up";
-            if (s === 0) return "dot-down";
+            if (s === 1) {return "dot-up";}
+            if (s === 0) {return "dot-down";}
             return "dot-pending";
         },
         formatMac(event, target) {
             const input = event.target;
-            const startPos = input.selectionStart;
             let val = input.value;
             
             // Allow deleting colon by removing the preceding character if backspacing a colon
@@ -840,7 +852,7 @@ export default {
             this.editModal.show = false;
         },
         saveEditAsset() {
-            if (!this.editModal.data.friendly_name.trim()) return;
+            if (!this.editModal.data.friendly_name.trim()) {return;}
             this.editModal.saving = true;
             const payload = {
                 id: this.editModal.assetId,
@@ -888,7 +900,7 @@ export default {
 </script>
 
 <style lang="scss" scoped>
-@import "../assets/vars.scss";
+@import "../theme/tokens.scss";
 
 /* ── Layout ─────────────────────────────────────────────────────────────── */
 .inventory-center {
@@ -977,7 +989,7 @@ export default {
     padding: 1px 7px;
     border-radius: 3px;
     font-size: 11px;
-    font-family: monospace;
+    font-family: $ems-font-family-mono;
     font-weight: 600;
     text-transform: uppercase;
     background: rgba(var(--bs-dark-rgb), 0.08);

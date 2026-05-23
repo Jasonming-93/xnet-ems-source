@@ -84,7 +84,6 @@ import { getStatus } from "../engine/statusEngine.js";
 import { getTheme, getThemeByLevel, THEME_LEVELS } from "../design/themeSystem.js";
 import { TopologyLineSystem } from "./map/TopologyLineSystem.js";
 import { CanvasRenderer } from "./map/renderers/CanvasRenderer.js";
-import { DOMRenderer } from "./map/renderers/DOMRenderer.js";
 
 // ─── [Phase 1 Stabilization] 增量渲染旁路模块 ──────────────────────────────
 // 当 FeatureFlags.ENABLE_INCREMENTAL_MAP_RENDER = false 时，以下模块不参与任何逻辑
@@ -344,8 +343,6 @@ export default {
     toggleEditMode() {
       this.editMode = !this.editMode;
       if (this.editMode) {
-          // In edit mode, we might need DOMRenderer for drag/drop, but for 5000+ nodes it's better to stay in Canvas
-          // or implement canvas drag. For now, we stay in Canvas.
           this.$root.toastInfo?.('已开启拖拽编辑模式');
       } else {
           this.$root.toastSuccess?.('已退出编辑模式');

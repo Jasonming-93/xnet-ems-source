@@ -102,6 +102,15 @@ class UptimeKumaServer {
     }
 
     /**
+     * Reset the singleton instance. Used in tests to allow creating a fresh
+     * server instance after the previous one has been closed.
+     * @returns {void}
+     */
+    static resetInstance() {
+        UptimeKumaServer.instance = null;
+    }
+
+    /**
      *
      */
     constructor() {
@@ -222,6 +231,21 @@ class UptimeKumaServer {
                 }
             },
         });
+
+        // ─── [Phase 6] Socket.io Redis Adapter Integration ───────────────────────
+        try {
+            const RedisManager = require("./core/RedisManager");
+            if (RedisManager.isRedisActive()) {
+                const { createAdapter } = require("@socket.io/redis-adapter");
+                this.io.adapter(createAdapter(RedisManager.getPubClient(), RedisManager.getSubClient()));
+                log.info("socket", "Socket.io Redis adapter hooked successfully.");
+            } else {
+                log.info("socket", "Redis is inactive. Socket.io is using default in-memory adapter.");
+            }
+        } catch (e) {
+            log.warn("socket", `Socket.io Redis adapter fallback to in-memory: ${e.message}`);
+        }
+        // ──────────────────────────────────────────────────────────────────────────
     }
 
     /**
@@ -292,6 +316,13 @@ class UptimeKumaServer {
         }
 
         let monitorList = await R.find("monitor", query + "ORDER BY weight DESC, name", queryParams);
+
+        // GIS Gatekeeper: filter out monitors linked to non-deployed assets (lifecycle_state != 'deployed')
+        const nonDeployedMonitorIds = await R.getCol(
+            "SELECT current_monitor_id FROM inventory_assets WHERE current_monitor_id IS NOT NULL AND lifecycle_state != 'deployed'"
+        );
+        const nonDeployedSet = new Set(nonDeployedMonitorIds.map(id => Number(id)));
+        monitorList = monitorList.filter(monitor => !nonDeployedSet.has(monitor.id));
 
         const monitorData = monitorList.map((monitor) => ({
             id: monitor.id,

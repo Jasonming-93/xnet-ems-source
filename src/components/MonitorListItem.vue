@@ -38,7 +38,12 @@
                             <div class="flex-fill text-truncate" style="min-width: 0">
                                 <div class="text-truncate">{{ monitor.name }}</div>
                                 <div v-if="monitor.tags.length > 0" class="tags gap-1">
-                                    <Tag v-for="tag in monitor.tags" :key="tag" :item="tag" :size="'sm'" />
+                                    <Tag
+                                        v-for="tag in monitor.tags"
+                                        :key="tag.tag_id || tag.id || tag.name"
+                                        :item="tag"
+                                        :size="'sm'"
+                                    />
                                 </div>
                             </div>
                         </div>
@@ -63,8 +68,8 @@
         <transition name="slide-fade-up">
             <div v-if="!isCollapsed" class="childs">
                 <MonitorListItem
-                    v-for="(item, index) in sortedChildMonitorList"
-                    :key="index"
+                    v-for="item in sortedChildMonitorList"
+                    :key="item.id"
                     :monitor="item"
                     :isSelectMode="isSelectMode"
                     :isSelected="isSelected"
@@ -346,7 +351,8 @@ export default {
 }
 
 .animated {
-    transition: all 0.2s $easing-in;
+    transition: transform 0.2s $easing-in;
+    will-change: transform;
 }
 
 .select-input-wrapper {

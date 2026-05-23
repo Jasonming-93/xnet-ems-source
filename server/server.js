@@ -228,6 +228,24 @@ let needSetup = false;
     // Create a data directory
     Database.initDataDir(args);
 
+    // [Phase 6] Initialize Redis Manager and EventBus Redis Transport
+    try {
+        const RedisManager = require("./core/RedisManager");
+        await RedisManager.init();
+
+        const EventBus = require("./core/EventBus");
+        EventBus.initRedisTransport();
+
+        // Wire Socket.io Redis adapter dynamically if active
+        if (RedisManager.isRedisActive()) {
+            const { createAdapter } = require("@socket.io/redis-adapter");
+            server.io.adapter(createAdapter(RedisManager.getPubClient(), RedisManager.getSubClient()));
+            log.info("socket", "Socket.io Redis adapter hooked dynamically.");
+        }
+    } catch (e) {
+        log.error("server", `Failed to initialize RedisManager or Socket.io adapter: ${e.message}`);
+    }
+
     // Check if is chosen a database type
     let setupDatabase = new SetupDatabase(args, server);
     if (setupDatabase.isNeedSetup()) {
@@ -368,6 +386,10 @@ let needSetup = false;
     // API Router
     const apiRouter = require("./routers/api-router");
     app.use(apiRouter);
+
+    // API Realtime Router
+    const apiRealtimeRouter = require("./routers/api-realtime-router");
+    app.use(apiRealtimeRouter);
 
     // Status Page Router
     const statusPageRouter = require("./routers/status-page-router");
@@ -811,6 +833,45 @@ let needSetup = false;
         // Put this here. Start background jobs after the db and server is ready to prevent clear up during db migration.
         await initBackgroundJobs();
 
+        // [STRICT BOOT ORDER CONSTRAINT]
+        // 1. Database connect (already connected in IIFE)
+        // 2. socket.io init (ready via server.io)
+        // 3. EventBus ready (EventBus static is ready)
+        // 4. Start Outbox Worker (will perform replayUnprocessed)
+        try {
+            const OutboxWorker = require("./core/OutboxWorker");
+            await OutboxWorker.start();
+        } catch (e) {
+            log.error("server", `Failed to start OutboxWorker: ${e.message}`);
+        }
+
+        // 5. Register Domain Events (Registers domain listeners only AFTER outbox worker is up)
+        try {
+            const registerDomainEvents = require("./core/register-domain-events");
+            registerDomainEvents.register({ io, server });
+            log.info("server", "Production domain event registry initialized successfully.");
+        } catch (e) {
+            log.error("server", `Failed to register production domain events: ${e.message}`);
+        }
+
+        // 6. Start DomainHealthMonitor (intervalMs set to 30s)
+        try {
+            const DomainHealthMonitor = require("./core/DomainHealthMonitor");
+            DomainHealthMonitor.start({ intervalMs: 30000 });
+            log.info("server", "DomainHealthMonitor started successfully.");
+        } catch (e) {
+            log.error("server", `Failed to start DomainHealthMonitor: ${e.message}`);
+        }
+
+        // 7. [B0-4] Start Listener Leak Telemetry (60s interval)
+        try {
+            const TelemetryReporter = require("./core/TelemetryReporter");
+            TelemetryReporter.start();
+            log.info("server", "[B0-4] TelemetryReporter started (60s listener/memory telemetry).");
+        } catch (e) {
+            log.error("server", `[B0-4] Failed to start TelemetryReporter: ${e.message}`);
+        }
+
         checkVersion.startInterval();
     });
 
@@ -1026,6 +1087,46 @@ async function shutdownFunction(signal) {
     }
 
     stopBackgroundJobs();
+
+    // Stop Outbox Worker
+    try {
+        const OutboxWorker = require("./core/OutboxWorker");
+        OutboxWorker.stop();
+    } catch (e) {
+        log.error("server", `Failed to stop OutboxWorker: ${e.message}`);
+    }
+
+    // Stop DomainHealthMonitor and Unregister Domain Events (Avoid leaks)
+    try {
+        const DomainHealthMonitor = require("./core/DomainHealthMonitor");
+        DomainHealthMonitor.stop();
+    } catch (e) {
+        log.error("server", `Failed to stop DomainHealthMonitor: ${e.message}`);
+    }
+
+    // [B0-4] Stop TelemetryReporter
+    try {
+        const TelemetryReporter = require("./core/TelemetryReporter");
+        TelemetryReporter.stop();
+    } catch (e) {
+        log.error("server", `[B0-4] Failed to stop TelemetryReporter: ${e.message}`);
+    }
+
+    try {
+        const registerDomainEvents = require("./core/register-domain-events");
+        registerDomainEvents.unregister();
+    } catch (e) {
+        log.error("server", `Failed to unregister domain events: ${e.message}`);
+    }
+
+    // Stop Redis Manager
+    try {
+        const RedisManager = require("./core/RedisManager");
+        await RedisManager.close();
+    } catch (e) {
+        log.error("server", `Failed to stop RedisManager: ${e.message}`);
+    }
+
     await cloudflaredStop();
     Settings.stopCacheCleaner();
 }

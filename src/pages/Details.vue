@@ -947,7 +947,7 @@ export default {
 </script>
 
 <style lang="scss" scoped>
-@import "../assets/vars.scss";
+@import "../theme/tokens.scss";
 
 .form-check {
     margin-top: 16px;
@@ -1156,6 +1156,6 @@ table {
 .inv-field { display: flex; flex-direction: column; gap: 2px; }
 .inv-field-label { font-size: 10px; font-weight: 600; text-transform: uppercase; letter-spacing: .5px; opacity: .5; }
 .inv-field-value { font-size: 13px; }
-.inv-field-value.mono { font-family: monospace; font-size: 12px; }
+.inv-field-value.mono { font-family: $ems-font-family-mono; font-size: 12px; }
 .inv-asset-actions { border-top: 1px solid rgba(128,128,128,.15); padding-top: 10px; }
 </style>

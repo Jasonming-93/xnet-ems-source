@@ -67,7 +67,7 @@ function tagSocketHandler(socket, { checkLogin, server }) {
         try {
             checkLogin(socket);
             const val = (value === undefined || value === "") ? null : value;
-            const exists = await R.getCell("SELECT 1 FROM monitor_tag WHERE tag_id = ? AND monitor_id = ? AND value IS ?", [tagID, monitorID, val]);
+            const exists = await R.getCell("SELECT 1 FROM monitor_tag WHERE tag_id = ? AND monitor_id = ?", [tagID, monitorID]);
             if (!exists) {
                 await R.exec("INSERT INTO monitor_tag (tag_id, monitor_id, value) VALUES (?, ?, ?)", [tagID, monitorID, val]);
             }

@@ -105,7 +105,19 @@ function inventorySocketHandler(socket, server, io, { checkLogin }) {
             checkLogin(socket);
             const { id, monitor_id } = data || {};
             if (!id || !monitor_id) return callback({ ok: false, msg: "id and monitor_id are required" });
+
+            const asset = await R.findOne("inventory_assets", " id = ? ", [id]);
+            const oldMonitorId = asset?.current_monitor_id;
+
             await InventoryAssetService.bindMonitor(id, monitor_id, String(socket.userID));
+
+            // Notify client: the monitor is now bound to a deployed asset, so it is visible.
+            await server.sendUpdateMonitorIntoList(socket, monitor_id);
+            if (oldMonitorId && oldMonitorId !== monitor_id) {
+                // The old monitor is now unbound, so it has no linked asset and is visible.
+                await server.sendUpdateMonitorIntoList(socket, oldMonitorId);
+            }
+
             callback({ ok: true, msg: "Asset bound to monitor" });
         } catch (e) {
             log.error("inventory", e);
@@ -119,8 +131,17 @@ function inventorySocketHandler(socket, server, io, { checkLogin }) {
             checkLogin(socket);
             const { id } = data || {};
             if (!id) return callback({ ok: false, msg: "id is required" });
-            // Safety: unbind ONLY. Never touch monitor, GIS, or heartbeat history.
+
+            const asset = await R.findOne("inventory_assets", " id = ? ", [id]);
+            const monitorID = asset?.current_monitor_id;
+
             await InventoryAssetService.unbindMonitor(id, String(socket.userID));
+
+            if (monitorID) {
+                // The monitor is now unbound (no asset), so it is visible.
+                await server.sendUpdateMonitorIntoList(socket, monitorID);
+            }
+
             callback({ ok: true, msg: "Monitor unbound from asset. Asset and GIS coordinates are preserved." });
         } catch (e) {
             log.error("inventory", e);
@@ -134,7 +155,21 @@ function inventorySocketHandler(socket, server, io, { checkLogin }) {
             checkLogin(socket);
             const { id, lifecycle_state } = data || {};
             if (!id || !lifecycle_state) return callback({ ok: false, msg: "id and lifecycle_state are required" });
+
+            const asset = await R.findOne("inventory_assets", " id = ? ", [id]);
+            const monitorID = asset?.current_monitor_id;
+
             await InventoryAssetService.changeLifecycle(id, lifecycle_state, String(socket.userID));
+
+            if (monitorID) {
+                if (lifecycle_state === "deployed") {
+                    await server.sendUpdateMonitorIntoList(socket, monitorID);
+                } else {
+                    // It is no longer deployed, so it becomes invisible.
+                    await server.sendDeleteMonitorFromList(socket, monitorID);
+                }
+            }
+
             callback({ ok: true, msg: `Lifecycle changed to '${lifecycle_state}'` });
         } catch (e) {
             log.error("inventory", e);

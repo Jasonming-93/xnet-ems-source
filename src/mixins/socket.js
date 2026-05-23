@@ -201,7 +201,21 @@ export default {
 
             socket.on("monitorList", (data) => {
                 this.assignMonitorUrlParser(data);
-                this.monitorList = data;
+                
+                // [Phase 10] UI Runtime Constraint: Incremental Patch for Snapshot
+                for (const key in this.monitorList) {
+                    if (!data[key]) {
+                        delete this.monitorList[key];
+                    }
+                }
+                for (const key in data) {
+                    if (this.monitorList[key]) {
+                        Object.assign(this.monitorList[key], data[key]);
+                    } else {
+                        this.monitorList[key] = data[key];
+                    }
+                }
+                
                 this.monitorListLoaded = true;
 
                 // Flush any buffered updates that arrived during the sync phase
@@ -257,7 +271,12 @@ export default {
                         // [Phase 4] State Rollback Protection
                         if (!StateVersionGuard.canUpdate(monitorID)) return;
 
-                        this.monitorList[monitorID] = updatedMonitor;
+                        // [Phase 10] UI Runtime Constraint: Object.assign Patch
+                        if (this.monitorList[monitorID]) {
+                            Object.assign(this.monitorList[monitorID], updatedMonitor);
+                        } else {
+                            this.monitorList[monitorID] = updatedMonitor;
+                        }
                     });
                 };
                 // [FIX-Medium-Backpressure] 防止 _wsUpdateBuffer 无界增长导致 OOM崩溃
@@ -479,9 +498,10 @@ export default {
                 this.showReverseProxyGuide = false;
 
                 // [FIX-High-Reconnect] 重置同步状态，强制重新拉取 Snapshot
-                // 必须清空 monitorList，防止断线期间被删除的设备塑造成幽灵节点
+                // [Phase 10 FIX] Do NOT wipe monitorList here to prevent layout shift.
+                // Ghost nodes will be properly deleted by the incremental patch in "monitorList" event.
                 this.monitorListLoaded = false;
-                this.monitorList = {};
+                // this.monitorList = {};
 
                 // [FIX-Medium-Backpressure] 清空缓冲队列，待 Snapshot 到达后重新充充
                 this._wsUpdateBuffer = [];

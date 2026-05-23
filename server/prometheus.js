@@ -94,6 +94,14 @@ class Prometheus {
             help: "Monitor Status (1 = UP, 0= DOWN, 2= PENDING, 3= MAINTENANCE)",
             labelNames: commonLabels,
         });
+
+        // Initialize XNet Custom Observability Metrics
+        try {
+            const XNetMetrics = require("./core/XNetMetrics");
+            XNetMetrics.init();
+        } catch (metricsErr) {
+            log.error("prometheus", `Failed to initialize custom XNet metrics: ${metricsErr.message}`);
+        }
     }
 
     /**

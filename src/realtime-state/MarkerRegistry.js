@@ -27,7 +27,7 @@
  * MarkerEntry 结构说明（无强类型，约定即合约）：
  * {
  *   id: string,                   // deviceId (string 统一化)
- *   leafletMarker: object|null,   // Leaflet Marker 实例（DOMRenderer 模式）
+ *   leafletMarker: object|null,   // Leaflet Marker 实例（已废弃）
  *   canvasEntry: object|null,     // Canvas 渲染器的内部对象引用（CanvasRenderer 模式）
  *   lastStatus: number|null,      // 上次渲染时的状态（用于快速 diff）
  *   lastLat: number|null,

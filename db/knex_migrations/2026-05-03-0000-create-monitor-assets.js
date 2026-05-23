@@ -15,6 +15,7 @@ exports.up = async function (knex) {
             table.text("physical_status").nullable();
             table.text("district").nullable();
             table.string("pppoe_username").nullable();
+            table.text("line_path").nullable();
         });
     }
 

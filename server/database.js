@@ -1,6 +1,7 @@
 const fs = require("fs");
 const fsAsync = fs.promises;
 const { R } = require("redbean-node");
+require("./utils/transaction-context");
 const { setSetting, setting } = require("./util-server");
 const { log, sleep } = require("../src/util");
 const knex = require("knex");
@@ -416,6 +417,7 @@ class Database {
             await asyncRun("PRAGMA journal_mode = WAL");
         }
 
+        await asyncRun("PRAGMA busy_timeout = 3000");
         await asyncRun("PRAGMA foreign_keys = ON");
         await asyncRun("PRAGMA cache_size = -12000");
         await asyncRun("PRAGMA auto_vacuum = INCREMENTAL");

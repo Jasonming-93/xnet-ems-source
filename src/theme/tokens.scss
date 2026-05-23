@@ -1,0 +1,57 @@
+// EMS Unified Design Tokens
+// Built on top of Kuma's original vars.scss to maintain native UI compatibility
+
+@import "../assets/vars.scss";
+
+// ---------------------------------------------------------
+// Semantic Colors (Mapped to Kuma baseline)
+// ---------------------------------------------------------
+$ems-color-healthy: $primary;
+$ems-color-down: $danger;
+$ems-color-degraded: $warning;
+$ems-color-maintenance: $maintenance;
+$ems-color-pending: #8b8e92;
+
+// ---------------------------------------------------------
+// Typography
+// ---------------------------------------------------------
+$ems-font-family-sans: "Twemoji Country Flags", BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, "Noto Sans", sans-serif, "Apple Color Emoji", "Segoe UI Emoji", "Segoe UI Symbol", "Noto Color Emoji" !default;
+$ems-font-family-mono: SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace !default;
+
+$ems-font-size-xs: 0.75rem;
+$ems-font-size-sm: 0.875rem;
+$ems-font-size-base: 1rem;
+$ems-font-size-lg: 1.125rem;
+
+// ---------------------------------------------------------
+// Spacing System (4px grid)
+// ---------------------------------------------------------
+$ems-spacing-1: 0.25rem; // 4px
+$ems-spacing-2: 0.5rem;  // 8px
+$ems-spacing-3: 0.75rem; // 12px
+$ems-spacing-4: 1rem;    // 16px
+$ems-spacing-5: 1.25rem; // 20px
+$ems-spacing-6: 1.5rem;  // 24px
+
+// ---------------------------------------------------------
+// Z-Index Layers (Strict isolation)
+// ---------------------------------------------------------
+$ems-z-base: 1;
+$ems-z-map-layer: 10;
+$ems-z-overlay: 50;
+$ems-z-badge: 100;
+$ems-z-popover: 1000;
+$ems-z-modal: 1050;
+
+// ---------------------------------------------------------
+// Borders & Shadows (Clean & Lightweight)
+// ---------------------------------------------------------
+$ems-border-radius-sm: 4px;
+$ems-border-radius-md: 8px;
+$ems-border-radius-lg: 12px;
+
+$ems-shadow-light-sm: 0 1px 2px rgba(0,0,0,0.05);
+$ems-shadow-light-md: 0 4px 6px rgba(0,0,0,0.05);
+
+$ems-shadow-dark-sm: 0 1px 3px rgba(0,0,0,0.5);
+$ems-shadow-dark-md: 0 4px 6px rgba(0,0,0,0.6);

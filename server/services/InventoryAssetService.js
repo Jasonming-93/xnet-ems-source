@@ -1,5 +1,9 @@
 const { R } = require("redbean-node");
 const { log } = require("../../src/util");
+// ─── [Domain Isolation — TASK 4] ───────────────────────────────────────────
+// Inventory 领域不得直接 require Monitor 模型或操作 Monitor 表。
+// 跨域删除操作通过 EventBus 发布事件，由 LifecycleOrchestrator 经由事件订阅执行。
+const EventBus = require("../core/EventBus");
 
 /**
  * InventoryAssetService
@@ -185,14 +189,31 @@ class InventoryAssetService {
         if (!bean) throw new Error("Inventory asset not found");
 
         const beforeState = bean.export();
-        
-        if (bean.current_monitor_id) {
-            const Monitor = require("../model/monitor");
-            try {
-                await Monitor.deleteMonitor(bean.current_monitor_id, operator ? parseInt(operator) : null);
-            } catch (err) {
-                log.error("inventory", "Failed to delete linked monitor during asset deletion: " + err.message);
-            }
+        const linkedMonitorId = bean.current_monitor_id;
+
+        // ── [TASK 4 — Domain Isolation] ────────────────────────────────────────
+        // 废除居巡：资产服务不再直接 require Monitor 并执行跨域删除。
+        // 改为通过 EventBus 发布 inventory.deleted 事件，
+        // LifecycleOrchestrator 订阅此事件并按需执行 Monitor 删除管线。
+        //
+        // 如果业务需要同步删除（非异步），应使用：
+        //   await LifecycleOrchestrator.deleteAssetOrchestrated(inventoryId, operator)
+        // 而非本函数。
+        if (linkedMonitorId) {
+            // [CRITICAL TASK 2] 使用 emitAsync 保证非阻塞最终一致性
+            // [CRITICAL TASK 6] 统一使用领域事件命名格式
+            EventBus.emitAsync("inventory.asset.deleted", {
+                assetId: inventoryId,
+                linkedMonitorId,
+                userId: operator,
+                ip,
+                fromOrchestrator: false // 标记非编排器入口，需订阅者处理关联 Monitor 清理
+            });
+            log.warn("inventory",
+                `[Domain Isolation] Monitor ${linkedMonitorId} linked to asset ${inventoryId} — ` +
+                `Emitted 'inventory.asset.deleted' for Orchestrator to handle. ` +
+                `If sync deletion is required, use LifecycleOrchestrator.deleteAssetOrchestrated() instead.`
+            );
         }
 
         await R.trash(bean);
@@ -264,5 +285,9 @@ class InventoryAssetService {
         }
     }
 }
+
+const { createAssetDeleteACL } = require("../core/acl/MonitorDeleteACL");
+InventoryAssetService.rawDeleteAsset = InventoryAssetService.deleteAsset;
+InventoryAssetService.deleteAsset = createAssetDeleteACL(InventoryAssetService.deleteAsset);
 
 module.exports = InventoryAssetService;

@@ -22,181 +22,26 @@ const {
 const apicache = require("../modules/apicache");
 const InventoryAssetService = require("../services/InventoryAssetService");
 const StatusPage = require("../model/status_page");
+// ─── [Domain Isolation] 生命周期编排器 ───────────────────────────────
+const LifecycleOrchestrator = require("../core/LifecycleOrchestrator");
+// ─── [PHASE 3 TASK 1] StatusPage 跨域逻辑已迁移到 StatusPageService ──
+const StatusPageService = require("../services/StatusPageService");
+// ─── [PHASE 3 TASK 2] GIS 坐标写入已迁移到 GISService ────────────────
+const GISService = require("../services/GISService");
 
 // ─────────────────────────────────────────────────────────────
 // 内部引用（通过参数注入避免循环依赖）
 // ─────────────────────────────────────────────────────────────
 
-/**
- * Ensures that a group monitor has its associated Status Page and Tag created.
- * @param {object} bean RedBean monitor object
- * @returns {Promise<string|null>} Created Status Page slug, or null
- */
-// Auto-generated marker stored in status_page.description
-const AUTO_GEN_MARKER = "__xnet_auto_generated__";
-// Auto-generated tag color — used as a safe-deletion fingerprint
-const AUTO_GEN_TAG_COLOR = "#2563EB";
+// ─── [PHASE 3 TASK 1] BEFORE: 以下 3 个内联函数已移除 ─────────────────
+// ensureGroupStatusPageAndTag  → StatusPageService.ensureGroupStatusPageAndTag
+// deleteGroupStatusPageAndTag  → StatusPageService.deleteGroupStatusPageAndTag
+// renameGroupStatusPageAndTag  → StatusPageService.renameGroupStatusPageAndTag
+// ─────────────────────────────────────────────────────────────────────────
 
-async function ensureGroupStatusPageAndTag(bean) {
-    let autoCreatedStatusPageSlug = null;
-    if (bean.type === "group" && bean.name) {
-        // 1. Auto-create Status Page (marked with description for safe deletion)
-        try {
-            const slug = bean.name
-                .toLowerCase()
-                .replace(/[^a-z0-9-]/g, "-")
-                .replace(/-+/g, "-")
-                .replace(/^-|-$/g, "");
-            if (slug) {
-                const existingStatusPage = await R.findOne("status_page", "slug = ?", [slug]);
-                if (!existingStatusPage) {
-                    let statusPage = R.dispense("status_page");
-                    statusPage.slug = slug;
-                    statusPage.title = bean.name;
-                    statusPage.description = AUTO_GEN_MARKER; // safe-delete fingerprint
-                    statusPage.theme = "auto";
-                    statusPage.icon = "";
-                    statusPage.autoRefreshInterval = 300;
-                    await R.store(statusPage);
+// [已删除内联函数占位符 - 防止误回滚]
 
-                    let groupBean = R.dispense("group");
-                    groupBean.status_page_id = statusPage.id;
-                    groupBean.name = bean.name;
-                    groupBean.public = true;
-                    groupBean.weight = 1;
-                    await R.store(groupBean);
 
-                    let relationBean = R.dispense("monitor_group");
-                    relationBean.weight = 1;
-                    relationBean.group_id = groupBean.id;
-                    relationBean.monitor_id = bean.id;
-                    await R.store(relationBean);
-
-                    autoCreatedStatusPageSlug = slug;
-                    log.info("monitor", `Auto-created Status Page '${slug}' for Group Monitor '${bean.name}'`);
-                }
-            }
-        } catch (groupErr) {
-            log.error("monitor", `Failed to auto-create Status Page for Group Monitor: ${groupErr.message}`);
-        }
-
-        // 2. Auto-create Tag (color #2563EB = fingerprint for safe deletion)
-        try {
-            const existingTag = await R.findOne("tag", "name = ?", [bean.name]);
-            if (!existingTag) {
-                let tagBean = R.dispense("tag");
-                tagBean.name = bean.name;
-                tagBean.color = AUTO_GEN_TAG_COLOR;
-                await R.store(tagBean);
-                log.info("monitor", `Auto-created Tag '${bean.name}' for Group Monitor`);
-            }
-        } catch (tagErr) {
-            log.error("monitor", `Failed to auto-create Tag for Group Monitor: ${tagErr.message}`);
-        }
-    }
-    return autoCreatedStatusPageSlug;
-}
-
-/**
- * Deletes the associated Status Page and Tag for a group monitor.
- * @param {string} groupName Name of the group monitor
- */
-async function deleteGroupStatusPageAndTag(groupName) {
-    if (!groupName) return false;
-    let deleted = false;
-
-    const slug = groupName
-        .toLowerCase()
-        .replace(/[^a-z0-9-]/g, "-")
-        .replace(/-+/g, "-")
-        .replace(/^-|-$/g, "");
-
-    // 1. Delete Tag by name (raw SQL — avoids ORM frozen-mode issues)
-    try {
-        const tagRows = await R.getAll("SELECT id FROM tag WHERE name = ?", [groupName]);
-        for (const tagRow of tagRows) {
-            await R.exec("DELETE FROM monitor_tag WHERE tag_id = ?", [tagRow.id]);
-            await R.exec("DELETE FROM tag WHERE id = ?", [tagRow.id]);
-            log.info("monitor", `Auto-deleted Tag '${groupName}' id=${tagRow.id}`);
-        }
-    } catch (tagErr) {
-        console.error("[deleteGroupStatusPageAndTag] Tag error:", tagErr);
-        log.error("monitor", `Failed to auto-delete Tag '${groupName}': ${tagErr.message}`);
-    }
-
-    // 2. Delete Status Page (raw SQL — match by slug+marker OR slug+title fallback)
-    if (slug) {
-        try {
-            const spRows = await R.getAll(
-                "SELECT id, slug, title FROM status_page WHERE slug = ? AND (description = ? OR title = ?)",
-                [slug, AUTO_GEN_MARKER, groupName]
-            );
-            log.info("monitor", `deleteGroupStatusPageAndTag: slug='${slug}', found ${spRows.length} status page(s)`);
-
-            for (const sp of spRows) {
-                const statusPageID = sp.id;
-                await R.exec(
-                    "DELETE FROM monitor_group WHERE group_id IN (SELECT id FROM `group` WHERE status_page_id = ?)",
-                    [statusPageID]
-                );
-                await R.exec("DELETE FROM incident WHERE status_page_id = ?", [statusPageID]);
-                await R.exec("DELETE FROM `group` WHERE status_page_id = ?", [statusPageID]);
-                await R.exec("DELETE FROM status_page WHERE id = ?", [statusPageID]);
-                log.info("monitor", `Auto-deleted Status Page slug='${sp.slug}' id=${statusPageID}`);
-                deleted = true;
-            }
-        } catch (spErr) {
-            console.error("[deleteGroupStatusPageAndTag] Status Page error:", spErr);
-            log.error("monitor", `Failed to auto-delete Status Page '${slug}': ${spErr.message}`);
-        }
-    }
-    return deleted;
-}
-
-/**
- * Renames Tag and Status Page when a Group Monitor is renamed.
- * Only touches auto-generated resources (fingerprint check).
- * @param {string} oldName Old group name
- * @param {string} newName New group name
- */
-async function renameGroupStatusPageAndTag(oldName, newName) {
-    if (!oldName || !newName || oldName === newName) return;
-
-    // 1. Rename Tag (only if auto-generated color)
-    try {
-        const tag = await R.findOne("tag", "name = ? AND color = ?", [oldName, AUTO_GEN_TAG_COLOR]);
-        if (tag) {
-            // Also ensure no tag with newName already exists
-            const conflict = await R.findOne("tag", "name = ?", [newName]);
-            if (!conflict) {
-                await R.exec("UPDATE tag SET name = ? WHERE id = ?", [newName, tag.id]);
-                log.info("monitor", `Renamed Tag '${oldName}' → '${newName}'`);
-            }
-        }
-    } catch (e) {
-        log.error("monitor", `Failed to rename Tag: ${e.message}`);
-    }
-
-    // 2. Rename Status Page (only if auto-generated marker)
-    try {
-        const oldSlug = oldName.toLowerCase().replace(/[^a-z0-9-]/g, "-").replace(/-+/g, "-").replace(/^-|-$/g, "");
-        const newSlug = newName.toLowerCase().replace(/[^a-z0-9-]/g, "-").replace(/-+/g, "-").replace(/^-|-$/g, "");
-        const statusPage = await R.findOne("status_page", "slug = ? AND description = ?", [oldSlug, AUTO_GEN_MARKER]);
-        if (statusPage && newSlug) {
-            const conflict = await R.findOne("status_page", "slug = ?", [newSlug]);
-            if (!conflict) {
-                statusPage.slug = newSlug;
-                statusPage.title = newName;
-                await R.store(statusPage);
-                // Also rename the group inside the status page
-                await R.exec("UPDATE `group` SET name = ? WHERE status_page_id = ?", [newName, statusPage.id]);
-                log.info("monitor", `Renamed Status Page '${oldSlug}' → '${newSlug}'`);
-            }
-        }
-    } catch (e) {
-        log.error("monitor", `Failed to rename Status Page: ${e.message}`);
-    }
-}
 
 /**
  * 注册所有与 Monitor 相关的 Socket 事件
@@ -251,14 +96,40 @@ function monitorSocketHandler(socket, server, io, {
             bean.validate();
             await R.store(bean);
 
-            // [Feature] 为新创建的 Group Monitor 自动创建 Status Page 和 关联标签 (Tag)
-            const autoCreatedStatusPageSlug = await ensureGroupStatusPageAndTag(bean);
+            // [PHASE 3 TASK 1 AFTER] 委托 StatusPageService 处理跨域 StatusPage/Tag 创建
+            const autoCreatedStatusPageSlug = await StatusPageService.ensureGroupStatusPageAndTag(bean);
             if (autoCreatedStatusPageSlug) {
                 await StatusPage.sendStatusPageList(io, socket);
             }
 
             // 写入物理资产数据到 monitor_assets 表
             await insertMonitorAsset(bean.id, physicalAssetData);
+
+            // Auto-bind hook: Look up matching asset (by MAC address first, then hostname) in inventory_assets (in-stock states: inventory, staging)
+            let autoBoundAsset = null;
+            if (physicalAssetData.macAddress) {
+                autoBoundAsset = await R.findOne("inventory_assets", " mac_address = ? AND lifecycle_state IN ('inventory', 'staging') ", [physicalAssetData.macAddress]);
+            }
+            if (!autoBoundAsset && bean.hostname) {
+                let potentialAssets = await R.find("inventory_assets", " lifecycle_state IN ('inventory', 'staging') ");
+                for (const asset of potentialAssets) {
+                    try {
+                        let custom = typeof asset.custom_json === "string" ? JSON.parse(asset.custom_json) : asset.custom_json;
+                        if (custom && custom.hostname === bean.hostname) {
+                            autoBoundAsset = asset;
+                            break;
+                        }
+                    } catch (e) {
+                        // ignore malformed json
+                    }
+                }
+            }
+
+            if (autoBoundAsset) {
+                log.info("monitor", `Auto-binding monitor ${bean.id} to inventory asset ${autoBoundAsset.id}`);
+                await InventoryAssetService.bindMonitor(autoBoundAsset.id, bean.id, String(socket.userID));
+            }
+
             await updateMonitorNotification(bean.id, notificationIDList);
             await server.sendUpdateMonitorIntoList(socket, bean.id);
 
@@ -267,11 +138,6 @@ function monitorSocketHandler(socket, server, io, {
             }
 
             log.info("monitor", `Added Monitor: ${bean.id} User ID: ${socket.userID}`);
-
-            // [Inventory Design Principle: DO NOT AUTO-BIND HERE]
-            // We intentionally do not auto-bind inventory assets purely based on MAC or hostname during Monitor creation.
-            // Monitor creation and online status must remain fully independent of inventory state.
-            // Linking should be a manual or explicitly triggered optional step.
             callback({
                 ok: true,
                 msg: "successAdded",
@@ -430,15 +296,14 @@ function monitorSocketHandler(socket, server, io, {
             bean.validate();
             await R.store(bean);
 
-            // [Feature] Group 重命名：原地 Rename Tag + Status Page（保留历史数据）
+            // [PHASE 3 TASK 1 AFTER] 委托 StatusPageService 处理重命名 + 自动创建
             let listUpdated = false;
             if (oldType === "group" && bean.type === "group" && oldName && oldName !== bean.name) {
-                await renameGroupStatusPageAndTag(oldName, bean.name);
+                await StatusPageService.renameGroupStatusPageAndTag(oldName, bean.name);
                 listUpdated = true;
             }
 
-            // [Feature] 为修改的 Group Monitor 自动创建 Status Page 和 关联标签 (Tag)
-            const autoCreatedStatusPageSlug = await ensureGroupStatusPageAndTag(bean);
+            const autoCreatedStatusPageSlug = await StatusPageService.ensureGroupStatusPageAndTag(bean);
             if (autoCreatedStatusPageSlug || listUpdated) {
                 await StatusPage.sendStatusPageList(io, socket);
             }
@@ -519,18 +384,14 @@ function monitorSocketHandler(socket, server, io, {
                 throw new Error("Permission denied: monitor not found or access forbidden");
             }
 
-            await R.exec(
-                "UPDATE monitor_assets SET lat=?, lng=? WHERE monitor_id=?",
-                [parsedLat, parsedLng, monitorID]
-            );
+            // [PHASE 3 TASK 2 AFTER] 委托 GISService 处理坐标写入（移除 handler 直接 SQL）
+            const coords = await GISService.updateCoords(monitorID, socket.userID, lat, lng);
 
-            // [FIX-Critical-3] Delta广播替代全量 sendMonitorList
-            // 只推送 {id, lat, lng} ~50字节，而非几MB的全量JSON
-            // 广播给 userID 房间内所有在线客户端，修复多客户端幽灵状态问题
+            // Delta广播（只推送 ~50 字节，而非全量 JSON）
             io.to(socket.userID).emit("monitorPositionDelta", {
                 monitorID: String(monitorID),
-                lat: parsedLat,
-                lng: parsedLng,
+                lat: coords.lat,
+                lng: coords.lng,
             });
 
             if (typeof callback === "function") {
@@ -550,23 +411,10 @@ function monitorSocketHandler(socket, server, io, {
             // [FIX-Critical-1] 强制鉴权
             checkLogin(socket);
 
-            // [FIX-Critical-2] 所有权校验
-            const ownership = await R.findOne(
-                "monitor",
-                "id = ? AND user_id = ?",
-                [monitorID, socket.userID]
-            );
-            if (!ownership) {
-                throw new Error("Permission denied: monitor not found or access forbidden");
-            }
+            // [PHASE 3 TASK 2] 所有权校验 + 写入均委托 GISService
 
-            // pathData 合法性校验
-            if (!Array.isArray(pathData)) {
-                throw new Error("Invalid pathData: expected Array");
-            }
-
-            const { updateLinePath } = require("../service/MonitorAssetsService");
-            await updateLinePath(monitorID, pathData);
+            // [PHASE 3 TASK 2 AFTER] 委托 GISService 处理路径写入（包含格式校验 + 权限校验）
+            await GISService.updateLinePath(monitorID, socket.userID, pathData);
 
             // [FIX-Critical-3] Delta广播替代全量 sendMonitorList
             // 只推送修改的线缆路径，广播给全部在线客户端同步视图
@@ -662,6 +510,10 @@ function monitorSocketHandler(socket, server, io, {
     });
 
     // ─── 删除 Monitor ───────────────────────────────────────
+    // [TASK 3 — Domain Isolation] 已降级为薄控制器。
+    // 所有跨域业务（拓扑净化/状态页清理/资产解绑/事务/广播）
+    // 均由 LifecycleOrchestrator.deleteMonitorOrchestrated() 统一处理。
+    // socket handler 职责仅剩：鉴权 + 调用 Orchestrator + 广播结果。
     socket.on("deleteMonitor", async (monitorID, deleteChildren, callback) => {
         try {
             // 向后兼容：如果 deleteChildren 被省略，第二个参数就是 callback
@@ -673,52 +525,30 @@ function monitorSocketHandler(socket, server, io, {
             checkLogin(socket);
             const startTime = Date.now();
 
-            const monitor = await R.findOne("monitor", " id = ? AND user_id = ? ", [monitorID, socket.userID]);
-
-            if (monitor && monitor.type === "group") {
-                const children = await Monitor.getChildren(monitorID);
-
-                if (deleteChildren) {
-                    log.info("manage", `Delete Group and Children: ${monitorID} User ID: ${socket.userID}`);
-                    if (children && children.length > 0) {
-                        for (const child of children) {
-                            await Monitor.deleteMonitorRecursively(child.id, socket.userID);
-                            await server.sendDeleteMonitorFromList(socket, child.id);
-                        }
-                    }
-                } else {
-                    log.info("manage", `Delete Group (unlink children): ${monitorID} User ID: ${socket.userID}`);
-                    await Monitor.unlinkAllChildren(monitorID);
-                    if (children && children.length > 0) {
-                        for (const child of children) {
-                            await server.sendUpdateMonitorIntoList(socket, child.id);
-                        }
-                    }
+            // ── 委托给生命周期编排器执行完整删除管线 ─────────────────────
+            const result = await LifecycleOrchestrator.deleteMonitorOrchestrated(
+                monitorID,
+                socket.userID,
+                {
+                    deleteChildren,
+                    io,
+                    socket,
                 }
-            } else {
-                log.info("manage", `Delete Monitor: ${monitorID} User ID: ${socket.userID}`);
-            }
-
-            // ── Auto-delete associated tag and status page if it is a group ─────
-            if (monitor && monitor.type === "group" && monitor.name) {
-                await deleteGroupStatusPageAndTag(monitor.name);
-                // Always broadcast — UI must reflect the deletion regardless
-                await StatusPage.sendStatusPageList(io, socket);
-            }
-
-            await Monitor.deleteMonitor(monitorID, socket.userID);
-            apicache.clear();
+            );
 
             const elapsed = Date.now() - startTime;
-            log.info("DB", `Delete Monitor completed in: ${elapsed} ms`);
+            log.info("DB", `Delete Monitor orchestrated in: ${elapsed} ms`);
+
+            // ── 广播前端列表更新 ────────────────────────────────────────
+            // 级联删除的子节点也需要从列表中移除
+            if (result.deletedChildren && result.deletedChildren.length > 0) {
+                for (const childId of result.deletedChildren) {
+                    await server.sendDeleteMonitorFromList(socket, childId);
+                }
+            }
 
             callback({ ok: true, msg: "successDeleted", msgi18n: true });
             await server.sendDeleteMonitorFromList(socket, monitorID);
-
-            // ── Inventory auto-unbind ─────────────────────────────────────────
-            // When a monitor is deleted, any linked inventory asset must revert
-            // to 'staging' so it can be redeployed. This never blocks deletion.
-            await InventoryAssetService.unbindMonitorByMonitorId(monitorID, String(socket.userID));
 
         } catch (e) {
             callback({ ok: false, msg: e.message });
@@ -752,7 +582,8 @@ function monitorSocketHandler(socket, server, io, {
             const groups = await R.find("monitor", " type = 'group' AND user_id = ? ", [socket.userID]);
             let created = 0;
             for (const bean of groups) {
-                const slug = await ensureGroupStatusPageAndTag(bean);
+                // [PHASE 3 TASK 1 AFTER] 委托 StatusPageService
+                const slug = await StatusPageService.ensureGroupStatusPageAndTag(bean);
                 if (slug) created++;
             }
             if (created > 0) {

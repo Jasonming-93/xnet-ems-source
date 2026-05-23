@@ -405,7 +405,7 @@ function createDebugMetrics() {
                 "当前积压数": qStats.incomingQueueSize || 0,
                 "丢弃消息数": qStats.droppedMessages || 0,
                 "风暴次数 (Burst)": qStats.burstCount || 0,
-                "最大峰值 (Max)": qStats.maxBurstSize || 0,
+                "最大峰値 (Max)": qStats.maxBurstSize || 0,
                 "EventLoop 延迟": `${Math.round(qStats.eventLoopLagAvg || 0)}ms`,
             });
             console.groupEnd();
@@ -472,6 +472,90 @@ function createDebugMetrics() {
 
 export const DebugMetrics = createDebugMetrics();
 
+// ─── [B0-4] 前端 Listener Leak Telemetry ────────────────────────────────────────────
+// 每 60s 采集并输出前端运行时指标，超阈値时 warn
+const B0_THRESHOLDS = {
+    ACTIVE_SOCKET_LISTENERS: 200,
+    ACTIVE_MARKERS: 2000,
+    HEAP_GROWTH_MB_PER_MIN: 30,
+};
+
+let _b0IntervalId = null;
+let _b0LastHeapMB = null;
+let _b0LastSampleTs = null;
+
+/**
+ * [B0-4] 采集前端遥测快照
+ * @returns {object}
+ */
+function collectB0Telemetry() {
+    const now = Date.now();
+
+    // JS Heap（若浏览器不支持则为 null）
+    const memInfo = typeof performance !== "undefined" && performance.memory ? performance.memory : null;
+    const heapMB = memInfo ? Math.round(memInfo.usedJSHeapSize / 1024 / 1024) : null;
+    let heapGrowthMBPerMin = null;
+    if (heapMB !== null && _b0LastHeapMB !== null && _b0LastSampleTs !== null) {
+        const deltaMs = now - _b0LastSampleTs;
+        heapGrowthMBPerMin = ((heapMB - _b0LastHeapMB) / (deltaMs / 60000)).toFixed(1);
+    }
+    _b0LastHeapMB   = heapMB;
+    _b0LastSampleTs = now;
+
+    // Active markers
+    let activeMarkers = 0;
+    try { activeMarkers = window.__XNET_REGISTRY__?.size ?? 0; } catch (_) {}
+
+    // Socket listener count估算
+    let activeSocketListeners = 0;
+    try {
+        const sock = window.__XNET_SOCKET__;
+        if (sock && typeof sock._callbacks === "object") {
+            for (const evtListeners of Object.values(sock._callbacks)) {
+                activeSocketListeners += evtListeners.length;
+            }
+        }
+    } catch (_) {}
+
+    const warnings = [];
+    if (activeSocketListeners > B0_THRESHOLDS.ACTIVE_SOCKET_LISTENERS) {
+        warnings.push(`[B0-4 WARN] Socket listeners=${activeSocketListeners} > ${B0_THRESHOLDS.ACTIVE_SOCKET_LISTENERS}`);
+    }
+    if (activeMarkers > B0_THRESHOLDS.ACTIVE_MARKERS) {
+        warnings.push(`[B0-4 WARN] Active markers=${activeMarkers} > ${B0_THRESHOLDS.ACTIVE_MARKERS}`);
+    }
+    if (heapGrowthMBPerMin !== null && parseFloat(heapGrowthMBPerMin) > B0_THRESHOLDS.HEAP_GROWTH_MB_PER_MIN) {
+        warnings.push(`[B0-4 WARN] Heap growth=${heapGrowthMBPerMin}MB/min > ${B0_THRESHOLDS.HEAP_GROWTH_MB_PER_MIN}MB/min`);
+    }
+
+    for (const w of warnings) console.warn(w);
+
+    const warningTag = warnings.length > 0 ? ` ⚠️ ${warnings.length} WARN` : " ✅";
+    console.info(
+        `[B0-4 FRONTEND TELEMETRY]${warningTag}`,
+        `heap=${heapMB !== null ? heapMB + "MB" : "N/A"}`,
+        `growth=${heapGrowthMBPerMin !== null ? heapGrowthMBPerMin + "MB/min" : "N/A"}`,
+        `socketListeners=${activeSocketListeners}`,
+        `markers=${activeMarkers}`
+    );
+
+    return { ts: new Date(now).toISOString(), heapMB, heapGrowthMBPerMin, activeSocketListeners, activeMarkers };
+}
+
+function startB0Telemetry() {
+    if (_b0IntervalId) return;
+    _b0IntervalId = setInterval(() => {
+        try { collectB0Telemetry(); } catch (e) { console.error("[B0-4] Telemetry error:", e); }
+    }, 60_000);
+    try { collectB0Telemetry(); } catch (_) {}
+}
+
+function stopB0Telemetry() {
+    if (_b0IntervalId) { clearInterval(_b0IntervalId); _b0IntervalId = null; }
+}
+
+if (typeof window !== "undefined") startB0Telemetry();
+
 // ─── 挂载到 window（延迟绑定 runtime()，避免循环依赖）────────────────────────
 if (typeof window !== "undefined") {
     window.__XNET_DEBUG__ = {
@@ -484,6 +568,10 @@ if (typeof window !== "undefined") {
         final:          () => DebugMetrics.final(),
         markerAudit:    (m) => DebugMetrics.markerAudit(m),
         reset:          () => DebugMetrics.reset(),
+        // [B0-4] 前端遥测
+        b0Telemetry:    () => collectB0Telemetry(),
+        startB0:        () => startB0Telemetry(),
+        stopB0:         () => stopB0Telemetry(),
         // runtime() 由 LongRunObserver 在启动后注入
         runtime: () => {
             console.info("LongRunObserver 尚未启动。请先开启 ENABLE_DEBUG_METRICS 并登录系统。");

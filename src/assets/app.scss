@@ -1,21 +1,25 @@
-    @import "vars.scss";
+@import "../theme/tokens.scss";
+@import "../theme/animations.scss";
 @import "multiselect.scss";
+
+// Override Bootstrap default fonts with EMS standardized typography
+$font-family-sans-serif: $ems-font-family-sans;
+$font-family-monospace: $ems-font-family-mono;
+
 @import "node_modules/bootstrap/scss/bootstrap";
 
-#app {
-    font-family:
-        "Twemoji Country Flags",
-        BlinkMacSystemFont,
-        segoe ui,
-        Roboto,
-        helvetica neue,
-        Arial,
-        noto sans,
-        sans-serif,
-        apple color emoji,
-        segoe ui emoji,
-        segoe ui symbol,
-        noto color emoji;
+body, #app {
+    font-family: $ems-font-family-sans;
+}
+
+// Form elements and buttons must explicitly inherit the unified font-family
+input, select, textarea, button, .form-control, .form-select, .btn {
+    font-family: $ems-font-family-sans;
+}
+
+// Standardize monospace utility classes
+.font-monospace, .mono, code, pre {
+    font-family: $ems-font-family-mono !important;
 }
 
 h1 {

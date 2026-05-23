@@ -225,7 +225,8 @@ export default {
 };
 </script>
 
-<style scoped>
+<style lang="scss" scoped>
+@import "../theme/tokens.scss";
 /* ── Container ──────────────────────────────────────────────────────────── */
 .inv-picker-container {
     display: flex;
@@ -449,7 +450,7 @@ export default {
 .dark .inv-card-label { color: rgba(255, 255, 255, 0.4); }
 .inv-card-value { color: var(--bs-body-color); text-align: left; word-break: break-all; }
 .dark .inv-card-value { color: #b1b8c0; }
-.mono { font-family: monospace; font-size: 11.5px; }
+.mono { font-family: $ems-font-family-mono; font-size: 11.5px; }
 
 .inv-badge { display: inline-block; padding: 2px 8px; border-radius: 20px; font-size: 10px; font-weight: 600; text-transform: capitalize; }
 .badge-inventory   { background: rgba(167,139,250,.15); color: #a78bfa; border: 1px solid rgba(167,139,250,.3); }

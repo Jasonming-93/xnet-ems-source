@@ -105,17 +105,20 @@
                 <router-link to="/add">{{ $t("add one") }}</router-link>
             </div>
 
-            <MonitorListItem
-                v-for="item in sortedMonitorList"
-                :key="`${item.id}-${collapseKey}`"
-                :monitor="item"
-                :isSelectMode="selectMode"
-                :isSelected="isSelected"
-                :select="select"
-                :deselect="deselect"
-                :filter-func="filterFunc"
-                :sort-func="sortFunc"
-            />
+            <EMSVirtualList v-else :items="sortedMonitorList" key-field="id" :item-height="64">
+                <template #default="{ item }">
+                    <MonitorListItem
+                        :key="`${item.id}-${collapseKey}`"
+                        :monitor="item"
+                        :isSelectMode="selectMode"
+                        :isSelected="isSelected"
+                        :select="select"
+                        :deselect="deselect"
+                        :filter-func="filterFunc"
+                        :sort-func="sortFunc"
+                    />
+                </template>
+            </EMSVirtualList>
         </div>
     </div>
 
@@ -132,6 +135,7 @@
 import Confirm from "../components/Confirm.vue";
 import MonitorListItem from "../components/MonitorListItem.vue";
 import MonitorListFilter from "./MonitorListFilter.vue";
+import EMSVirtualList from "./EMSVirtualList.vue";
 import { getMonitorRelativeURL } from "../util.ts";
 
 export default {
@@ -139,6 +143,7 @@ export default {
         Confirm,
         MonitorListItem,
         MonitorListFilter,
+        EMSVirtualList,
     },
     props: {
         /** Should the scrollbar be shown */
