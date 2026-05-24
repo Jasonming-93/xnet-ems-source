@@ -460,7 +460,7 @@
                     </button>
                     <button class="btn btn-primary btn-add-group" @click="autoAddMonitorsByTags">
                         <font-awesome-icon icon="magic" />
-                        根据标签自动添加设备
+                        {{ $t('auto_add_by_tags') }}
                     </button>
                 </div>
 
@@ -1365,7 +1365,7 @@ export default {
             // Ensure there is at least one group. If not, create one matching the Status Page's title
             if (this.$root.publicGroupList.length === 0) {
                 this.$root.publicGroupList.push({
-                    name: this.config.title || "默认分组",
+                    name: this.config.title || this.$t('Default Group'),
                     monitorList: [],
                 });
             }
@@ -1407,9 +1407,9 @@ export default {
             } else {
                 // Manual button click: show toast feedback
                 if (addedCount > 0) {
-                    this.$root.toastSuccess(`成功自动识别标签并添加了 ${addedCount} 个监控项！`);
+                    this.$root.toastSuccess(this.$t('auto_add_success', { count: addedCount }));
                 } else {
-                    this.$root.toastInfo("未找到有匹配标签且尚未添加的监控项。");
+                    this.$root.toastInfo(this.$t('auto_add_none_found'));
                 }
             }
         },

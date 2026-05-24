@@ -2,9 +2,9 @@
     <div class="inv-picker-container">
         <!-- ── Region selector row (separate, above picker) ────────────────── -->
         <div v-if="availableGroups.length > 0" class="inv-region-row">
-            <span class="inv-region-label">📌 区域</span>
+            <span class="inv-region-label">📌 {{ $t('Region') }}</span>
             <select v-model="filterGroup" class="inv-region-row-select">
-                <option :value="null" disabled hidden>— 选择区域… —</option>
+                <option :value="null" disabled hidden>{{ $t('inv_select_region') }}</option>
                 <option v-for="g in availableGroups" :key="g.id" :value="g">{{ g.name }}</option>
             </select>
             <button v-if="filterGroup" class="inv-region-clear-btn" @click="filterGroup = null" title="清除区域">✕</button>
@@ -25,7 +25,7 @@
                     <button class="inv-clear-btn" @click.stop="clearSelection" :title="$t('inv_remove_link')">✕</button>
                 </template>
                 <template v-else>
-                    <span class="inv-picker-placeholder">点击展开选择设备…</span>
+                    <span class="inv-picker-placeholder">{{ $t('inv_click_to_expand') }}</span>
                 </template>
 
                 <span class="inv-chevron" @click.stop="toggleExpanded">{{ expanded ? '▲' : '▼' }}</span>
@@ -38,7 +38,7 @@
                         ref="searchInput"
                         v-model="search"
                         class="inv-search-body"
-                        placeholder="搜索资产内网IP尾数…"
+                        :placeholder="$t('inv_search_ip_suffix')"
                         @click.stop
                     />
                 </div>
@@ -63,19 +63,19 @@
                             </div>
                             <div class="inv-card-body">
                                 <div class="inv-card-row">
-                                    <span class="inv-card-label">设备角色:</span>
+                                    <span class="inv-card-label">{{ $t('device_role') }}:</span>
                                     <span class="inv-card-value">{{ formatRole(asset.device_type) || '—' }}</span>
                                 </div>
                                 <div class="inv-card-row">
-                                    <span class="inv-card-label">类型:</span>
+                                    <span class="inv-card-label">{{ $t('Type') }}:</span>
                                     <span class="inv-card-value">{{ asset.device_model || '—' }}</span>
                                 </div>
                                 <div class="inv-card-row full-width">
-                                    <span class="inv-card-label">外网 IP:</span>
+                                    <span class="inv-card-label">{{ $t('Extranet IP') }}:</span>
                                     <span class="inv-card-value mono">{{ getCustomField(asset, 'hostname') || '—' }}</span>
                                 </div>
                                 <div class="inv-card-row full-width">
-                                    <span class="inv-card-label">MAC 地址:</span>
+                                    <span class="inv-card-label">{{ $t('mac_address') }}:</span>
                                     <span class="inv-card-value mono">{{ asset.mac_address || '—' }}</span>
                                 </div>
                             </div>
@@ -213,11 +213,11 @@ export default {
         formatLifecycle(state) {
             if (!state) return '';
             const map = {
-                inventory: "未部署/在库",
-                staging: "未部署/在库",
-                deployed: "已部署",
-                maintenance: "维护中",
-                retired: "已退役"
+                inventory: this.$t('inv_state_inventory'),
+                staging: this.$t('inv_state_inventory'),
+                deployed: this.$t('inv_state_deployed'),
+                maintenance: this.$t('inv_state_maintenance'),
+                retired: this.$t('inv_state_retired')
             };
             return map[state] || state;
         }

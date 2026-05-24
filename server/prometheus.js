@@ -10,6 +10,7 @@ let monitorResponseTime = null;
 let monitorStatus = null;
 
 class Prometheus {
+    static commonLabelSet = new Set();
     monitorLabelValues = {};
 
     /**
@@ -17,7 +18,7 @@ class Prometheus {
      * @param {Array<{name:string,value:?string}>} tags Tags to add to the monitor
      */
     constructor(monitor, tags) {
-        this.monitorLabelValues = {
+        const rawLabelValues = {
             ...this.mapTagsToLabels(tags),
             monitor_id: monitor.id,
             monitor_name: monitor.name,
@@ -26,6 +27,14 @@ class Prometheus {
             monitor_hostname: monitor.hostname,
             monitor_port: monitor.port,
         };
+
+        // Filter out any labels that are not in the initialized commonLabelSet to avoid prom-client validation errors
+        this.monitorLabelValues = {};
+        for (const [key, value] of Object.entries(rawLabelValues)) {
+            if (Prometheus.commonLabelSet && Prometheus.commonLabelSet.has(key)) {
+                this.monitorLabelValues[key] = value;
+            }
+        }
     }
 
     /**
@@ -58,6 +67,8 @@ class Prometheus {
             "monitor_hostname",
             "monitor_port",
         ];
+
+        Prometheus.commonLabelSet = new Set(commonLabels);
 
         monitorCertDaysRemaining = new PrometheusClient.Gauge({
             name: "monitor_cert_days_remaining",

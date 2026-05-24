@@ -343,9 +343,9 @@ export default {
     toggleEditMode() {
       this.editMode = !this.editMode;
       if (this.editMode) {
-          this.$root.toastInfo?.('已开启拖拽编辑模式');
+          this.$root.toastInfo?.(this.$t('map_edit_mode_on'));
       } else {
-          this.$root.toastSuccess?.('已退出编辑模式');
+          this.$root.toastSuccess?.(this.$t('map_edit_mode_off'));
       }
     },
     updateMarkers(firstLoad = false) {

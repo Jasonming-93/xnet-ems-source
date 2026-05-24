@@ -47,7 +47,7 @@
                     
                     <!-- 坐标行 -->
                     <tr>
-                        <td class="td-label">{{ $t('geoCoordinates') || '坐标' }}</td>
+                        <td class="td-label">{{ $t('geoCoordinates') }}</td>
                         <td class="td-value" style="padding: 4px 0;">
                             <!-- 定位成功 → 可编辑输入框 + 保存/取消 -->
                             <template v-if="locatingState === 'ready_to_save'">
@@ -56,24 +56,24 @@
                                         <input
                                             v-model="editLat"
                                             type="number" step="0.000001"
-                                            placeholder="纬度"
+                                            :placeholder="$t('Latitude')"
                                             style="width:100px;padding:3px 6px;font-size:11px;font-family:monospace;border:1px solid #50cd89;border-radius:4px;outline:none;"
                                         />
                                         <input
                                             v-model="editLng"
                                             type="number" step="0.000001"
-                                            placeholder="经度"
+                                            :placeholder="$t('Longitude')"
                                             style="width:100px;padding:3px 6px;font-size:11px;font-family:monospace;border:1px solid #50cd89;border-radius:4px;outline:none;"
                                         />
-                                        <button @click.stop="saveCoords" :disabled="locatingState==='saving'" class="icon-btn" style="color:#009ef7;" title="保存">
+                                        <button @click.stop="saveCoords" :disabled="locatingState==='saving'" class="icon-btn" style="color:#009ef7;" :title="$t('Save')">
                                             <span v-if="locatingState==='saving'" class="spinner-border spinner-border-sm" style="width:12px;height:12px;border-width:2px;"></span>
                                             <font-awesome-icon v-else icon="save" />
                                         </button>
-                                        <button @click.stop="cancelLocate" class="icon-btn" style="color:#a1a5b7;" title="取消">
+                                        <button @click.stop="cancelLocate" class="icon-btn" style="color:#a1a5b7;" :title="$t('Cancel')">
                                             <font-awesome-icon icon="times" />
                                         </button>
                                     </div>
-                                    <span style="font-size:10px;color:#e65100;">📍 IP粗定位，精度约10km，请手动微调后保存</span>
+                                    <span style="font-size:10px;color:#e65100;">{{ $t('map_ip_rough_location') }}</span>
                                 </div>
                             </template>
 
@@ -90,7 +90,7 @@
                                             target="_blank"
                                             class="icon-btn"
                                             style="color:#009ef7;text-decoration:none;display:inline-flex;align-items:center;"
-                                            :title="$t('navigate_here') || '导航至此位置'"
+                                            :title="$t('navigate_here')"
                                         >
                                             <font-awesome-icon icon="location-arrow" />
                                         </a>
@@ -99,7 +99,7 @@
                                             :disabled="locatingState==='locating'"
                                             class="icon-btn"
                                             style="color:#50cd89;"
-                                            title="自动定位后手动微调"
+                                            :title="$t('map_auto_locate_hint')"
                                         >
                                             <span v-if="locatingState==='locating'" class="spinner-border spinner-border-sm" style="width:13px;height:13px;border-width:2px;"></span>
                                             <font-awesome-icon v-else icon="map-marked-alt" />
@@ -122,7 +122,7 @@
         <!-- 移动端底部操作栏：手指方便触控的大按钮 -->
         <div class="popup-footer-mobile">
             <a :href="mapsUrl" target="_blank" class="footer-nav-btn">
-                🧭 {{ $t('navigate_here') || '导航' }}
+                🧭 {{ $t('navigate_here') }}
             </a>
             <a 
                 v-if="monitor.role !== 'power_node' && unescapedHost"
@@ -130,7 +130,7 @@
                 target="_blank" 
                 class="footer-admin-btn"
             >
-                🖥 {{ $t('admin_dashboard') || '管理后台' }}
+                🖥 {{ $t('admin_dashboard') }}
             </a>
         </div>
     </div>

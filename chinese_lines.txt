@@ -1,0 +1,335 @@
+src/components/GeoLocationForm.vue:2:<!-- Geo Coordinates (地理坐标) -->
+src/components/GeoLocationForm.vue:121:this.geoError = `⚠️ GPS 不可用，已用 IP 粗定位（${data.city || '未知城市'}，精度约10km）——请手动微调坐标。`;
+src/components/GeoLocationForm.vue:129:+ "\nmacOS：系统设置 → 隐私与安全性 → 定位服务 → 开启 Chrome";
+src/components/GeoMap.vue:8:<!-- 标题行：监控数量 + 告警过滤开关 -->
+src/components/GeoMap.vue:13:<!-- 告警过滤按钮 -->
+src/components/GeoMap.vue:28:<!-- 拖拽编辑按钮 (自定义 Move 图标) -->
+src/components/GeoMap.vue:346:this.$root.toastInfo?.('已开启拖拽编辑模式');
+src/components/GeoMap.vue:348:this.$root.toastSuccess?.('已退出编辑模式');
+src/components/GeoMap.vue:450:console.warn("[GeoMap] 增量状态更新异常，降级全量刷新:", e);
+src/components/GeoMap.vue:490:console.warn("[GeoMap] 增量坐标更新异常，降级全量刷新:", e);
+src/components/GeoMap.vue:514:const merged = { ...deviceData, cablePath }; // 将最新路径合并进节点数据
+src/components/GeoMap.vue:523:console.warn("[GeoMap] 增量线缆更新异常，降级全量刷新:", e);
+src/components/GeoMap.vue:538:map.set(Number(id), m); // 兼容数字 key 查找
+src/components/GeoMap.vue:551:console.info(`[GeoMap] Fallback 全量刷新 (原因: ${reason})`);
+src/components/GeoMap.vue:554:MarkerRegistry.reset(); // 清空注册表，下次全量重建
+src/components/GeoMap.vue:555:this.updateMarkers(false); // ← 旧逻辑，100% 不变
+src/components/GeoMap.vue:773:列表项：重新设计，兼顾桌面与移动端
+src/components/GeoMap.vue:783:min-height: 44px; /* 确保触控热区 */
+src/components/GeoMap.vue:843:padding: 0 !important; /* 移除外层 padding，子元素自行控制 */
+src/components/InventoryPickerPanel.vue:5:<span class="inv-region-label">📌 区域</span>
+src/components/InventoryPickerPanel.vue:7:<option :value="null" disabled hidden>— 选择区域… —</option>
+src/components/InventoryPickerPanel.vue:10:<button v-if="filterGroup" class="inv-region-clear-btn" @click="filterGroup = null" title="清除区域">✕</button>
+src/components/InventoryPickerPanel.vue:28:<span class="inv-picker-placeholder">点击展开选择设备…</span>
+src/components/InventoryPickerPanel.vue:41:placeholder="搜索资产内网IP尾数…"
+src/components/InventoryPickerPanel.vue:66:<span class="inv-card-label">设备角色:</span>
+src/components/InventoryPickerPanel.vue:70:<span class="inv-card-label">类型:</span>
+src/components/InventoryPickerPanel.vue:74:<span class="inv-card-label">外网 IP:</span>
+src/components/InventoryPickerPanel.vue:78:<span class="inv-card-label">MAC 地址:</span>
+src/components/InventoryPickerPanel.vue:216:inventory: "未部署/在库",
+src/components/InventoryPickerPanel.vue:217:staging: "未部署/在库",
+src/components/InventoryPickerPanel.vue:218:deployed: "已部署",
+src/components/InventoryPickerPanel.vue:219:maintenance: "维护中",
+src/components/InventoryPickerPanel.vue:220:retired: "已退役"
+src/components/NotificationDialog.vue:320:AliyunSMS: "AliyunSMS (阿里云短信服务)",
+src/components/NotificationDialog.vue:321:DingDing: "DingDing (钉钉自定义机器人)",
+src/components/NotificationDialog.vue:322:Feishu: "Feishu (飞书)",
+src/components/NotificationDialog.vue:323:FlashDuty: "FlashDuty (快猫星云)",
+src/components/NotificationDialog.vue:329:WeCom: "WeCom (企业微信群机器人)",
+src/components/NotificationDialog.vue:330:ServerChan: "ServerChan (Server酱)",
+src/components/NotificationDialog.vue:331:PushPlus: "PushPlus (推送加)",
+src/components/NotificationDialog.vue:332:SpugPush: "SpugPush（Spug推送助手）",
+src/components/NotificationDialog.vue:336:YZJ: "YZJ (云之家自定义机器人)",
+src/components/PPPoEForm.vue:2:<!-- 已合并至 PhysicalAssetForm.vue 内部同行展示 -->
+src/components/PhysicalAssetForm.vue:3:<!-- 第一行：角色与 PPPOE 用户名 -->
+src/components/PhysicalAssetForm.vue:7:<optgroup :label="$t('ONU') || '终端接入'">
+src/components/PhysicalAssetForm.vue:11:<optgroup :label="$t('Core & Access') || '核心与接入'">
+src/components/PhysicalAssetForm.vue:15:<optgroup :label="$t('Switching') || '交换设备'">
+src/components/PhysicalAssetForm.vue:19:<optgroup :label="$t('Wireless') || '无线传输'">
+src/components/PhysicalAssetForm.vue:23:<optgroup :label="$t('Power') || '供电系统'">
+src/components/PhysicalAssetForm.vue:42:<!-- 占位符，保持对齐 -->
+src/components/TopologyRelationForm.vue:3:<!-- 上游数据节点 -->
+src/components/TopologyRelationForm.vue:7:<option :value="null">-- {{ $t('no_upstream_node') || '无上游 / 顶级节点' }} --</option>
+src/components/TopologyRelationForm.vue:18:<!-- 数据线缆规格 -->
+src/components/TopologyRelationForm.vue:22:<option :value="null">-- {{ $t('not_configured') || '未配置' }} --</option>
+src/components/TopologyRelationForm.vue:29:<!-- 外接供电节点 -->
+src/components/TopologyRelationForm.vue:33:<option :value="null">-- {{ $t('no_upstream_power') || '独立市电 / 本机供电' }} --</option>
+src/components/TopologyRelationForm.vue:44:<!-- 电源线缆规格 -->
+src/components/TopologyRelationForm.vue:48:<option :value="null">-- {{ $t('not_configured') || '未配置' }} --</option>
+src/components/TopologyRelationForm.vue:91:const UNGROUPED = this.$t('Ungrouped') || "未分组 (Ungrouped)";
+src/components/map/CanvasMarkerLayer.js:67:const cy = y - 12.5; // 圆心 y (针尖在 19.5, 圆心在 7)
+src/components/map/CanvasMarkerLayer.js:83:ctx.moveTo(7.5 + ox, 19.5 + oy); // 针尖
+src/components/map/CanvasMarkerLayer.js:84:ctx.lineTo(1.7 + ox, 10.9 + oy); // 左侧切点
+src/components/map/IconFactory.js:145:iAnchor: [7.5, 19.5],   // 针尖精确落在底部中心处
+src/components/map/MapPopup.vue:48:<!-- 坐标行 -->
+src/components/map/MapPopup.vue:50:<td class="td-label">{{ $t('geoCoordinates') || '坐标' }}</td>
+src/components/map/MapPopup.vue:52:<!-- 定位成功 → 可编辑输入框 + 保存/取消 -->
+src/components/map/MapPopup.vue:59:placeholder="纬度"
+src/components/map/MapPopup.vue:65:placeholder="经度"
+src/components/map/MapPopup.vue:68:<button @click.stop="saveCoords" :disabled="locatingState==='saving'" class="icon-btn" style="color:#009ef7;" title="保存">
+src/components/map/MapPopup.vue:72:<button @click.stop="cancelLocate" class="icon-btn" style="color:#a1a5b7;" title="取消">
+src/components/map/MapPopup.vue:76:<span style="font-size:10px;color:#e65100;">📍 IP粗定位，精度约10km，请手动微调后保存</span>
+src/components/map/MapPopup.vue:80:<!-- 空闲态 → 显示坐标 + 定位图标 -->
+src/components/map/MapPopup.vue:93::title="$t('navigate_here') || '导航至此位置'"
+src/components/map/MapPopup.vue:102:title="自动定位后手动微调"
+src/components/map/MapPopup.vue:122:<!-- 移动端底部操作栏：手指方便触控的大按钮 -->
+src/components/map/MapPopup.vue:125:🧭 {{ $t('navigate_here') || '导航' }}
+src/components/map/MapPopup.vue:133:🖥 {{ $t('admin_dashboard') || '管理后台' }}
+src/components/map/MapPopup.vue:394:移动端专属样式（手机操作便捷性优先）
+src/components/map/MapPopup.vue:505:<!-- Leaflet popup 全局样式覆盖 -->
+src/components/map/MapPopupLocationService.js:90:ctx.toastWarn(`IP 粗定位（${data.city}），精度约 10km，确认后请微调`);
+src/components/map/MapPopupLocationService.js:95:ctx.toastError("定位失败，请检查系统/浏览器位置权限");
+src/components/map/MapPopupLocationService.js:110:ctx.toastError("坐标无效，请重新定位");
+src/components/map/MapPopupLocationService.js:123:ctx.toastSuccess("坐标已保存 ✓");
+src/components/map/MapPopupLocationService.js:128:ctx.toastError(`保存失败: ${err.message}`);
+src/components/map/TopologyLineSystem.js:66:else                    energyColor = '#22d3ee'; // 正常：青蓝
+src/components/map/TopologyLineSystem.js:219:this.vue.$root.toastSuccess("线缆路径已保存 ✓");
+src/components/map/TopologyLineSystem.js:227:this.vue.$root.toastError(`线缆路径保存失败: ${err.message}`);
+src/components/map/TopologyLineSystem.js:416:const endB = parts.slice(1, -1).join('-'); // 处理 id 本身含 "-" 的边缘情况
+src/components/map/TopologyLineSystem.js:430:? otherDevice   // deviceId 是 parent
+src/components/map/TopologyLineSystem.js:431:: deviceData;   // deviceId 是 monitor
+src/components/map/renderers/CanvasRenderer.js:76:this.vue?.$root?.toastError?.(`坐标保存失败: ${err.message}`);
+src/components/map/renderers/CanvasRenderer.js:249:if (!m) return false; // 设备不在画布中，返回 false 触发 Fallback
+src/components/map/renderers/CanvasRenderer.js:253:if (prevStatus === status) return true; // 无变化，跳过重绘
+src/components/map/spatialIndex.js:9:this.tree = new RBush(9); // 节点大小 9，平衡查找与插入性能
+src/components/notifications/WPush.vue:14:<label for="wpush-channel" class="form-label">发送通道</label>
+src/components/notifications/WPush.vue:16:<option value="wechat">微信</option>
+src/components/notifications/WPush.vue:17:<option value="sms">短信</option>
+src/components/notifications/WPush.vue:18:<option value="mail">邮件</option>
+src/components/notifications/WPush.vue:19:<option value="feishu">飞书</option>
+src/components/notifications/WPush.vue:20:<option value="dingtalk">钉钉</option>
+src/components/notifications/WPush.vue:21:<option value="wechat_work">企业微信</option>
+src/constants/cableTypes.js:15:"hybrid_4p_4e",      // 4芯网线
+src/constants/cableTypes.js:16:"eth_8_core",        // 8芯网线
+src/constants/cableTypes.js:19:"wireless",          // 无线传输 (点对点网桥)
+src/constants/cableTypes.js:20:"wireless_multi",    // 无线传输 (点对多网桥)
+src/engine/coordService.js:32:throw new Error(data.msg || "保存失败");
+src/engine/coordService.js:63:throw new Error(data.msg || "保存失败");
+src/i18n.js:7:"zh-HK": "繁體中文 (香港)",
+src/i18n.js:27:ja: "日本語",
+src/i18n.js:37:"zh-CN": "简体中文",
+src/i18n.js:41:"zh-TW": "繁體中文 (台灣)",
+src/i18n.js:45:yue: "繁體中文 (廣東話 / 粵語)",
+src/mixins/socket.js:158:return; // 乱序或重复，丢弃
+src/mixins/socket.js:165:return; // 丢弃
+src/mixins/socket.js:260:console.info("[XNET][OBSERVER] 重连后 Snapshot 到达，观测器继续运行。");
+src/pages/EditMonitor.vue:221:<!-- X-NET 扩展资产信息区域：统一包裹在背景边框内 -->
+src/pages/EditMonitor.vue:228:(未部署/在库: {{ unassignedCount }})
+src/pages/EditMonitor.vue:1078:<!-- 止血式重构 P1: 计时类字段 → MonitorNetworkForm (纯 UI, 无 $root) -->
+src/pages/EditMonitor.vue:1196:<!-- Tags Manager: v-show（非 v-if）确保组件始终挂载，
+src/pages/EditMonitor.vue:1197:无论当前处于哪个 Tab，$refs.tagsManager 永远有效。 -->
+src/pages/EditMonitor.vue:1208:<!-- 止血式重构 P1: Notifications → AlertPolicyForm (纯 UI, 无 $root) -->
+src/pages/GeoMapPage.vue:3:<!-- 顶部标题栏 (嵌入模式下隐藏) -->
+src/pages/GeoMapPage.vue:19:<!-- 地图容器 -->
+src/pages/GeoMapPage.vue:27:<!-- 子路由渲染（如设备详情、编辑面板等） -->
+src/pages/GeoMapPage.vue:79:deep: false, // 只监听引用变化，避免深度监听所有子属性
+src/pages/InventoryCenter.vue:79::placeholder="quickAdd.monitor_type === 'manual' ? '设备名称' : '172.16.10.3'"
+src/pages/InventoryCenter.vue:100:<label class="form-label form-label-sm mb-1">区域</label>
+src/pages/InventoryCenter.vue:102:<option :value="null">— 无区域 —</option>
+src/pages/InventoryCenter.vue:108:<label class="form-label form-label-sm mb-1">标签</label>
+src/pages/InventoryCenter.vue:110:<option :value="null">— 无标签 —</option>
+src/pages/InventoryCenter.vue:144:<option :value="null">🌏 全部区域</option>
+src/pages/InventoryCenter.vue:323::placeholder="editModal.data.monitor_type === 'manual' ? '设备名称' : '172.16.10.3'" required @input="handleIpInput($event, 'editModal')" @focus="handleIpFocus($event, 'editModal')">
+src/pages/InventoryCenter.vue:362:<label class="form-label form-label-sm">区域</label>
+src/pages/InventoryCenter.vue:364:<option :value="null">— 无区域 —</option>
+src/pages/InventoryCenter.vue:370:<label class="form-label form-label-sm">标签</label>
+src/pages/InventoryCenter.vue:372:<option :value="null">— 无标签 —</option>
+src/pages/InventoryCenter.vue:730:const msg = `确定要解绑并删除相关的监控项 "${name}" 吗？\n删除后该资产将重置为待部署状态。`;
+src/pages/InventoryCenter.vue:885:? "⚠️ 警告：删除该资产将同时清除地图上的位置标注以及所有关联的监控项目！"
+src/pages/StatusPage.vue:463:根据标签自动添加设备
+src/pages/StatusPage.vue:734:allMonitors: [],              // [P0] 节流更新的标准化设备列表
+src/pages/StatusPage.vue:735:_throttledMonitorsTimer: null, // [P0] 节流计时器 ID
+src/pages/StatusPage.vue:950:deep: false, // 只监听对象引用变化，不做深度遍历，节省开销
+src/pages/StatusPage.vue:1368:name: this.config.title || "默认分组",
+src/pages/StatusPage.vue:1410:this.$root.toastSuccess(`成功自动识别标签并添加了 ${addedCount} 个监控项！`);
+src/pages/StatusPage.vue:1412:this.$root.toastInfo("未找到有匹配标签且尚未添加的监控项。");
+src/realtime-state/BurnInRunner.js:20:ProductionLogger.info("BurnIn", "🔥 启动 24H 连续高压老化测试模拟...");
+src/realtime-state/BurnInRunner.js:26:ProductionLogger.info("BurnIn", `⌛ 老化测试进行中... (第 ${_hoursSimulated} 小时)`, {
+src/realtime-state/BurnInRunner.js:36:}, 1000); // 1秒模拟1小时
+src/realtime-state/BurnInRunner.js:45:ProductionLogger.info("BurnIn", `🏁 老化测试结束! 累计运行时长: ${_hoursSimulated} 小时`);
+src/realtime-state/BurnInRunner.js:48:ProductionLogger.info("BurnIn", `✅ 结果评定: 通过 (Pass)。系统表现出极高的长效稳定性。`);
+src/realtime-state/BurnInRunner.js:50:ProductionLogger.error("BurnIn", `❌ 结果评定: 失败 (Fail)。请检查日志中的异常记录。`);
+src/realtime-state/ChaosSimulator.js:23:console.warn("🔥 [Chaos] 模拟断开连接...");
+src/realtime-state/ChaosSimulator.js:30:console.warn(`🔥 [Chaos] 模拟重复包: ${event}`);
+src/realtime-state/ChaosSimulator.js:39:console.warn(`🔥 [Chaos] 模拟陈旧 Delta (State Rollback) : ${deviceId}`);
+src/realtime-state/ChaosSimulator.js:48:console.warn(`🔥 [Chaos] 模拟 Event Burst (${count} 条消息)...`);
+src/realtime-state/CrashRecoveryManager.js:30:ProductionLogger.fatal("Recovery", `触发自动故障恢复机制! 原因: ${reason}`, {
+src/realtime-state/CrashRecoveryManager.js:57:ProductionLogger.info("Recovery", "重新连接 Socket 恢复数据通道...");
+src/realtime-state/CrashRecoveryManager.js:63:ProductionLogger.fatal("Recovery", "灾难恢复失败，系统需要手动刷新页面。", { error: e.message });
+src/realtime-state/DebugMetrics.js:32:{ label: "<8ms  (极快)",   max: 8   },
+src/realtime-state/DebugMetrics.js:36:{ label: "≥66ms (卡顿)",   max: Infinity },
+src/realtime-state/DebugMetrics.js:190:console.info(`${icon} 增量命中率: ${pct}% (${_state.incrementalUpdateCount} 增量 / ${_state.fullRefreshCount} 全量)`);
+src/realtime-state/DebugMetrics.js:197:console.group("⚠️  Fallback 降级报告");
+src/realtime-state/DebugMetrics.js:200:console.info("✅ 无 Fallback 发生，增量渲染完全稳定。");
+src/realtime-state/DebugMetrics.js:202:console.warn(`共发生 ${total} 次 Fallback（增量渲染降级为全量刷新）：`);
+src/realtime-state/DebugMetrics.js:207:console.info(`最近10次 Fallback 记录：`);
+src/realtime-state/DebugMetrics.js:209:时间: new Date(r.ts).toLocaleTimeString(),
+src/realtime-state/DebugMetrics.js:210:原因: r.reason,
+src/realtime-state/DebugMetrics.js:211:恢复耗时: `${r.recoveryMs.toFixed(1)}ms`,
+src/realtime-state/DebugMetrics.js:219:console.group("📊 渲染耗时分布直方图");
+src/realtime-state/DebugMetrics.js:222:console.info("暂无渲染耗时数据，请开启 ENABLE_DEBUG_METRICS 并等待渲染发生。");
+src/realtime-state/DebugMetrics.js:228:rows[b.label] = { 次数: b.count, 占比: `${pct}%`, 图形: bar };
+src/realtime-state/DebugMetrics.js:235:console.warn(`⚠️ 存在 ${jank.count} 次卡顿渲染（≥66ms），占 ${jankPct}%，建议检查渲染路径。`);
+src/realtime-state/DebugMetrics.js:257:console.group("🔍 Marker 一致性审计");
+src/realtime-state/DebugMetrics.js:261:console.info(`MarkerRegistry 注册数: ${registrySize}`);
+src/realtime-state/DebugMetrics.js:271:console.info(`地图实际 Layer 总数: ${totalLayers}`);
+src/realtime-state/DebugMetrics.js:272:console.info(`  - 估算 Marker 类: ${markerLayers.length}`);
+src/realtime-state/DebugMetrics.js:273:console.info(`  - 估算 Polyline (线缆) 类: ${polylineLayers.length}`);
+src/realtime-state/DebugMetrics.js:278:console.warn(`⚠️ Registry(${registrySize}) 与 地图Layer(${markerLayers.length}) 数量偏差 ${diff}，可能存在 Ghost Marker 或泄漏！`);
+src/realtime-state/DebugMetrics.js:280:console.info(`✅ Registry 与地图 Layer 数量基本一致（偏差: ${diff}）。`);
+src/realtime-state/DebugMetrics.js:284:console.info("（无法取得 Leaflet map 实例，Layer 层审计跳过。调用 markerAudit(mapInstance) 传入实例。）");
+src/realtime-state/DebugMetrics.js:290:console.info(`已注册的设备 ID（前20个）: [${ids.slice(0, 20).join(", ")}${ids.length > 20 ? "..." : ""}]`);
+src/realtime-state/DebugMetrics.js:301:console.group("🚀 X-NET EMS 增量渲染管道效率报告 [Phase 3]");
+src/realtime-state/DebugMetrics.js:323:"运行时间 (s)":       uptimeSec,
+src/realtime-state/DebugMetrics.js:324:"全量刷新次数":        full,
+src/realtime-state/DebugMetrics.js:325:"增量更新次数":        incr,
+src/realtime-state/DebugMetrics.js:326:"Fallback 次数":        fallbacks,
+src/realtime-state/DebugMetrics.js:327:"增量命中率":          `${incrPct}%`,
+src/realtime-state/DebugMetrics.js:328:"Fallback 率":          `${fallbackPct}%`,
+src/realtime-state/DebugMetrics.js:329:"平均渲染耗时":        `${avgMs}ms`,
+src/realtime-state/DebugMetrics.js:330:"管道效率得分":        `${effIcon} ${efficiency}/100`,
+src/realtime-state/DebugMetrics.js:335:console.info("%c✅ 管道效率达标！Render Storm 已大幅降低。", "color:#22c55e;font-weight:bold;");
+src/realtime-state/DebugMetrics.js:337:console.warn("%c⚠️ 管道效率运中，还有升华空间。建议检查 Fallback 原因。", "color:#f59e0b;");
+src/realtime-state/DebugMetrics.js:339:console.error("%c❌ 管道效率不足，增量渲染未起效。运行 fallbackReport() 查看原因。", "color:#f87171;");
+src/realtime-state/DebugMetrics.js:344:console.warn("Fallback 分类：", { ..._fallbackCounts });
+src/realtime-state/DebugMetrics.js:352:console.warn(`卡顿渲染 (≥66ms): ${sub60fps}次 (${((sub60fps/totalBuckets)*100).toFixed(1)}%)`);
+src/realtime-state/DebugMetrics.js:374:console.info("[X-NET EMS] Debug Metrics 已完全重置。");
+src/realtime-state/DebugMetrics.js:381:console.group("🛡️ X-NET EMS 生产级稳定化监控 (Phase 4)");
+src/realtime-state/DebugMetrics.js:393:console.group("🌐 WebSocket 可靠性");
+src/realtime-state/DebugMetrics.js:395:"最后接收 Seq": msgStats.lastSeq || 0,
+src/realtime-state/DebugMetrics.js:396:"丢弃乱序包": msgStats.outOfOrderDrops || 0,
+src/realtime-state/DebugMetrics.js:397:"丢弃重复包": msgStats.duplicateDrops || 0,
+src/realtime-state/DebugMetrics.js:403:console.group("🚦 队列健康度");
+src/realtime-state/DebugMetrics.js:405:"当前积压数": qStats.incomingQueueSize || 0,
+src/realtime-state/DebugMetrics.js:406:"丢弃消息数": qStats.droppedMessages || 0,
+src/realtime-state/DebugMetrics.js:407:"风暴次数 (Burst)": qStats.burstCount || 0,
+src/realtime-state/DebugMetrics.js:408:"最大峰値 (Max)": qStats.maxBurstSize || 0,
+src/realtime-state/DebugMetrics.js:409:"EventLoop 延迟": `${Math.round(qStats.eventLoopLagAvg || 0)}ms`,
+src/realtime-state/DebugMetrics.js:416:console.group("🔄 重连与状态保护");
+src/realtime-state/DebugMetrics.js:418:"网络重连次数": recStats.reconnects || 0,
+src/realtime-state/DebugMetrics.js:419:"重连世代 (Gen)": recStats.generation || 0,
+src/realtime-state/DebugMetrics.js:420:"等待快照中": recStats.isWaitingForSnapshot || false,
+src/realtime-state/DebugMetrics.js:421:"重连期间丢弃 Delta": recStats.droppedDeltasDuringReconnect || 0,
+src/realtime-state/DebugMetrics.js:422:"拦截状态回滚": verStats.rollbackDrops || 0,
+src/realtime-state/DebugMetrics.js:429:console.group("🧠 内存与泄漏监控");
+src/realtime-state/DebugMetrics.js:431:"已采样时长 (分)": memStats.samplesCount || 0,
+src/realtime-state/DebugMetrics.js:432:"当前 Marker 数": memStats.currentMarkerCount || 0,
+src/realtime-state/DebugMetrics.js:433:"当前 Cable 数": memStats.currentCableCount || 0,
+src/realtime-state/DebugMetrics.js:434:"当前 JS Heap": `${memStats.currentHeapMb || 0} MB`,
+src/realtime-state/DebugMetrics.js:437:console.log("Listener 分布:", lisStats);
+src/realtime-state/DebugMetrics.js:577:console.info("LongRunObserver 尚未启动。请先开启 ENABLE_DEBUG_METRICS 并登录系统。");
+src/realtime-state/DualTrackValidator.js:31:const INTERVAL_MS    = 30_000; // 每30秒执行一次比对
+src/realtime-state/DualTrackValidator.js:32:const MAX_REPORT_LOG = 50;     // 最多保留50条不一致记录（防止内存增长）
+src/realtime-state/DualTrackValidator.js:35:const COORD_EPSILON  = 0.000001; // 坐标浮点精度容差（避免 JS 浮点误差误报）
+src/realtime-state/DualTrackValidator.js:72:_mismatchLog.shift(); // 丢弃最旧的记录
+src/realtime-state/DualTrackValidator.js:78:`%c[XNET][STATE_MISMATCH] 双轨状态不一致`,
+src/realtime-state/DualTrackValidator.js:96:const oldList = _getMonitorList();       // Vue 响应式 monitorList（旧系统）
+src/realtime-state/DualTrackValidator.js:97:const newSnap = RealtimeStateAdapter.snapshot(); // RealtimeStateAdapter 缓存（新系统）
+src/realtime-state/DualTrackValidator.js:111:orphanInNew:       [],   // 在 Adapter 中存在但 monitorList 里没有
+src/realtime-state/DualTrackValidator.js:112:missingInNew:      [],   // 在 monitorList 里存在但 Adapter 里没有
+src/realtime-state/DualTrackValidator.js:142:if (!oldEntry) continue; // 已在上方 COUNT_MISMATCH 里记录
+src/realtime-state/DualTrackValidator.js:177:`%c[XNET][STATE_MISMATCH] 本轮还有更多不一致，已省略...`,
+src/realtime-state/DualTrackValidator.js:190:`%c[XNET][VALIDATOR] ✅ 第${_runCount}次校验完成，双轨状态一致（${oldIds.size}设备）`,
+src/realtime-state/DualTrackValidator.js:208:if (_timer) return; // 防止重复启动
+src/realtime-state/DualTrackValidator.js:219:`%c[XNET][VALIDATOR] 双轨一致性校验器已启动（每${INTERVAL_MS / 1000}秒比对一次）`,
+src/realtime-state/DualTrackValidator.js:231:console.info("[XNET][VALIDATOR] 双轨校验器已停止。");
+src/realtime-state/DualTrackValidator.js:249:console.info("[XNET][VALIDATOR] 尚未执行任何校验，请先 start() 并等待30秒。");
+src/realtime-state/DualTrackValidator.js:252:console.group(`🔍 双轨校验报告（第 ${_lastSummary.runCount} 次）`);
+src/realtime-state/DualTrackValidator.js:253:console.log("时间:", _lastSummary.runAt);
+src/realtime-state/DualTrackValidator.js:254:console.log("旧系统设备数:", _lastSummary.oldDeviceCount);
+src/realtime-state/DualTrackValidator.js:255:console.log("新系统设备数:", _lastSummary.newDeviceCount);
+src/realtime-state/DualTrackValidator.js:256:console.log("数量不一致:", _lastSummary.countMismatch);
+src/realtime-state/DualTrackValidator.js:257:console.log("字段不一致数:", _lastSummary.mismatches.length);
+src/realtime-state/DualTrackValidator.js:258:if (_lastSummary.orphanInNew.length)   console.warn("孤立设备(仅Adapter有):", _lastSummary.orphanInNew);
+src/realtime-state/DualTrackValidator.js:259:if (_lastSummary.missingInNew.length)  console.warn("缺失设备(Adapter无):",   _lastSummary.missingInNew);
+src/realtime-state/FeatureFlags.js:82:console.info("[X-NET EMS] 所有 Feature Flags 已重置为默认值（全部 OFF），旧行为完全恢复。");
+src/realtime-state/FeatureFlags.js:92:console.warn(`[X-NET EMS] 未知 Feature Flag: "${key}"，忽略。`);
+src/realtime-state/FeatureFlags.js:99:(target[key] ? " ✅ 新逻辑激活" : " ⬅️  已回退到旧逻辑")
+src/realtime-state/IncrementalConsistencyValidator.js:34:const AUTO_INTERVAL  = 60_000;  // 每60秒自动检查一次（比 DualTrackValidator 宽松）
+src/realtime-state/IncrementalConsistencyValidator.js:50:"%c[XNET][INCR_DIVERGENCE] 增量渲染状态偏差",
+src/realtime-state/IncrementalConsistencyValidator.js:58:if (!FeatureFlags.ENABLE_INCREMENTAL_MAP_RENDER) return null; // 只在增量模式下有意义
+src/realtime-state/IncrementalConsistencyValidator.js:94:const div = { deviceId: id, type: "GHOST_MARKER", detail: "Canvas 中存在但 monitorList 中不存在" };
+src/realtime-state/IncrementalConsistencyValidator.js:128:console.warn("[XNET][INCR_DIVERGENCE] 本轮还有更多偏差，已省略...");
+src/realtime-state/IncrementalConsistencyValidator.js:138:`%c[XNET][INCR_VALIDATOR] ✅ 第${_runCount}次检查完成，增量状态与数据源一致`,
+src/realtime-state/IncrementalConsistencyValidator.js:167:`%c[XNET][INCR_VALIDATOR] 增量一致性校验器已启动（每${AUTO_INTERVAL/1000}秒）`,
+src/realtime-state/IncrementalConsistencyValidator.js:186:console.info("[XNET][INCR_VALIDATOR] 尚未执行任何检查。");
+src/realtime-state/IncrementalConsistencyValidator.js:189:console.group(`🔬 增量渲染一致性报告（第 ${_lastSummary.runCount} 次）`);
+src/realtime-state/IncrementalConsistencyValidator.js:190:console.log("时间:", _lastSummary.runAt);
+src/realtime-state/IncrementalConsistencyValidator.js:191:console.log("MonitorList 设备数:", _lastSummary.monitorCount);
+src/realtime-state/IncrementalConsistencyValidator.js:192:console.log("Canvas Marker 数:  ", _lastSummary.canvasCount);
+src/realtime-state/IncrementalConsistencyValidator.js:193:console.log("数量偏差:", _lastSummary.countMismatch ? "⚠️ 是（可能因 showOnlyAlerts 过滤）" : "✅ 否");
+src/realtime-state/IncrementalConsistencyValidator.js:194:console.log("状态/坐标偏差数:   ", _lastSummary.divergences.length);
+src/realtime-state/ListenerAudit.js:33:console.warn(`[ListenerAudit] ⚠️ 警告: Socket 事件 '${event}' 绑定了 ${count} 次！可能存在 Listener 泄漏。`);
+src/realtime-state/LongRunObserver.js:28:const SAMPLE_INTERVAL_MS = 60_000;  // 每60秒采一个样本
+src/realtime-state/LongRunObserver.js:29:const MAX_SAMPLES        = 60;      // 最多保留60个样本（即1小时）
+src/realtime-state/LongRunObserver.js:32:const LEAK_DETECT_WINDOW = 5;   // 连续5个样本单调递增，则判定为"泄漏趋势"
+src/realtime-state/LongRunObserver.js:35:const _samples = [];   // 采样点数组（有界）
+src/realtime-state/LongRunObserver.js:37:let _wsQueueGetter = null; // 从外部注入 WS 队列大小获取函数
+src/realtime-state/LongRunObserver.js:83:_samples.shift(); // 丢弃最旧的，保持有界
+src/realtime-state/LongRunObserver.js:93:"%c[XNET][LEAK?] JS 堆内存持续增长，最近5次采样:",
+src/realtime-state/LongRunObserver.js:100:"%c[XNET][LEAK?] MarkerRegistry 持续增长（可能存在 Marker 泄漏）:",
+src/realtime-state/LongRunObserver.js:107:"%c[XNET][LEAK?] WebSocket 事件队列持续积压:",
+src/realtime-state/LongRunObserver.js:124:_collectSample(); // 立即采一次基线样本
+src/realtime-state/LongRunObserver.js:128:`%c[XNET][OBSERVER] 长期运行观测器已启动（每${SAMPLE_INTERVAL_MS / 1000}秒采样）`,
+src/realtime-state/LongRunObserver.js:146:console.info("[XNET][OBSERVER] 尚无采样数据。请先 start() 并等待至少60秒。");
+src/realtime-state/LongRunObserver.js:154:console.group(`📊 X-NET EMS 长期运行健康报告（共${_samples.length}个采样，跨度约${elapsed}分钟）`);
+src/realtime-state/LongRunObserver.js:157:console.group("最新采样值");
+src/realtime-state/LongRunObserver.js:159:"JS 堆内存 (MB)":     latest.heapUsedMB ?? "N/A（需Chrome）",
+src/realtime-state/LongRunObserver.js:160:"MarkerRegistry 大小": latest.registrySize,
+src/realtime-state/LongRunObserver.js:161:"WS 事件队列积压":    latest.wsQueueSize,
+src/realtime-state/LongRunObserver.js:162:"全量刷新总次数":     latest.fullRefreshCount,
+src/realtime-state/LongRunObserver.js:163:"增量更新总次数":     latest.incrementalCount,
+src/realtime-state/LongRunObserver.js:164:"双轨不一致记录数":   latest.mismatchLogSize,
+src/realtime-state/LongRunObserver.js:173:`内存变化趋势: ${delta >= 0 ? "+" : ""}${delta} MB（${heapHistory[0]}MB → ${heapHistory[heapHistory.length - 1]}MB）` +
+src/realtime-state/LongRunObserver.js:174:(delta > 50 ? " ⚠️ 建议关注" : " ✅ 正常")
+src/realtime-state/LongRunObserver.js:183:`MarkerRegistry 稳定性: ${stable ? "✅ 稳定" : "⚠️ 存在增长"} （${regHistory[0]} → ${regHistory[regHistory.length - 1]}）`
+src/realtime-state/LongRunObserver.js:191:console.info(`增量渲染命中率: ${pct}% （${latest.incrementalCount}次增量 / ${latest.fullRefreshCount}次全量）`);
+src/realtime-state/MarkerRegistry.js:90:delete next.cablePath; // 不在 registry 中存原始数组
+src/realtime-state/MemoryStabilityMonitor.js:18:const MAX_SAMPLES = 60 * 24; // 采样一天 (每分钟一个点)
+src/realtime-state/MemoryStabilityMonitor.js:25:cableCount: 0, // 可以通过全局挂载的 lineSystem 查，或者暂留 0
+src/realtime-state/MemoryStabilityMonitor.js:54:console.warn(`[MemoryStabilityMonitor] ⚠️ 警告：检测到 MarkerRegistry 持续增长，可能存在泄漏！当前大小: ${sample.markerCount}`);
+src/realtime-state/MemoryStabilityMonitor.js:63:_timer = setInterval(_takeSample, 60_000); // 1 分钟采样一次
+src/realtime-state/ProductionLogger.js:39:_logs.shift(); // 防止前端 OOM
+src/realtime-state/RealtimeDedupGuard.js:87:SequenceTracker.deleteLastSeq(domain); // 纪元变更，强制接受新纪元首帧
+src/realtime-state/RealtimeStateAdapter.js:39:DEVICE_UPDATED:   "xnet:device-updated",    // 设备任意字段变化（全量 diff 后）
+src/realtime-state/RealtimeStateAdapter.js:40:STATUS_CHANGED:   "xnet:status-changed",    // 设备心跳状态变化
+src/realtime-state/RealtimeStateAdapter.js:41:POSITION_CHANGED: "xnet:position-changed",  // 设备坐标变化
+src/realtime-state/RealtimeStateAdapter.js:42:CABLE_UPDATED:    "xnet:cable-updated",      // 设备线缆路径变化
+src/realtime-state/ReconnectRecoveryManager.js:33:console.warn(`[ReconnectRecoveryManager] WS Disconnected. Generation: ${_generation}. 暂停接收 Delta。`);
+src/realtime-state/ReconnectRecoveryManager.js:39:console.info(`[ReconnectRecoveryManager] WS Reconnected. Generation: ${_generation}. 等待全量 Snapshot...`);
+src/realtime-state/ReconnectRecoveryManager.js:44:console.info(`[ReconnectRecoveryManager] 全量 Snapshot 接收完毕。恢复 Delta 接收。`);
+src/realtime-state/SecurityGuard.js:16:const SPAM_THRESHOLD = 200; // 每秒最多允许处理200个同一事件
+src/realtime-state/SecurityGuard.js:23:if (str.length > 5000000) { // 5MB 限制
+src/realtime-state/SecurityGuard.js:25:ProductionLogger.error("Security", `拦截超大负载攻击! 事件: ${eventName}`, { size: str.length });
+src/realtime-state/SecurityGuard.js:31:ProductionLogger.error("Security", `拦截畸形JSON! 事件: ${eventName}`);
+src/realtime-state/SecurityGuard.js:52:ProductionLogger.warn("Security", `触发频控拦截! 事件: ${eventName} 频率过高 (> ${SPAM_THRESHOLD}/s)`);
+src/realtime-state/StateVersionGuard.js:37:console.warn(`[StateVersionGuard] 拦截状态回滚: device=${id}, oldTs=${ts}, currentTs=${current.lastUpdateTs}`);
+src/realtime-state/StressSimulator.js:42:let _deviceIds   = [];    // 参与模拟的设备 ID 列表（从 RealtimeStateAdapter 中采样）
+src/realtime-state/StressSimulator.js:46:const STATUS_VALUES = [0, 1, 1, 1, 2]; // 权重：Up 概率更高，接近真实分布
+src/realtime-state/StressSimulator.js:62:const batchSize = Math.min(3, _deviceIds.length); // 每次模拟最多3个设备，避免刷屏
+src/realtime-state/StressSimulator.js:91:console.error("❌ [StressSimulator] 仅允许在开发环境 (port 3001) 启动，禁止在生产环境使用！");
+src/realtime-state/StressSimulator.js:95:console.warn("[StressSimulator] 请先开启 window.__XNET_FLAGS__.ENABLE_SIMULATION_MODE = true");
+src/realtime-state/StressSimulator.js:99:console.warn("[StressSimulator] 请先开启 window.__XNET_FLAGS__.ENABLE_RT_STATE_ADAPTER = true");
+src/realtime-state/StressSimulator.js:103:console.warn("[StressSimulator] 已在运行中，请先 stop()。");
+src/realtime-state/StressSimulator.js:113:console.warn("[StressSimulator] Adapter 缓存为空，请先登录并等待 monitorList 加载。");
+src/realtime-state/StressSimulator.js:123:`%c[StressSimulator] 🚀 压力模拟已启动\n` +
+src/realtime-state/StressSimulator.js:124:`  · 间隔: ${_config.intervalMs}ms\n` +
+src/realtime-state/StressSimulator.js:125:`  · 参与设备: ${_deviceIds.length} 个 [${_deviceIds.slice(0, 5).join(", ")}${_deviceIds.length > 5 ? "..." : ""}]\n` +
+src/realtime-state/StressSimulator.js:126:`  · 注意: 仅修改 Adapter 缓存，不污染真实 monitorList`,
+src/realtime-state/StressSimulator.js:138:`%c[StressSimulator] ⏹ 已停止。共执行 ${_simCount} 次模拟 tick。`,
+src/realtime-state/StressSimulator.js:147:运行中:         _timer !== null,
+src/realtime-state/StressSimulator.js:148:执行次数:       _simCount,
+src/realtime-state/StressSimulator.js:149:模拟设备数:     _deviceIds.length,
+src/realtime-state/StressSimulator.js:150:间隔:           `${_config.intervalMs}ms`,
+src/realtime-state/StressSimulator.js:151:当前环境:       isDev ? "开发环境 ✅" : "⚠️ 非开发环境",
+src/realtime-state/SystemConfigManager.js:16:let _activeProfile = "production-heavy"; // 默认按最大规模准备
+src/realtime-state/SystemConfigManager.js:29:console.info(`[SystemConfig] 初始化完成，挂载配置模板: ${profileName}`);
+src/realtime-state/SystemConfigManager.js:31:console.warn(`[SystemConfig] 未知配置模板: ${profileName}，降级到 ${_activeProfile}`);
+src/realtime-state/SystemConfigManager.js:46:console.warn(`[SystemConfig] ⚠️ 运行时配置被强制修改: ${path} = ${value}`);
+src/realtime-state/WSMessageGuard.js:20:let _reconnectGen = 0; // 重连代数
+src/realtime-state/WSMessageGuard.js:64:console.warn(`[WSMessageGuard] 丢弃重复消息 (event=${event}, seq=${seq})`);
+src/realtime-state/WSMessageGuard.js:72:console.info(`[WSMessageGuard] 侦测到服务端 Seq 重置 (old=${_lastSeq}, new=${seq})`);
+src/realtime-state/WSMessageGuard.js:76:console.warn(`[WSMessageGuard] 丢弃乱序消息 (event=${event}, seq=${seq} < ${_lastSeq})`);
+src/realtime-state/WSQueueMonitor.js:38:console.warn(`[WSQueueMonitor] ⚠️ 检测到 Event Loop 卡顿: ${lag}ms`);
+src/realtime-state/WSQueueMonitor.js:65:console.warn(`[WSQueueMonitor] ⚠️ 检测到 Event Storm (Burst Size: ${_currentBurst})`);
+src/realtime-state/WSQueueMonitor.js:71:}, 100); // 100ms 内的消息算作一个 burst

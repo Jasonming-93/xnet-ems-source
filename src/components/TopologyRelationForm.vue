@@ -4,7 +4,7 @@
         <div class="col-md-6 mt-3">
             <label class="form-label w-100 text-center">{{ $t('upstream_data_node') }}</label>
             <select v-model="localMonitor.upstream_data_id" class="form-select">
-                <option :value="null">-- {{ $t('no_upstream_node') || '无上游 / 顶级节点' }} --</option>
+                <option :value="null">-- {{ $t('no_upstream_node') }} --</option>
                 <template v-for="(monitors, groupName) in groupedUpstreamMonitors" :key="groupName">
                     <optgroup :label="groupName">
                         <option v-for="m in monitors" :key="m.id" :value="m.id">
@@ -19,7 +19,7 @@
         <div class="col-md-6 mt-3">
             <label class="form-label w-100 text-center">{{ $t('data_cable_spec') }}</label>
             <select v-model="localMonitor.data_cable_type" class="form-select">
-                <option :value="null">-- {{ $t('not_configured') || '未配置' }} --</option>
+                <option :value="null">-- {{ $t('not_configured') }} --</option>
                 <option v-for="key in DATA_CABLE_TYPES" :key="key" :value="key">
                     {{ $t(key) }}
                 </option>
@@ -30,7 +30,7 @@
         <div class="col-md-6 mt-3">
             <label class="form-label w-100 text-center">{{ $t('upstream_power_node') }}</label>
             <select v-model="localMonitor.upstream_power_id" class="form-select">
-                <option :value="null">-- {{ $t('no_upstream_power') || '独立市电 / 本机供电' }} --</option>
+                <option :value="null">-- {{ $t('no_upstream_power') }} --</option>
                 <template v-for="(monitors, groupName) in groupedUpstreamMonitors" :key="groupName">
                     <optgroup :label="groupName">
                         <option v-for="m in monitors" :key="m.id" :value="m.id">
@@ -45,7 +45,7 @@
         <div class="col-md-6 mt-3">
             <label class="form-label w-100 text-center">{{ $t('power_cable_spec') }}</label>
             <select v-model="localMonitor.power_cable_type" class="form-select">
-                <option :value="null">-- {{ $t('not_configured') || '未配置' }} --</option>
+                <option :value="null">-- {{ $t('not_configured') }} --</option>
                 <option v-for="key in POWER_CABLE_TYPES" :key="key" :value="key">
                     {{ $t(key) }}
                 </option>
@@ -88,7 +88,7 @@ export default {
         },
         groupedUpstreamMonitors() {
             const groups = {};
-            const UNGROUPED = this.$t('Ungrouped') || "未分组 (Ungrouped)";
+            const UNGROUPED = this.$t('Ungrouped');
 
             Object.values(this.monitorList).forEach(m => {
                 // 不把当前正在编辑的设备作为自身的上游选项

@@ -76,7 +76,7 @@
 ref="inputFriendlyName" v-model="quickAdd.friendly_name"
                             type="text"
                             class="form-control form-control-sm"
-                            :placeholder="quickAdd.monitor_type === 'manual' ? '设备名称' : '172.16.10.3'"
+                            :placeholder="quickAdd.monitor_type === 'manual' ? $t('Friendly Name') : '172.16.10.3'"
                             required @input="handleIpInput($event, 'quickAdd')" @focus="handleIpFocus($event, 'quickAdd')">
                     </div>
                     <!-- Hostname / URL (Extranet IP) -->
@@ -97,17 +97,17 @@ v-model="quickAdd.mac_address" type="text" class="form-control form-control-sm f
                     </div>
                     <!-- Group / Partition -->
                     <div class="col-md-3">
-                        <label class="form-label form-label-sm mb-1">区域</label>
+                        <label class="form-label form-label-sm mb-1">{{ $t('Region') }}</label>
                         <select v-model="quickAdd.group" class="form-select form-select-sm" @change="onQuickAddGroupChange">
-                            <option :value="null">— 无区域 —</option>
+                            <option :value="null">{{ $t('inv_no_region') }}</option>
                             <option v-for="g in availableGroups" :key="g.id" :value="g">{{ g.name }}</option>
                         </select>
                     </div>
                     <!-- Tags -->
                     <div class="col-md-3">
-                        <label class="form-label form-label-sm mb-1">标签</label>
+                        <label class="form-label form-label-sm mb-1">{{ $t('Tags') }}</label>
                         <select v-model="quickAdd.tag" class="form-select form-select-sm">
-                            <option :value="null">— 无标签 —</option>
+                            <option :value="null">{{ $t('inv_no_tags') }}</option>
                             <option v-for="t in availableTags" :key="t.id" :value="t">{{ t.name }}</option>
                         </select>
                     </div>
@@ -141,7 +141,7 @@ v-model="quickAdd.mac_address" type="text" class="form-control form-control-sm f
             <!-- Region filter -->
             <div class="region-filter-wrapper">
                 <select v-model="filterGroup" class="form-select form-select-sm region-filter-select">
-                    <option :value="null">🌏 全部区域</option>
+                    <option :value="null">🌏 {{ $t('inv_all_regions') }}</option>
                     <option v-for="g in availableGroups" :key="g.id" :value="g">📌 {{ g.name }}</option>
                 </select>
             </div>
@@ -320,7 +320,7 @@ class="btn btn-outline-danger btn-sm"
 v-model="editModal.data.friendly_name"
                             type="text"
                             class="form-control form-control-sm"
-                            :placeholder="editModal.data.monitor_type === 'manual' ? '设备名称' : '172.16.10.3'" required @input="handleIpInput($event, 'editModal')" @focus="handleIpFocus($event, 'editModal')">
+                            :placeholder="editModal.data.monitor_type === 'manual' ? $t('Friendly Name') : '172.16.10.3'" required @input="handleIpInput($event, 'editModal')" @focus="handleIpFocus($event, 'editModal')">
                     </div>
                     <div v-if="editModal.data.monitor_type !== 'manual'" class="col-md-6">
                         <label class="form-label form-label-sm">{{ $t('Extranet IP') }}</label>
@@ -359,17 +359,17 @@ v-model="editModal.data.friendly_name"
                     </div>
                     <!-- Region -->
                     <div class="col-md-6">
-                        <label class="form-label form-label-sm">区域</label>
+                        <label class="form-label form-label-sm">{{ $t('Region') }}</label>
                         <select v-model="editModal.data.group" class="form-select form-select-sm" @change="onEditGroupChange">
-                            <option :value="null">— 无区域 —</option>
+                            <option :value="null">{{ $t('inv_no_region') }}</option>
                             <option v-for="g in availableGroups" :key="g.id" :value="g">{{ g.name }}</option>
                         </select>
                     </div>
                     <!-- Tag -->
                     <div class="col-md-6">
-                        <label class="form-label form-label-sm">标签</label>
+                        <label class="form-label form-label-sm">{{ $t('Tags') }}</label>
                         <select v-model="editModal.data.tag" class="form-select form-select-sm">
-                            <option :value="null">— 无标签 —</option>
+                            <option :value="null">{{ $t('inv_no_tags') }}</option>
                             <option v-for="t in availableTags" :key="t.id" :value="t">{{ t.name }}</option>
                         </select>
                     </div>
@@ -727,7 +727,7 @@ export default {
         // ── Unbind (now deletes the monitor entirely) ─────────────────────────
         unbindAsset(asset) {
             const name = this.getFriendlyName(asset);
-            const msg = `确定要解绑并删除相关的监控项 "${name}" 吗？\n删除后该资产将重置为待部署状态。`;
+            const msg = this.$t('confirmUnbindAsset', { name: name });
             if (confirm(msg)) {
                 if (!asset.current_monitor_id) {
                     this.$root.toastError("No monitor linked to this asset.");
@@ -880,11 +880,8 @@ export default {
         // ── Delete ───────────────────────────────────────────────────────────
         confirmDeleteAsset(asset) {
             const name = this.getFriendlyName(asset);
-            const isZh = this.$i18n.locale && this.$i18n.locale.startsWith('zh');
-            const warning = isZh 
-                ? "⚠️ 警告：删除该资产将同时清除地图上的位置标注以及所有关联的监控项目！" 
-                : "⚠️ Warning: Deleting this asset will also remove its map markers and all associated items!";
-            const msg = `${this.$t('deleteAssetMsg')}\n\n${warning}\n\n${name}`;
+            const warning = asset.current_monitor_id ? this.$t("confirmDeleteAssetAndMonitor") : "";
+            const msg = warning ? `${this.$t('deleteAssetMsg')}\n\n${warning}\n\n${name}` : `${this.$t('deleteAssetMsg')}\n\n${name}`;
             if (confirm(msg)) {
                 this.$root.getSocket().emit("deleteInventoryAsset", asset.id, (res) => {
                     if (res.ok) {

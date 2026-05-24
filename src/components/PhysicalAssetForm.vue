@@ -4,23 +4,23 @@
         <div class="col-md-6 mt-3">
             <label class="form-label w-100 text-center">{{ $t('device_role') }}</label>
             <select v-model="localMonitor.device_role" class="form-select">
-                <optgroup :label="$t('ONU') || '终端接入'">
+                <optgroup :label="$t('ONU')">
                     <option value="standard">{{ $t('role_standard') }}</option>
                     <option value="pppoe_onu">{{ $t('role_pppoe_onu') }}</option>
                 </optgroup>
-                <optgroup :label="$t('Core & Access') || '核心与接入'">
+                <optgroup :label="$t('Core & Access')">
                     <option value="router">{{ $t('role_router') }}</option>
                     <option value="starlink">{{ $t('role_starlink') }}</option>
                 </optgroup>
-                <optgroup :label="$t('Switching') || '交换设备'">
+                <optgroup :label="$t('Switching')">
                     <option value="standard_switch">{{ $t('role_standard_switch') }}</option>
                     <option value="ring_switch">{{ $t('role_ring_switch') }}</option>
                 </optgroup>
-                <optgroup :label="$t('Wireless') || '无线传输'">
+                <optgroup :label="$t('Wireless')">
                     <option value="bridge_tx">{{ $t('role_bridge_tx') }}</option>
                     <option value="bridge_rx">{{ $t('role_bridge_rx') }}</option>
                 </optgroup>
-                <optgroup :label="$t('Power') || '供电系统'">
+                <optgroup :label="$t('Power')">
                     <option value="power_node">{{ $t('role_power_node') }}</option>
                     <option value="ats_power_node">{{ $t('role_ats_power_node') }}</option>
                     <option value="power_ring">{{ $t('role_power_ring') }}</option>

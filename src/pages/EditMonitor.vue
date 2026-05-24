@@ -225,7 +225,7 @@
                                     <label class="form-label text-reset d-flex justify-content-between align-items-center w-100" style="font-size: 12px; letter-spacing: 0.04em;">
                                         <span>{{ $t('Link from Inventory') || 'LINK PHYSICAL ASSET (OPTIONAL)' }}</span>
                                         <span v-if="unassignedCount !== null" class="text-secondary">
-                                            (未部署/在库: {{ unassignedCount }})
+                                            ({{ $t('inv_unassigned') }}: {{ unassignedCount }})
                                         </span>
                                     </label>
                                     <InventoryPickerPanel

@@ -47,7 +47,6 @@ async function logAudit(inventoryId, action, before, after, operator, ip) {
 }
 
 class InventoryAssetService {
-
     static async createAsset(data, operator = null, ip = null) {
         let bean = R.dispense("inventory_assets");
         
@@ -67,7 +66,14 @@ class InventoryAssetService {
         bean.tags_json = data.tags_json ? JSON.stringify(data.tags_json) : null;
         bean.custom_json = data.custom_json ? JSON.stringify(data.custom_json) : null;
 
-        await R.store(bean);
+        try {
+            await R.store(bean);
+        } catch (e) {
+            if (e.message.includes("UNIQUE constraint failed: inventory_assets.mac_address")) {
+                throw new Error("MAC address already exists in the inventory.");
+            }
+            throw e;
+        }
         await logAudit(bean.id, "create", null, bean.export(), operator, ip);
         return bean;
     }
@@ -95,7 +101,14 @@ class InventoryAssetService {
         // Ensure lifecycle and monitor changes go through designated methods
         bean.updated_at = R.isoDateTimeMillis(new Date());
 
-        await R.store(bean);
+        try {
+            await R.store(bean);
+        } catch (e) {
+            if (e.message.includes("UNIQUE constraint failed: inventory_assets.mac_address")) {
+                throw new Error("MAC address already exists in the inventory.");
+            }
+            throw e;
+        }
         await logAudit(bean.id, "update", beforeState, bean.export(), operator, ip);
         return bean;
     }
