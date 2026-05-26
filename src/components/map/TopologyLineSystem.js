@@ -17,7 +17,10 @@ export class TopologyLineSystem {
         this._desiredLines = new Set();
     }
 
-    prepare() { this._desiredLines.clear(); }
+    prepare() {
+        this._desiredLines.clear();
+        this._ensureSvgMarkers();
+    }
 
     _destroyInstance(inst) {
         if (inst.base) inst.base.remove();
@@ -25,6 +28,9 @@ export class TopologyLineSystem {
         if (inst.ringLayers) inst.ringLayers.forEach(l => l.remove());
         if (inst.vertexLayers) inst.vertexLayers.forEach(l => l.remove());
         if (inst.ghostLayers) inst.ghostLayers.forEach(l => l.remove());
+        if (inst.arrowMarker) inst.arrowMarker.remove();
+        if (inst.rippleMarker) inst.rippleMarker.remove();
+        if (inst.sectorMarker) inst.sectorMarker.remove();
     }
 
     updateLine(monitor, parentMonitor, linkType, editMode = false) {
@@ -57,13 +63,13 @@ export class TopologyLineSystem {
 
         let energyColor;
         if (isWireless) {
-            // 无线链路：优先用状态色，正常时用青蓝色（区分有线）
-            if (isCritical)         energyColor = '#f87171';
+            // 无线链路：在线绿色，离线红色
+            if (isCritical)         energyColor = '#ef4444';
             else if (isMaintenance) energyColor = '#22d3ee';
             else if (isPending)     energyColor = '#fb923c';
             else if (isWarning)     energyColor = '#fbbf24';
             else if (isPaused)      energyColor = '#9ca3af';
-            else                    energyColor = '#22d3ee'; // 正常：青蓝
+            else                    energyColor = '#10b981'; // 正常：绿色
         } else {
             energyColor = dominantTheme.flowColor;
         }
@@ -85,6 +91,18 @@ export class TopologyLineSystem {
         const lineKey   = `${sortedIds[0]}-${sortedIds[1]}-${linkType}`;
 
         this._desiredLines.add(lineKey);
+        
+        // Store upstream details for RX marker to dynamically position label
+        if (isWireless) {
+            monitor._upstream_angle = Math.atan2(monitor.lat - parentMonitor.lat, monitor.lng - parentMonitor.lng);
+            monitor._upstream_dy = monitor.lat - parentMonitor.lat;
+            monitor._upstream_dx = monitor.lng - parentMonitor.lng;
+        } else {
+            delete monitor._upstream_angle;
+            delete monitor._upstream_dy;
+            delete monitor._upstream_dx;
+        }
+
         const instance = this._lineInstances[lineKey];
 
         if (instance) {
@@ -95,27 +113,57 @@ export class TopologyLineSystem {
             if (needsGeometryUpdate) {
                 if (instance.base) instance.base.setLatLngs(latlngs);
                 if (instance.flow && instance.flow !== instance.base) instance.flow.setLatLngs(latlngs);
-                if (instance.ringLayers) {
-                    const txPos = { lat: parentMonitor.lat, lng: parentMonitor.lng };
-                    const rxPos = { lat: monitor.lat, lng: monitor.lng };
-                    instance.ringLayers.forEach((r, i) => r.setLatLng(i < 3 ? txPos : rxPos));
+                if (instance.rippleMarker) {
+                    instance.rippleMarker.setLatLng({ lat: parentMonitor.lat, lng: parentMonitor.lng });
+                }
+                if (instance.sectorMarker) {
+                    instance.sectorMarker.setLatLng({ lat: parentMonitor.lat, lng: parentMonitor.lng });
                 }
                 instance._lastLatLngsStr = latlngsStr;
             }
 
             // 状态变化更新颜色
             if (instance.flowColor !== energyColor || instance.isBroken !== isBroken) {
-                if (instance.base) instance.base.setStyle({ color: energyColor });
-                if (instance.ringLayers) {
-                    instance.ringLayers.forEach(r => r.setStyle({ color: energyColor }));
-                } else if (instance.flow) {
-                    instance.flow.setStyle({ color: energyColor, dashArray: isBroken ? '6,8' : '8,8', opacity: isBroken ? 0.85 : 1 });
-                    if (instance.base) instance.base.setStyle({ color: baseColor });
-                    const el = instance.flow.getElement();
-                    if (el) { el.classList.toggle('xnet-data-flow', !isBroken); el.classList.toggle('xnet-link-broken', isBroken); }
+                if (instance.base) instance.base.setStyle({ color: isWireless ? energyColor : baseColor });
+                if (instance.flow) {
+                    if (isWireless) {
+                        instance.flow.setStyle({
+                            color: energyColor,
+                            opacity: isBroken ? 0.5 : 0.85,
+                            dashArray: isBroken ? '4 8' : '6 6',
+                        });
+                        const el = instance.flow.getElement();
+                        if (el) {
+                            el.className.baseVal = isBroken ? 'xnet-link-broken' : 'xnet-wireless-flow';
+                        }
+                    } else {
+                        instance.flow.setStyle({ color: energyColor, dashArray: isBroken ? '6,8' : '8,8', opacity: isBroken ? 0.85 : 1 });
+                        if (instance.base) instance.base.setStyle({ color: baseColor });
+                        const el = instance.flow.getElement();
+                        if (el) { el.classList.toggle('xnet-data-flow', !isBroken); el.classList.toggle('xnet-link-broken', isBroken); }
+                    }
+                }
+                if (isWireless && instance.rippleMarker) {
+                    const rippleHtml = `<div class="xnet-tx-ripples ${isBroken ? 'xnet-tx-ripples-broken' : ''}">
+                        <div class="xnet-tx-ripple xnet-tx-ripple-0"></div>
+                        <div class="xnet-tx-ripple xnet-tx-ripple-1"></div>
+                        <div class="xnet-tx-ripple xnet-tx-ripple-2"></div>
+                    </div>`;
+                    const rippleIcon = window.L.divIcon({
+                        className: 'xnet-tx-ripple-container',
+                        html: rippleHtml,
+                        iconSize: [0, 0],
+                        iconAnchor: [0, 0]
+                    });
+                    instance.rippleMarker.setIcon(rippleIcon);
                 }
                 instance.flowColor = energyColor;
                 instance.isBroken  = isBroken;
+            }
+
+            if (isWireless) {
+                this._renderSectorBeam(instance, latlngs);
+                this._updateLineMarkerEnd(instance);
             }
 
             // 编辑模式控制
@@ -144,31 +192,34 @@ export class TopologyLineSystem {
         if (isWireless) {
             // ── 细基线（引导线）────────────────────────────────────────
             const baseLine = window.L.polyline(latlngs, {
-                color: energyColor, weight: 1, opacity: 0.2, dashArray: '4 10',
+                color: energyColor, weight: 1.5, opacity: 0.15, dashArray: '4 10',
+            }).bindPopup(popupHtml, { className: 'xnet-line-popup' }).addTo(this.map);
+
+            // ── 流动/动画/虚线层 ──
+            const flowLine = window.L.polyline(latlngs, {
+                color: energyColor, weight: 1.5,
+                opacity: isBroken ? 0.5 : 0.85,
+                dashArray: isBroken ? '4 8' : '6 6',
+                className: isBroken ? 'xnet-link-broken' : 'xnet-wireless-flow',
             }).bindPopup(popupHtml, { className: 'xnet-line-popup' }).addTo(this.map);
 
             // ── 涟漪环 ──
-            const ringLayers = [];
-            const positions = [
-                { lat: parentMonitor.lat, lng: parentMonitor.lng }, // TX × 3
-                { lat: parentMonitor.lat, lng: parentMonitor.lng },
-                { lat: parentMonitor.lat, lng: parentMonitor.lng },
-                { lat: monitor.lat,       lng: monitor.lng       }, // RX × 3
-                { lat: monitor.lat,       lng: monitor.lng       },
-                { lat: monitor.lat,       lng: monitor.lng       },
-            ];
-            positions.forEach((pos, i) => {
-                const phaseIdx = i % 3;
-                const ring = window.L.circleMarker(pos, {
-                    radius: 24, color: energyColor, weight: 1.8, opacity: 0, fillOpacity: 0,
-                    interactive: false,
-                    className: isBroken ? 'xnet-wireless-ring-broken' : `xnet-wireless-ring xnet-wireless-ring-${phaseIdx}`,
-                }).addTo(this.map);
-                ringLayers.push(ring);
+            const rippleHtml = `<div class="xnet-tx-ripples ${isBroken ? 'xnet-tx-ripples-broken' : ''}">
+                <div class="xnet-tx-ripple xnet-tx-ripple-0"></div>
+                <div class="xnet-tx-ripple xnet-tx-ripple-1"></div>
+                <div class="xnet-tx-ripple xnet-tx-ripple-2"></div>
+            </div>`;
+            const rippleIcon = window.L.divIcon({
+                className: 'xnet-tx-ripple-container',
+                html: rippleHtml,
+                iconSize: [0, 0],
+                iconAnchor: [0, 0]
             });
+            const rippleMarker = window.L.marker({ lat: parentMonitor.lat, lng: parentMonitor.lng }, { icon: rippleIcon, interactive: false }).addTo(this.map);
 
-            this._lineInstances[lineKey] = { base: baseLine, flow: baseLine, ringLayers, flowColor: energyColor, isBroken, isWireless: true };
-
+            this._lineInstances[lineKey] = { base: baseLine, flow: flowLine, rippleMarker, sectorMarker: null, flowColor: energyColor, isBroken, isWireless: true, lineKey };
+            this._renderSectorBeam(this._lineInstances[lineKey], latlngs);
+            this._updateLineMarkerEnd(this._lineInstances[lineKey]);
         } else {
             // ── 有线：基底 + 流动层 ────────────────────────────────────
             const baseLine = window.L.polyline(latlngs, {
@@ -476,5 +527,141 @@ export class TopologyLineSystem {
         Object.values(this._lineInstances).forEach(inst => this._destroyInstance(inst));
         this._lineInstances = {};
         this._desiredLines.clear();
+    }
+
+    _ensureSvgMarkers() {
+        if (!this.map) return;
+        
+        let renderer = this.map._renderer;
+        if (!renderer && this.map.getRenderer) {
+            const container = this.map.getContainer();
+            const svgEl = container.querySelector('svg');
+            if (svgEl) {
+                let defs = svgEl.querySelector('defs');
+                if (!defs) {
+                    defs = document.createElementNS('http://www.w3.org/2000/svg', 'defs');
+                    svgEl.insertBefore(defs, svgEl.firstChild);
+                }
+                this._injectDefs(defs);
+            }
+            return;
+        }
+        
+        if (renderer && renderer._defs) {
+            this._injectDefs(renderer._defs);
+        }
+    }
+
+    _injectDefs(defs) {
+        const colors = {
+            'online': '#10b981',       // Green
+            'critical': '#ef4444',     // Red
+            'warning': '#fbbf24',      // Yellow
+            'pending': '#fb923c',      // Orange
+            'maintenance': '#22d3ee',  // Cyan
+            'paused': '#9ca3af'        // Gray
+        };
+        
+        for (const [key, color] of Object.entries(colors)) {
+            const markerId = `xnet-arrow-${key}`;
+            let markerEl = defs.querySelector(`#${markerId}`);
+            if (!markerEl) {
+                markerEl = document.createElementNS('http://www.w3.org/2000/svg', 'marker');
+                markerEl.setAttribute('id', markerId);
+                markerEl.setAttribute('viewBox', '0 0 10 10');
+                markerEl.setAttribute('refX', '24');
+                markerEl.setAttribute('refY', '5');
+                markerEl.setAttribute('markerWidth', '7.5');
+                markerEl.setAttribute('markerHeight', '7.5');
+                markerEl.setAttribute('markerUnits', 'userSpaceOnUse');
+                markerEl.setAttribute('orient', 'auto-start-reverse');
+                
+                const pathEl = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+                pathEl.setAttribute('d', 'M 1 2 L 7 5 L 1 8 Z');
+                pathEl.setAttribute('fill', color);
+                pathEl.setAttribute('opacity', '0.85');
+                
+                markerEl.appendChild(pathEl);
+                defs.appendChild(markerEl);
+            }
+        }
+    }
+
+    _getStatusKey(color) {
+        if (color === '#ef4444') return 'critical';
+        if (color === '#22d3ee') return 'maintenance';
+        if (color === '#fb923c') return 'pending';
+        if (color === '#fbbf24') return 'warning';
+        if (color === '#9ca3af') return 'paused';
+        return 'online';
+    }
+
+    _updateLineMarkerEnd(instance) {
+        if (!instance.isWireless || !instance.flow) return;
+        this._ensureSvgMarkers();
+        const el = instance.flow.getElement();
+        if (el) {
+            const statusKey = this._getStatusKey(instance.flowColor);
+            el.setAttribute('marker-end', `url(#xnet-arrow-${statusKey})`);
+        } else {
+            instance.flow.once('add', () => {
+                const innerEl = instance.flow.getElement();
+                if (innerEl) {
+                    const statusKey = this._getStatusKey(instance.flowColor);
+                    innerEl.setAttribute('marker-end', `url(#xnet-arrow-${statusKey})`);
+                }
+            });
+        }
+    }
+
+    _renderSectorBeam(inst, latlngs) {
+        if (latlngs.length < 2) return;
+        const L = window.L;
+        const map = this.map;
+        
+        // Remove sector if link is broken
+        if (inst.isBroken) {
+            if (inst.sectorMarker) {
+                inst.sectorMarker.remove();
+                inst.sectorMarker = null;
+            }
+            return;
+        }
+
+        const p1 = map.project(latlngs[0]);
+        const p2 = map.project(latlngs[latlngs.length - 1]);
+        const angle = Math.atan2(p2.y - p1.y, p2.x - p1.x) * (180 / Math.PI);
+        
+        const sectorHtml = `<div class="xnet-sector-beam-wrapper" style="transform: rotate(${angle}deg); transform-origin: 0px 100px; width: 200px; height: 200px; pointer-events: none;">
+            <svg width="200" height="200" viewBox="0 0 200 200" style="overflow: visible; pointer-events: none;">
+                <defs>
+                    <radialGradient id="xnet-sector-grad-${inst.lineKey}" cx="0%" cy="50%" r="100%">
+                        <stop offset="0%" stop-color="#06b6d4" stop-opacity="0.22" />
+                        <stop offset="40%" stop-color="#0891b2" stop-opacity="0.10" />
+                        <stop offset="100%" stop-color="#0891b2" stop-opacity="0" />
+                    </radialGradient>
+                </defs>
+                <path d="M 0 100 L 169.1 38.4 A 180 180 0 0 1 169.1 161.6 Z" fill="url(#xnet-sector-grad-${inst.lineKey})" />
+            </svg>
+        </div>`;
+
+        if (!inst.sectorMarker) {
+            const icon = L.divIcon({
+                className: 'xnet-sector-beam-container',
+                html: sectorHtml,
+                iconSize: [0, 0],
+                iconAnchor: [0, 100]
+            });
+            inst.sectorMarker = L.marker(latlngs[0], { icon, interactive: false }).addTo(map);
+        } else {
+            const icon = L.divIcon({
+                className: 'xnet-sector-beam-container',
+                html: sectorHtml,
+                iconSize: [0, 0],
+                iconAnchor: [0, 100]
+            });
+            inst.sectorMarker.setLatLng(latlngs[0]);
+            inst.sectorMarker.setIcon(icon);
+        }
     }
 }

@@ -12,7 +12,7 @@ import { getTheme, THEME_LEVELS } from '../../design/themeSystem.js';
 // ─── 绘制工具 ───────────────────────────────────────────────
 
 /** 绘制设备名称标签（1:1 还原 IconFactory 的样式：半透明黑底 + 描边） */
-function drawLabel(ctx, x, y, name) {
+function drawLabel(ctx, x, y, name, align = 'center') {
     if (!name) return;
     
     // 1:1 还原 IconFactory 的 IP 缩写逻辑
@@ -24,17 +24,26 @@ function drawLabel(ctx, x, y, name) {
     ctx.font = '800 11px sans-serif';
     const metrics = ctx.measureText(displayName);
     const textWidth = metrics.width;
-    const paddingX = 6;
+    const paddingX = 5;
     const paddingY = 2;
     const rectWidth = textWidth + paddingX * 2;
     const rectHeight = 11 + paddingY * 2;
 
     ctx.save();
     
-    // 绘制圆角背景盒 (Backdrop Blur Canvas 难以模拟，改用高半透明度)
-    ctx.fillStyle = 'rgba(0,0,0,0.5)';
-    const rx = x - rectWidth / 2;
-    const ry = y - rectHeight;
+    // 绘制圆角背景盒
+    ctx.fillStyle = 'rgba(0,0,0,0.65)';
+    let rx, ry;
+    if (align === 'left') {
+        rx = x;
+        ry = y - rectHeight / 2;
+    } else if (align === 'right') {
+        rx = x - rectWidth;
+        ry = y - rectHeight / 2;
+    } else { // center
+        rx = x - rectWidth / 2;
+        ry = y - rectHeight;
+    }
     
     ctx.beginPath();
     ctx.roundRect(rx, ry, rectWidth, rectHeight, 4);
@@ -46,14 +55,19 @@ function drawLabel(ctx, x, y, name) {
     ctx.stroke();
 
     // 绘制文字描边
-    ctx.textAlign = 'center';
+    ctx.textAlign = align;
     ctx.textBaseline = 'middle';
     ctx.shadowColor = 'rgba(0,0,0,0.8)';
     ctx.shadowBlur = 2;
     ctx.shadowOffsetY = 1;
     
     ctx.fillStyle = '#ffffff';
-    ctx.fillText(displayName, x, ry + rectHeight / 2 + 0.5);
+    let tx;
+    if (align === 'left') tx = x + paddingX;
+    else if (align === 'right') tx = x - paddingX;
+    else tx = x;
+    
+    ctx.fillText(displayName, tx, ry + rectHeight / 2 + 0.5);
     
     ctx.restore();
 }
@@ -202,8 +216,44 @@ function drawDeviceMarker(ctx, x, y, m, zoom) {
 
     ctx.save();
 
-    // 1. 绘制告警光晕 (如果是 Critical)
-    if (isCritical) {
+    const state = getStatus(m);
+    const theme = getTheme(state);
+    const isOffline = theme.level === THEME_LEVELS.CRITICAL;
+
+    // Reduce opacity of the entire marker if offline RX
+    if (role === 'bridge_rx' && isOffline) {
+        ctx.globalAlpha = 0.65;
+    }
+
+    // 1. 绘制告警光晕 / RX 状态 Glow
+    if (role === 'bridge_rx') {
+        ctx.save();
+        let glowColor = '#10b981';
+        let glowRadius = 14;
+        let glowOpacity = 0.4;
+        
+        if (isOffline) {
+            glowColor = '#ef4444';
+            glowRadius = 18;
+            glowOpacity = 0.6;
+        } else if (theme.level === THEME_LEVELS.WARNING || theme.level === THEME_LEVELS.PENDING) {
+            glowColor = '#fbbf24';
+            glowRadius = 16;
+            glowOpacity = 0.5;
+        }
+        
+        const radGrad = ctx.createRadialGradient(x, y - 12.5, 4, x, y - 12.5, glowRadius);
+        radGrad.addColorStop(0, glowColor);
+        radGrad.addColorStop(0.3, glowColor);
+        radGrad.addColorStop(1, 'rgba(0,0,0,0)');
+        
+        ctx.fillStyle = radGrad;
+        ctx.globalAlpha = glowOpacity;
+        ctx.beginPath();
+        ctx.arc(x, y - 12.5, glowRadius, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+    } else if (isCritical) {
         ctx.save();
         ctx.beginPath();
         ctx.arc(x, y - 12.5, 10, 0, Math.PI * 2);
@@ -243,9 +293,41 @@ function drawDeviceMarker(ctx, x, y, m, zoom) {
             break;
     }
 
-    // 4. 绘制标签
-    if (zoom >= 13 && m.name) {
-        drawLabel(ctx, x, y - 24, m.name);
+    // 4. 绘制标签 (Hide at zoom < 14)
+    if (zoom >= 14 && m.name) {
+        let labelX = x;
+        let labelY = y - 30; // 稍微上移
+        let align = 'center';
+        
+        // Dynamic label collision avoidance based on upstream connection angle
+        if (m._upstream_angle !== undefined && m._upstream_dx !== undefined && m._upstream_dy !== undefined) {
+            const dx = m._upstream_dx;
+            const dy = m._upstream_dy;
+            
+            if (Math.abs(dy) > Math.abs(dx)) {
+                if (dy < 0) {
+                    // Upstream is North (above RX), place label below RX pin
+                    labelY = y + 10;
+                } else {
+                    // Upstream is South (below RX), place label above RX pin
+                    labelY = y - 30;
+                }
+            } else {
+                if (dx < 0) {
+                    // Upstream is West (left of RX), place label to the right
+                    labelX = x + 16;
+                    labelY = y - 12;
+                    align = 'left';
+                } else {
+                    // Upstream is East (right of RX), place label to the left
+                    labelX = x - 16;
+                    labelY = y - 12;
+                    align = 'right';
+                }
+            }
+        }
+        
+        drawLabel(ctx, labelX, labelY, m.name, align);
     }
 
     ctx.restore();

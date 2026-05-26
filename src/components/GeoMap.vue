@@ -287,6 +287,10 @@ export default {
 
       L.control.zoom({ position: 'bottomright' }).addTo(this.map);
 
+      // Initialize zoom classes on map container and update on zoom change
+      this._updateMapZoomClass();
+      this.map.on('zoomend', () => this._updateMapZoomClass());
+
       this._saveMapState = () => {
         try {
           const c = this.map.getCenter();
@@ -556,6 +560,20 @@ export default {
         // 记录本次 Fallback 的原因与恢复耗时（供 fallbackReport() 查询）
         DebugMetrics.recordFallback(reason, performance.now() - t0);
     },
+    _updateMapZoomClass() {
+        if (!this.map) return;
+        const zoom = this.map.getZoom();
+        const container = this.map.getContainer();
+        // Remove old zoom classes
+        for (let i = 0; i <= 20; i++) {
+            container.classList.remove(`xnet-zoom-${i}`);
+        }
+        container.classList.add(`xnet-zoom-${zoom}`);
+        
+        container.classList.toggle('xnet-zoom-low', zoom < 14);
+        container.classList.toggle('xnet-zoom-mid', zoom >= 14 && zoom < 16);
+        container.classList.toggle('xnet-zoom-high', zoom >= 16);
+    },
   },
 };</script>
 <style>
@@ -663,29 +681,116 @@ export default {
   to   { stroke-dashoffset: 0; }
 }
 
-/* 无线涟漪环：从小到大扩展 + 淡出 */
-.xnet-wireless-ring {
-  transform-box:    fill-box;
-  transform-origin: center;
-  animation: xnet-ring-expand 2.1s ease-out infinite;
-  filter: drop-shadow(0 0 3px rgba(0,0,0,0.5));
-}
-/* 三环错相：每环间隔 1/3 周期 */
-.xnet-wireless-ring-1 { animation-delay: -0.7s; }
-.xnet-wireless-ring-2 { animation-delay: -1.4s; }
-
-@keyframes xnet-ring-expand {
-  0%   { transform: scale(0.04); stroke-opacity: 0.95; }
-  70%  { stroke-opacity: 0.4; }
-  100% { transform: scale(1);    stroke-opacity: 0; }
+/* ─── 1. TX Ripples (DivIcon Centered) ─── */
+.xnet-tx-ripple-container {
+  background: transparent !important;
+  border: none !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  z-index: 150 !important;
 }
 
-/* 断链无线：静止小红圈，无动画 */
-.xnet-wireless-ring-broken {
-  transform-box:    fill-box;
-  transform-origin: center;
-  transform: scale(0.3);
-  stroke-opacity: 0.5;
+.xnet-tx-ripples {
+  position: absolute;
+  width: 0;
+  height: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+}
+
+.xnet-tx-ripple {
+  position: absolute;
+  border: 1.5px solid rgba(59, 130, 246, 0.7); /* Premium cyan-blue */
+  border-radius: 50%;
+  width: 180px; /* Diameter */
+  height: 180px;
+  opacity: 0;
+  transform: scale(0);
+  pointer-events: none;
+  box-shadow: inset 0 0 10px rgba(59, 130, 246, 0.2), 0 0 10px rgba(59, 130, 246, 0.2);
+}
+
+.xnet-tx-ripple-0 {
+  animation: xnet-ripple-expand-new 3.2s cubic-bezier(0.1, 0.45, 0.35, 1) infinite;
+  animation-delay: 0s;
+}
+.xnet-tx-ripple-1 {
+  animation: xnet-ripple-expand-new 3.2s cubic-bezier(0.1, 0.45, 0.35, 1) infinite;
+  animation-delay: 0.9s;
+}
+.xnet-tx-ripple-2 {
+  animation: xnet-ripple-expand-new 3.2s cubic-bezier(0.1, 0.45, 0.35, 1) infinite;
+  animation-delay: 1.8s;
+}
+
+@keyframes xnet-ripple-expand-new {
+  0% {
+    transform: scale(0.04);
+    opacity: 0.95;
+    border-width: 2px;
+  }
+  50% {
+    opacity: 0.4;
+    border-width: 1.2px;
+  }
+  100% {
+    transform: scale(1);
+    opacity: 0;
+    border-width: 0.6px;
+  }
+}
+
+/* Offline ripples */
+.xnet-tx-ripples-broken .xnet-tx-ripple {
+  border-color: rgba(239, 68, 68, 0.5) !important;
+  box-shadow: inset 0 0 6px rgba(239, 68, 68, 0.15), 0 0 6px rgba(239, 68, 68, 0.15) !important;
+  animation: none !important;
+  transform: scale(0.2) !important;
+  opacity: 0.4 !important;
+}
+
+/* ─── 2. Sector Beams (Cyan overlay) ─── */
+.xnet-sector-beam-container {
+  background: transparent !important;
+  border: none !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  z-index: 120 !important;
+}
+
+.xnet-sector-beam-wrapper {
+  pointer-events: none;
+  transition: opacity 0.3s ease;
+}
+
+/* ─── 3. Wireless Flow Line (Dash flow) ─── */
+.xnet-wireless-flow {
+  stroke-dasharray: 6 8;
+  animation: xnet-wireless-flow-anim 1.5s linear infinite;
+  filter: drop-shadow(0 1px 2px rgba(0,0,0,0.6));
+}
+
+@keyframes xnet-wireless-flow-anim {
+  from { stroke-dashoffset: 28; }
+  to   { stroke-dashoffset: 0; }
+}
+
+/* ─── 4. Zoom-dependent overrides ─── */
+.xnet-zoom-low .xnet-tx-ripples {
+  display: none !important;
+}
+.xnet-zoom-low .xnet-sector-beam-wrapper {
+  display: none !important;
+}
+.xnet-zoom-mid .xnet-tx-ripple {
+  width: 110px;
+  height: 110px;
+  opacity: 0.5 !important;
+}
+.xnet-zoom-mid .xnet-sector-beam-wrapper {
+  opacity: 0.5 !important;
 }
 /* 断路链路：静止红色虚线，无动画 */
 .xnet-link-broken {

@@ -111,6 +111,14 @@ v-model="quickAdd.mac_address" type="text" class="form-control form-control-sm f
                             <option v-for="t in availableTags" :key="t.id" :value="t">{{ t.name }}</option>
                         </select>
                     </div>
+                    <!-- Notes / Remarks -->
+                    <div class="col-md-6">
+                        <label class="form-label form-label-sm mb-1">{{ $t('inv_notes') }}</label>
+                        <input
+                            v-model="quickAdd.notes"
+                            type="text"
+                            class="form-control form-control-sm">
+                    </div>
                     <!-- Save -->
                     <div class="col-md-3">
                         <button type="submit" class="btn btn-primary btn-sm w-100 fw-bold" :disabled="adding">
@@ -373,6 +381,14 @@ v-model="editModal.data.friendly_name"
                             <option v-for="t in availableTags" :key="t.id" :value="t">{{ t.name }}</option>
                         </select>
                     </div>
+                    <!-- Notes / Remarks -->
+                    <div class="col-md-12">
+                        <label class="form-label form-label-sm">{{ $t('inv_notes') }}</label>
+                        <input
+                            v-model="editModal.data.notes"
+                            type="text"
+                            class="form-control form-control-sm">
+                    </div>
                 </div>
             </div>
             <div class="modal-box-footer d-flex justify-content-end gap-2">
@@ -419,6 +435,7 @@ export default {
                 mac_address: "",
                 group: null,
                 tag: null,
+                notes: "",
             },
             availableGroups: [],
             availableTags: [],
@@ -436,6 +453,7 @@ export default {
                     mac_address: "",
                     group: null,
                     tag: null,
+                    notes: "",
                 },
             },
         };
@@ -688,6 +706,7 @@ export default {
                     hostname: this.quickAdd.monitor_type === 'manual' ? '' : this.quickAdd.hostname,
                     group_id: this.quickAdd.group ? this.quickAdd.group.id : null,
                     tag_ids: this.quickAdd.tag ? [this.quickAdd.tag.id] : [],
+                    notes: this.quickAdd.notes || "",
                 },
                 lifecycle_state: "staging",
             };
@@ -704,6 +723,7 @@ export default {
                     this.quickAdd.mac_address = "";
                     this.quickAdd.group = null;
                     this.quickAdd.tag = null;
+                    this.quickAdd.notes = "";
 
                     // Auto-focus back to Friendly Name for next device
                     this.$nextTick(() => {
@@ -844,6 +864,7 @@ export default {
                 device_role: asset.device_type || "",
                 group: selectedGroup,
                 tag: selectedTag,
+                notes: cfg.notes || "",
             };
             this.editModal.saving = false;
             this.editModal.show = true;
@@ -864,6 +885,7 @@ export default {
                     hostname: this.editModal.data.monitor_type === 'manual' ? '' : this.editModal.data.hostname,
                     group_id: this.editModal.data.group ? this.editModal.data.group.id : null,
                     tag_ids: this.editModal.data.tag ? [this.editModal.data.tag.id] : [],
+                    notes: this.editModal.data.notes || "",
                 },
             };
             this.$root.getSocket().emit("updateInventoryAsset", payload, (res) => {

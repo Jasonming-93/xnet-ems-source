@@ -1636,6 +1636,7 @@
     "Device Status": "设备状态",
     "inv_no_region": "— 无区域 —",
     "inv_no_tags": "— 无标签 —",
+    "inv_notes": "备注",
     "inv_all_regions": "全部区域",
     "inv_select_region": "选择区域…",
     "inv_click_to_expand": "点击展开选择设备…",
