@@ -10,9 +10,14 @@
                 </h1>
                 <div class="text-muted small mt-1">{{ $t('Pre-configured Monitor Pool — devices staged for deployment') }}</div>
             </div>
-            <button class="btn btn-primary btn-sm" @click="openQuickAdd">
-                <font-awesome-icon icon="plus" /> {{ $t('Register Device') }}
-            </button>
+            <div class="d-flex align-items-center gap-2">
+                <button type="button" class="btn btn-outline-primary btn-sm" @click="showCsvImport = true">
+                    <font-awesome-icon icon="upload" /> {{ $t('inv_csv_import_btn') }}
+                </button>
+                <button type="button" class="btn btn-primary btn-sm" @click="openQuickAdd">
+                    <font-awesome-icon icon="plus" /> {{ $t('Register Device') }}
+                </button>
+            </div>
         </div>
 
         <div class="shadow-box big-padding mb-3">
@@ -399,14 +404,21 @@ v-model="editModal.data.friendly_name"
             </div>
         </div>
     </div>
+    <!-- ── CSV Bulk Import Modal ──────────────────────────────────────────── -->
+    <InventoryCsvImportModal
+        v-if="showCsvImport"
+        @close="showCsvImport = false"
+        @imported="loadAssets"
+    />
 </template>
 
 <script>
 import Tag from "../components/Tag.vue";
+import InventoryCsvImportModal from "../components/InventoryCsvImportModal.vue";
 
 export default {
     name: "InventoryCenter",
-    components: { Tag },
+    components: { Tag, InventoryCsvImportModal },
 
     data() {
         return {
@@ -421,6 +433,7 @@ export default {
 
             // Quick Register
             showQuickAdd: false,
+            showCsvImport: false,
             adding: false,
             lastAddedName: null,
             justDeployedId: null,

@@ -297,6 +297,19 @@ class InventoryAssetService {
             return null;
         }
     }
+
+    /**
+     * Bulk import inventory assets from CSV text (docs/USER_MANUAL.md §5.1).
+     * Supports dryRun pre-validation and skips duplicate MAC/SN with detailed reporting.
+     *
+     * @param {string} csvText
+     * @param {object} [options]
+     * @returns {Promise<object>}
+     */
+    static async importFromCsv(csvText, options = {}) {
+        const InventoryCsvImporter = require("./InventoryCsvImporter");
+        return await InventoryCsvImporter.importCsv(csvText, options);
+    }
 }
 
 const { createAssetDeleteACL } = require("../core/acl/MonitorDeleteACL");

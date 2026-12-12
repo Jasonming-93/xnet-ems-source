@@ -177,6 +177,30 @@ function inventorySocketHandler(socket, server, io, { checkLogin }) {
         }
     });
 
+    // ── BULK CSV IMPORT (Dry-Run & Execute, docs/USER_MANUAL.md §5.1) ────────
+    socket.on("importInventoryAssetsCsv", async (payload, callback) => {
+        const respond = typeof callback === "function" ? callback : () => {};
+        try {
+            checkLogin(socket);
+            const csvText = payload?.csvText;
+            const dryRun = payload?.dryRun !== undefined ? Boolean(payload.dryRun) : true;
+
+            if (typeof csvText !== "string" || !csvText.trim()) {
+                return respond({ ok: false, msg: "csvText is required" });
+            }
+
+            const result = await InventoryAssetService.importFromCsv(csvText, {
+                dryRun,
+                operator: String(socket.userID),
+                ip: socket.handshake?.address || null,
+            });
+            respond({ ok: true, data: result });
+        } catch (e) {
+            log.error("inventory", e);
+            respond({ ok: false, msg: e.message });
+        }
+    });
+
     // ── METRICS ─────────────────────────────────────────────────────────────
     socket.on("getInventoryMetrics", async (callback) => {
         try {
