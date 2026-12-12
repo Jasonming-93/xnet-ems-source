@@ -128,6 +128,14 @@ function monitorSocketHandler(socket, server, io, {
             if (autoBoundAsset) {
                 log.info("monitor", `Auto-binding monitor ${bean.id} to inventory asset ${autoBoundAsset.id}`);
                 await InventoryAssetService.bindMonitor(autoBoundAsset.id, bean.id, String(socket.userID));
+                try {
+                    const spRes = await StatusPageService.syncDeployedMonitorToDefaultStatusPage(bean.id);
+                    if (spRes.createdStatusPage) {
+                        await StatusPage.sendStatusPageList(io, socket);
+                    }
+                } catch (spErr) {
+                    log.warn("monitor", `Status page sync on auto-bind failed: ${spErr.message}`);
+                }
             }
 
             await updateMonitorNotification(bean.id, notificationIDList);

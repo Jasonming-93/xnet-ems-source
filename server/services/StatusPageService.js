@@ -17,11 +17,38 @@
 
 const { R } = require("redbean-node");
 const { log } = require("../../src/util");
+const apicache = require("../modules/apicache");
 
 // ─── 自动生成资源的指纹常量 ──────────────────────────────────────────
 // 用于 safe-delete：只删除含此标记的 StatusPage 和此颜色的 Tag。
 const AUTO_GEN_MARKER    = "__xnet_auto_generated__";
 const AUTO_GEN_TAG_COLOR = "#2563EB";
+
+// ─── X-NET 默认状态页常量（自动按资产区域聚合已部署监控）──────────────
+const DEFAULT_STATUS_PAGE_SLUG  = "xnet";
+const DEFAULT_STATUS_PAGE_TITLE = "X NET";
+const DEFAULT_FALLBACK_REGION   = "Default";
+
+// 防止并发首次访问 / 启动同步产生重复分组
+let _defaultSyncInFlight = null;
+
+function parseCustomJsonSafe(raw) {
+    if (!raw) return {};
+    if (typeof raw === "object") return raw;
+    try {
+        const parsed = JSON.parse(raw);
+        return parsed && typeof parsed === "object" ? parsed : {};
+    } catch {
+        return {};
+    }
+}
+
+function normalizeRegionCandidate(val) {
+    if (val === null || val === undefined) return "";
+    const trimmed = String(val).trim();
+    if (!trimmed || trimmed.toLowerCase() === "default") return "";
+    return trimmed;
+}
 
 // ── 公共工具：将名称转换为合法 slug ────────────────────────────────
 function toSlug(name) {
@@ -225,6 +252,392 @@ class StatusPageService {
 
         return deleted;
     }
+
+    // ─────────────────────────────────────────────────────────
+    // X-NET 默认状态页（标题 X NET / slug xnet）自动维护
+    // ─────────────────────────────────────────────────────────
+
+    /**
+     * 确保默认状态页（标题 X NET，slug xnet）存在；若不存在则自动创建。
+     * 幂等，并发安全。
+     *
+     * @returns {Promise<{ statusPage: object, created: boolean }>}
+     */
+    static async ensureDefaultStatusPage() {
+        let statusPage = await R.findOne("status_page", " slug = ? ", [DEFAULT_STATUS_PAGE_SLUG]);
+        if (statusPage) {
+            return { statusPage, created: false };
+        }
+
+        try {
+            statusPage = R.dispense("status_page");
+            statusPage.slug = DEFAULT_STATUS_PAGE_SLUG;
+            statusPage.title = DEFAULT_STATUS_PAGE_TITLE;
+            statusPage.description = "";
+            statusPage.theme = "auto";
+            statusPage.icon = "";
+            statusPage.published = true;
+            statusPage.autoRefreshInterval = 300;
+            await R.store(statusPage);
+            apicache.clear();
+            log.info("StatusPageService", `Auto-created default StatusPage '${DEFAULT_STATUS_PAGE_TITLE}' (slug='${DEFAULT_STATUS_PAGE_SLUG}')`);
+            return { statusPage, created: true };
+        } catch (e) {
+            // 并发场景下 UNIQUE(slug) 冲突时回查
+            const existing = await R.findOne("status_page", " slug = ? ", [DEFAULT_STATUS_PAGE_SLUG]);
+            if (existing) {
+                return { statusPage: existing, created: false };
+            }
+            throw e;
+        }
+    }
+
+    /**
+     * 解析库存资产对应的区域分组名（优先级：warehouse_location > custom_json.region >
+     * custom_json.discovery_region > custom_json.group_id > monitor_assets.district > monitor.parent > Default）。
+     *
+     * @param {object|null} asset
+     * @param {number|null} monitorId
+     * @returns {Promise<string>}
+     */
+    static async resolveAssetRegion(asset, monitorId = null) {
+        const cfg = parseCustomJsonSafe(asset?.custom_json ?? asset?.customJson);
+
+        const directCandidates = [
+            asset?.warehouse_location ?? asset?.warehouseLocation,
+            cfg.region,
+            cfg.discovery_region,
+        ];
+        for (const candidate of directCandidates) {
+            const normalized = normalizeRegionCandidate(candidate);
+            if (normalized) {
+                return normalized;
+            }
+        }
+
+        if (cfg.group_id) {
+            const groupName = await R.getCell(
+                "SELECT name FROM monitor WHERE id = ? AND type = 'group'",
+                [cfg.group_id]
+            );
+            const normalized = normalizeRegionCandidate(groupName);
+            if (normalized) {
+                return normalized;
+            }
+        }
+
+        if (monitorId) {
+            const district = await R.getCell(
+                "SELECT district FROM monitor_assets WHERE monitor_id = ?",
+                [monitorId]
+            );
+            const normalizedDistrict = normalizeRegionCandidate(district);
+            if (normalizedDistrict) {
+                return normalizedDistrict;
+            }
+
+            const parentName = await R.getCell(
+                "SELECT p.name FROM monitor m JOIN monitor p ON m.parent = p.id WHERE m.id = ? AND p.type = 'group'",
+                [monitorId]
+            );
+            const normalizedParent = normalizeRegionCandidate(parentName);
+            if (normalizedParent) {
+                return normalizedParent;
+            }
+        }
+
+        return DEFAULT_FALLBACK_REGION;
+    }
+
+    /**
+     * 清理指定状态页下的失效 monitor_group 引用与空分组。
+     * 仅作用于传入的 statusPageId，不影响其他状态页。
+     *
+     * @param {number} statusPageId
+     * @param {{ deleteAllEmpty?: boolean }} [options]
+     * @returns {Promise<{ prunedOrphans: number, deletedGroups: number }>}
+     */
+    static async cleanupEmptyGroupsOnStatusPage(statusPageId, options = {}) {
+        const { deleteAllEmpty = true } = options;
+        if (!statusPageId) {
+            return { prunedOrphans: 0, deletedGroups: 0 };
+        }
+
+        // 1. 清理指向已不存在监控项的残留 monitor_group 行
+        const orphanRows = await R.getAll(
+            `SELECT mg.id
+             FROM monitor_group mg
+             JOIN \`group\` g ON mg.group_id = g.id
+             LEFT JOIN monitor m ON m.id = mg.monitor_id
+             WHERE g.status_page_id = ? AND m.id IS NULL`,
+            [statusPageId]
+        );
+        for (const row of orphanRows) {
+            await R.exec("DELETE FROM monitor_group WHERE id = ?", [row.id]);
+        }
+
+        let deletedGroups = 0;
+        if (deleteAllEmpty || orphanRows.length > 0) {
+            const emptyGroups = await R.getAll(
+                `SELECT g.id, g.name
+                 FROM \`group\` g
+                 WHERE g.status_page_id = ?
+                   AND NOT EXISTS (
+                       SELECT 1 FROM monitor_group mg WHERE mg.group_id = g.id
+                   )`,
+                [statusPageId]
+            );
+            for (const g of emptyGroups) {
+                await R.exec("DELETE FROM \`group\` WHERE id = ?", [g.id]);
+                deletedGroups++;
+                log.info("StatusPageService", `Deleted empty status page group '${g.name}' (id=${g.id}) on status_page_id=${statusPageId}`);
+            }
+        }
+
+        return {
+            prunedOrphans: orphanRows.length,
+            deletedGroups,
+        };
+    }
+
+    /**
+     * 将已部署的库存监控项同步加入默认状态页（slug=xnet），按资产区域名分组。
+     * 同区域监控进入同一个分组；若监控之前在旧区域分组，则迁移并清理空分组。
+     * 幂等操作，不会产生重复分组或重复监控项。
+     *
+     * @param {number} monitorId
+     * @param {object|null} [asset=null]
+     * @returns {Promise<{ ok: boolean, changed: boolean, createdStatusPage: boolean, groupId?: number, groupName?: string }>}
+     */
+    static async syncDeployedMonitorToDefaultStatusPage(monitorId, asset = null) {
+        const numericMonitorId = Number(monitorId);
+        if (!numericMonitorId) {
+            return { ok: false, changed: false, createdStatusPage: false };
+        }
+
+        const monitorRow = await R.getRow("SELECT id, type FROM monitor WHERE id = ?", [numericMonitorId]);
+        if (!monitorRow || monitorRow.type === "group") {
+            return { ok: false, changed: false, createdStatusPage: false };
+        }
+
+        let assetData = asset;
+        if (!assetData) {
+            const assetBean = await R.findOne("inventory_assets", " current_monitor_id = ? ", [numericMonitorId]);
+            assetData = assetBean ? assetBean.export(false) : null;
+        }
+
+        if (!assetData || assetData.lifecycle_state !== "deployed") {
+            return { ok: false, changed: false, createdStatusPage: false };
+        }
+
+        const { statusPage, created: createdStatusPage } = await StatusPageService.ensureDefaultStatusPage();
+        const regionName = await StatusPageService.resolveAssetRegion(assetData, numericMonitorId);
+        const targetLower = regionName.toLowerCase();
+
+        const groups = await R.getAll(
+            "SELECT id, name, weight FROM \`group\` WHERE status_page_id = ? AND public = 1 ORDER BY weight ASC, id ASC",
+            [statusPage.id]
+        );
+        let targetGroup = groups.find(
+            (g) => g && g.name && String(g.name).trim().toLowerCase() === targetLower
+        ) || null;
+
+        const existingLinks = await R.getAll(
+            `SELECT mg.id, mg.group_id
+             FROM monitor_group mg
+             JOIN \`group\` g ON mg.group_id = g.id
+             WHERE mg.monitor_id = ? AND g.status_page_id = ?`,
+            [numericMonitorId, statusPage.id]
+        );
+
+        // 已在目标分组且无重复/跨组残留，直接返回
+        if (targetGroup && existingLinks.length === 1 && Number(existingLinks[0].group_id) === Number(targetGroup.id)) {
+            return {
+                ok: true,
+                changed: false,
+                createdStatusPage,
+                groupId: targetGroup.id,
+                groupName: targetGroup.name,
+            };
+        }
+
+        // 不存在区域分组时新建
+        if (!targetGroup) {
+            let maxWeight = 0;
+            for (const g of groups) {
+                const w = Number(g.weight) || 0;
+                if (w > maxWeight) maxWeight = w;
+            }
+            const groupBean = R.dispense("group");
+            groupBean.status_page_id = statusPage.id;
+            groupBean.name = regionName;
+            groupBean.public = true;
+            groupBean.weight = maxWeight + 1;
+            await R.store(groupBean);
+            targetGroup = { id: groupBean.id, name: groupBean.name, weight: groupBean.weight };
+        }
+
+        // 移除其他分组（或重复行）中的旧关联
+        let keptOneInTarget = false;
+        let removedFromOtherGroup = false;
+        for (const link of existingLinks) {
+            if (Number(link.group_id) === Number(targetGroup.id) && !keptOneInTarget) {
+                keptOneInTarget = true;
+            } else {
+                await R.exec("DELETE FROM monitor_group WHERE id = ?", [link.id]);
+                if (Number(link.group_id) !== Number(targetGroup.id)) {
+                    removedFromOtherGroup = true;
+                }
+            }
+        }
+
+        if (!keptOneInTarget) {
+            const maxMonitorWeight = await R.getCell(
+                "SELECT COALESCE(MAX(weight), 0) FROM monitor_group WHERE group_id = ?",
+                [targetGroup.id]
+            );
+            const relationBean = R.dispense("monitor_group");
+            relationBean.group_id = targetGroup.id;
+            relationBean.monitor_id = numericMonitorId;
+            relationBean.weight = (Number(maxMonitorWeight) || 0) + 1;
+            await R.store(relationBean);
+        }
+
+        if (removedFromOtherGroup) {
+            await StatusPageService.cleanupEmptyGroupsOnStatusPage(statusPage.id, { deleteAllEmpty: true });
+        }
+
+        apicache.clear();
+        log.info(
+            "StatusPageService",
+            `Synced monitor=${numericMonitorId} into default status page '${DEFAULT_STATUS_PAGE_SLUG}' group '${targetGroup.name}'`
+        );
+
+        return {
+            ok: true,
+            changed: true,
+            createdStatusPage,
+            groupId: targetGroup.id,
+            groupName: targetGroup.name,
+        };
+    }
+
+    /**
+     * 解绑或删除监控时，从默认状态页（slug=xnet）移除该监控并自动删除空分组。
+     *
+     * @param {number} monitorId
+     * @returns {Promise<{ ok: boolean, changed: boolean, removedCount: number, deletedGroups: number }>}
+     */
+    static async removeMonitorFromDefaultStatusPage(monitorId) {
+        const numericMonitorId = Number(monitorId);
+        if (!numericMonitorId) {
+            return { ok: true, changed: false, removedCount: 0, deletedGroups: 0 };
+        }
+
+        const statusPage = await R.findOne("status_page", " slug = ? ", [DEFAULT_STATUS_PAGE_SLUG]);
+        if (!statusPage) {
+            return { ok: true, changed: false, removedCount: 0, deletedGroups: 0 };
+        }
+
+        const links = await R.getAll(
+            `SELECT mg.id
+             FROM monitor_group mg
+             JOIN \`group\` g ON mg.group_id = g.id
+             WHERE mg.monitor_id = ? AND g.status_page_id = ?`,
+            [numericMonitorId, statusPage.id]
+        );
+
+        for (const link of links) {
+            await R.exec("DELETE FROM monitor_group WHERE id = ?", [link.id]);
+        }
+
+        const { prunedOrphans, deletedGroups } = await StatusPageService.cleanupEmptyGroupsOnStatusPage(
+            statusPage.id,
+            { deleteAllEmpty: true }
+        );
+
+        const changed = links.length > 0 || prunedOrphans > 0 || deletedGroups > 0;
+        if (changed) {
+            apicache.clear();
+            log.info(
+                "StatusPageService",
+                `Removed monitor=${numericMonitorId} from default status page '${DEFAULT_STATUS_PAGE_SLUG}' (removed=${links.length}, deletedGroups=${deletedGroups})`
+            );
+        }
+
+        return {
+            ok: true,
+            changed,
+            removedCount: links.length,
+            deletedGroups,
+        };
+    }
+
+    /**
+     * 启动时或首次访问默认状态页时调用：
+     * 1) 确保默认状态页（标题 X NET，slug xnet）存在；
+     * 2) 补齐所有已部署但尚未加入该状态页的存量库存监控；
+     * 3) 清理指向已删除监控的孤立引用及其造成的空分组。
+     *
+     * @returns {Promise<{ statusPage: object, created: boolean, syncedCount: number, deletedGroups: number }>}
+     */
+    static async ensureDefaultStatusPageAndSyncDeployed() {
+        if (_defaultSyncInFlight) {
+            return await _defaultSyncInFlight;
+        }
+
+        _defaultSyncInFlight = (async () => {
+            const { statusPage, created } = await StatusPageService.ensureDefaultStatusPage();
+
+            const deployedAssets = await R.getAll(
+                `SELECT ia.*
+                 FROM inventory_assets ia
+                 JOIN monitor m ON m.id = ia.current_monitor_id
+                 WHERE ia.lifecycle_state = 'deployed'
+                   AND ia.current_monitor_id IS NOT NULL
+                   AND m.type != 'group'
+                 ORDER BY ia.id ASC`
+            );
+
+            let syncedCount = 0;
+            for (const asset of deployedAssets) {
+                const res = await StatusPageService.syncDeployedMonitorToDefaultStatusPage(
+                    asset.current_monitor_id,
+                    asset
+                );
+                if (res.changed) {
+                    syncedCount++;
+                }
+            }
+
+            // 仅在清理出已删监控残留时删除因此变空的分组，避免误删用户手动新建的空分组
+            const { prunedOrphans, deletedGroups } = await StatusPageService.cleanupEmptyGroupsOnStatusPage(
+                statusPage.id,
+                { deleteAllEmpty: false }
+            );
+
+            if (created || syncedCount > 0 || prunedOrphans > 0 || deletedGroups > 0) {
+                apicache.clear();
+            }
+
+            return {
+                statusPage,
+                created,
+                syncedCount,
+                deletedGroups,
+            };
+        })();
+
+        try {
+            return await _defaultSyncInFlight;
+        } finally {
+            _defaultSyncInFlight = null;
+        }
+    }
 }
+
+StatusPageService.DEFAULT_STATUS_PAGE_SLUG = DEFAULT_STATUS_PAGE_SLUG;
+StatusPageService.DEFAULT_STATUS_PAGE_TITLE = DEFAULT_STATUS_PAGE_TITLE;
+StatusPageService.DEFAULT_FALLBACK_REGION = DEFAULT_FALLBACK_REGION;
 
 module.exports = StatusPageService;

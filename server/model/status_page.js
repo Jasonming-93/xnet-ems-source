@@ -61,6 +61,15 @@ class StatusPage extends BeanModel {
             slug = "default";
         }
 
+        const StatusPageService = require("../services/StatusPageService");
+        if (slug === StatusPageService.DEFAULT_STATUS_PAGE_SLUG) {
+            try {
+                await StatusPageService.ensureDefaultStatusPageAndSyncDeployed();
+            } catch (e) {
+                // Non-blocking: fall through to normal lookup
+            }
+        }
+
         let statusPage = await R.findOne("status_page", " slug = ? ", [slug]);
 
         if (statusPage) {

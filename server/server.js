@@ -266,6 +266,18 @@ let needSetup = false;
     server.entryPage = await Settings.get("entryPage");
     await StatusPage.loadDomainMappingList();
 
+    // Ensure default X-NET status page ('xnet') exists and backfill deployed inventory monitors
+    try {
+        const StatusPageService = require("./services/StatusPageService");
+        const syncRes = await StatusPageService.ensureDefaultStatusPageAndSyncDeployed();
+        log.info(
+            "server",
+            `Default status page '${StatusPageService.DEFAULT_STATUS_PAGE_SLUG}' ready (created=${syncRes.created}, synced=${syncRes.syncedCount})`
+        );
+    } catch (e) {
+        log.error("server", `Failed to ensure default X-NET status page: ${e.message}`);
+    }
+
     log.debug("server", "Initializing Prometheus");
     await Prometheus.init();
 

@@ -2,6 +2,8 @@ const { R } = require("redbean-node");
 const { log } = require("../../src/util");
 const InventoryAssetService = require("../services/InventoryAssetService");
 const DiscoveryService = require("../services/DiscoveryService");
+const StatusPageService = require("../services/StatusPageService");
+const StatusPage = require("../model/status_page");
 
 /**
  * Inventory Socket Handler (Phase 2)
@@ -72,6 +74,16 @@ function inventorySocketHandler(socket, server, io, { checkLogin }) {
             checkLogin(socket);
             if (!data?.id) return callback({ ok: false, msg: "id is required" });
             const bean = await InventoryAssetService.updateAsset(data.id, data, String(socket.userID));
+            if (bean.lifecycle_state === "deployed" && bean.current_monitor_id) {
+                try {
+                    const spRes = await StatusPageService.syncDeployedMonitorToDefaultStatusPage(bean.current_monitor_id);
+                    if (spRes.createdStatusPage) {
+                        await StatusPage.sendStatusPageList(io, socket);
+                    }
+                } catch (spErr) {
+                    log.warn("inventory", `Status page sync on asset update failed: ${spErr.message}`);
+                }
+            }
             callback({ ok: true, id: bean.id });
         } catch (e) {
             log.error("inventory", e);
@@ -90,6 +102,11 @@ function inventorySocketHandler(socket, server, io, { checkLogin }) {
             await InventoryAssetService.deleteAsset(id, String(socket.userID));
 
             if (monitorID) {
+                try {
+                    await StatusPageService.removeMonitorFromDefaultStatusPage(monitorID);
+                } catch (spErr) {
+                    log.warn("inventory", `Status page cleanup on asset delete failed: ${spErr.message}`);
+                }
                 await server.sendDeleteMonitorFromList(socket, monitorID);
             }
 
@@ -111,6 +128,19 @@ function inventorySocketHandler(socket, server, io, { checkLogin }) {
             const oldMonitorId = asset?.current_monitor_id;
 
             await InventoryAssetService.bindMonitor(id, monitor_id, String(socket.userID));
+
+            // Sync newly deployed monitor to default X-NET status page (grouped by asset region)
+            try {
+                if (oldMonitorId && Number(oldMonitorId) !== Number(monitor_id)) {
+                    await StatusPageService.removeMonitorFromDefaultStatusPage(oldMonitorId);
+                }
+                const spRes = await StatusPageService.syncDeployedMonitorToDefaultStatusPage(monitor_id);
+                if (spRes.createdStatusPage) {
+                    await StatusPage.sendStatusPageList(io, socket);
+                }
+            } catch (spErr) {
+                log.warn("inventory", `Status page sync on bind failed: ${spErr.message}`);
+            }
 
             // Notify client: the monitor is now bound to a deployed asset, so it is visible.
             await server.sendUpdateMonitorIntoList(socket, monitor_id);
@@ -139,6 +169,11 @@ function inventorySocketHandler(socket, server, io, { checkLogin }) {
             await InventoryAssetService.unbindMonitor(id, String(socket.userID));
 
             if (monitorID) {
+                try {
+                    await StatusPageService.removeMonitorFromDefaultStatusPage(monitorID);
+                } catch (spErr) {
+                    log.warn("inventory", `Status page cleanup on unbind failed: ${spErr.message}`);
+                }
                 // The monitor is now unbound (no asset), so it is visible.
                 await server.sendUpdateMonitorIntoList(socket, monitorID);
             }
@@ -164,8 +199,21 @@ function inventorySocketHandler(socket, server, io, { checkLogin }) {
 
             if (monitorID) {
                 if (lifecycle_state === "deployed") {
+                    try {
+                        const spRes = await StatusPageService.syncDeployedMonitorToDefaultStatusPage(monitorID);
+                        if (spRes.createdStatusPage) {
+                            await StatusPage.sendStatusPageList(io, socket);
+                        }
+                    } catch (spErr) {
+                        log.warn("inventory", `Status page sync on lifecycle deployed failed: ${spErr.message}`);
+                    }
                     await server.sendUpdateMonitorIntoList(socket, monitorID);
                 } else {
+                    try {
+                        await StatusPageService.removeMonitorFromDefaultStatusPage(monitorID);
+                    } catch (spErr) {
+                        log.warn("inventory", `Status page cleanup on lifecycle '${lifecycle_state}' failed: ${spErr.message}`);
+                    }
                     // It is no longer deployed, so it becomes invisible.
                     await server.sendDeleteMonitorFromList(socket, monitorID);
                 }

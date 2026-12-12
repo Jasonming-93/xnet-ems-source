@@ -10,6 +10,7 @@ const OutboxPublisher = require("../OutboxPublisher");
 const { generateTraceId } = require("../../utils/generateTraceId");
 
 function getInventoryAssetService() { return require("../../services/InventoryAssetService"); }
+function getStatusPageService()     { return require("../../services/StatusPageService"); }
 
 // Removed direct import of MonitorOrchestrator
 const DomainRouter = require("./DomainRouter");
@@ -93,6 +94,11 @@ class InventoryOrchestrator {
             await trx.commit();
             OutboxPublisher.markCommitted(traceId);
             OutboxPublisher.flush(traceId);
+            try {
+                await getStatusPageService().syncDeployedMonitorToDefaultStatusPage(monitorId);
+            } catch (spErr) {
+                DomainLogger.warn(DOMAIN.ORCHESTRATOR, ACTION.BIND, `asset:${assetId}`, `Non-blocking status page sync error: ${spErr.message}`, ctx);
+            }
             DomainLogger.info(DOMAIN.ORCHESTRATOR, ACTION.BIND, `asset:${assetId}`, "Bind complete", ctx);
             return { ok: true, bean };
         } catch (e) {
@@ -110,6 +116,8 @@ class InventoryOrchestrator {
         DomainLogger.info(DOMAIN.ORCHESTRATOR, ACTION.UNBIND, `asset:${assetId}`, "Unbinding from monitor", ctx);
 
         const InventoryAssetService = getInventoryAssetService();
+        const existingAsset = await R.findOne("inventory_assets", " id = ? ", [assetId]);
+        const oldMonitorId = existingAsset?.current_monitor_id || null;
 
         traceId = traceId || generateTraceId("orch");
         options.traceId = traceId;
@@ -123,6 +131,13 @@ class InventoryOrchestrator {
             await trx.commit();
             OutboxPublisher.markCommitted(traceId);
             OutboxPublisher.flush(traceId);
+            if (oldMonitorId) {
+                try {
+                    await getStatusPageService().removeMonitorFromDefaultStatusPage(oldMonitorId);
+                } catch (spErr) {
+                    DomainLogger.warn(DOMAIN.ORCHESTRATOR, ACTION.UNBIND, `asset:${assetId}`, `Non-blocking status page cleanup error: ${spErr.message}`, ctx);
+                }
+            }
             DomainLogger.info(DOMAIN.ORCHESTRATOR, ACTION.UNBIND, `asset:${assetId}`, "Unbind complete", ctx);
             return { ok: true, bean };
         } catch (e) {

@@ -126,6 +126,17 @@ class MonitorOrchestrator {
             throw e;
         }
 
+        // Remove deleted monitor(s) from default X-NET status page and prune empty groups
+        try {
+            const StatusPageService = getStatusPageService();
+            const removedIds = [monitorId, ...deletedChildren];
+            for (const removedId of removedIds) {
+                await StatusPageService.removeMonitorFromDefaultStatusPage(removedId);
+            }
+        } catch (spErr) {
+            DomainLogger.warn(DOMAIN.ORCHESTRATOR, ACTION.DELETE, monitorId, `Non-blocking default status page cleanup error: ${spErr.message}`, ctx);
+        }
+
         apicache.clear();
 
         if (isGroup && (io || socket)) {

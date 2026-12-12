@@ -2,6 +2,7 @@ let express = require("express");
 const apicache = require("../modules/apicache");
 const { UptimeKumaServer } = require("../uptime-kuma-server");
 const StatusPage = require("../model/status_page");
+const StatusPageService = require("../services/StatusPageService");
 const { allowDevAllOrigin, sendHttpError } = require("../util-server");
 const { R } = require("redbean-node");
 const { badgeConstants } = require("../../src/util");
@@ -42,6 +43,14 @@ router.get("/api/status-page/:slug", cache("5 minutes"), async (request, respons
     slug = slug.toLowerCase();
 
     try {
+        if (slug === StatusPageService.DEFAULT_STATUS_PAGE_SLUG) {
+            try {
+                await StatusPageService.ensureDefaultStatusPageAndSyncDeployed();
+            } catch (e) {
+                // Non-blocking: fall through to normal lookup
+            }
+        }
+
         // Get Status Page
         let statusPage = await R.findOne("status_page", " slug = ? ", [slug]);
 
