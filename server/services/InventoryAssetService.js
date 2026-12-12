@@ -115,12 +115,12 @@ class InventoryAssetService {
 
     static async getAsset(id) {
         let bean = await R.findOne("inventory_assets", " id = ? ", [id]);
-        return bean ? bean.export() : null;
+        return bean ? bean.export(false) : null;
     }
 
     static async getAssetByMonitorId(monitorId) {
         let bean = await R.findOne("inventory_assets", " current_monitor_id = ? ", [monitorId]);
-        return bean ? bean.export() : null;
+        return bean ? bean.export(false) : null;
     }
 
     static async listAssets(filters = {}) {

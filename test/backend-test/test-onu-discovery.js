@@ -324,5 +324,12 @@ describe("ONU Auto-Discovery & Pending Review Workflow", () => {
         assert.strictEqual(cfg.discovery_region, "Brookside");
         assert.strictEqual(cfg.group_id, groupId);
         assert.deepStrictEqual(cfg.tag_ids, [tagId]);
+
+        // Verify getAsset() returns snake_case keys expected by EditMonitor / InventoryPickerPanel
+        const fetched = await InventoryAssetService.getAsset(confirmed.assetId);
+        assert.strictEqual(fetched.asset_code, "172.16.11.41");
+        assert.strictEqual(fetched.warehouse_location, "Brookside");
+        assert.strictEqual(fetched.mac_address, "EE:EE:EE:00:11:41");
+        assert.ok(fetched.custom_json);
     });
 });

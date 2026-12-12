@@ -1321,6 +1321,7 @@ import EditMonitorGlobalpingHttpOptions from "../components/EditMonitorGlobalpin
 import AlertPolicyForm from "../components/AlertPolicyForm.vue";
 import MonitorNetworkForm from "../components/MonitorNetworkForm.vue";
 import { validateMonitorPayload, formatMonitorPayload } from "../services/MonitorPayloadBuilder.js";
+import { buildInventoryDeployPreset } from "../services/InventoryDeployPreset.js";
 
 
 const toast = useToast();
@@ -1475,6 +1476,7 @@ export default {
             draftGroupName: null,
             // Inventory integration
             inventoryAssetId: null,
+            applyingInventoryPreset: false,
             remoteBrowsersEnabled: false,
             lowIntervalConfirmation: {
                 confirmed: false,
@@ -1743,6 +1745,9 @@ export default {
         },
 
         "monitor.device_role"(newVal) {
+            if (this.applyingInventoryPreset) {
+                return;
+            }
             const manualRoles = ['router', 'standard_switch', 'ring_switch', 'power_node', 'ats_power_node', 'starlink'];
             if (manualRoles.includes(newVal)) {
                 this.monitor.type = 'manual';
@@ -1880,7 +1885,7 @@ export default {
             }
 
             // Set a default timeout if the monitor type has changed or if it's a new monitor
-            if (oldType || this.isAdd) {
+            if (!this.applyingInventoryPreset && (oldType || this.isAdd)) {
                 if (this.monitor.type === "snmp") {
                     // snmp is not expected to be executed via the internet => we can choose a lower default timeout
                     this.monitor.timeout = 5;
@@ -2479,68 +2484,59 @@ export default {
          */
         onInventoryAssetSelected(asset) {
             this.inventoryAssetId = asset.id;
+            this.applyingInventoryPreset = true;
 
-            // ── Parse pre-config from custom_json ────────────────────────────
-            let preConfig = {};
-            try {
-                const raw = asset.custom_json;
-                if (raw && typeof raw === "object") {
-                    preConfig = raw;
-                } else if (raw && typeof raw === "string") {
-                    preConfig = JSON.parse(raw);
-                }
-            } catch { /* ignore */ }
+            const preset = buildInventoryDeployPreset(asset, this.sortedGroupMonitorList);
 
-            // 1. Apply Monitor Type (pre-configured in inventory)
-            if (preConfig.monitor_type) {
-                this.monitor.type = preConfig.monitor_type;
+            // 1. Default Monitor Type to Ping (user can still switch manually afterwards)
+            this.monitor.type = preset.type;
+
+            // 2. Auto-fill Name: "<Region> <IntranetIP>" (or "<IntranetIP>" when region is empty)
+            if (preset.name) {
+                this.monitor.name = preset.name;
             }
 
-            // 2. Apply Friendly Name (asset_code repurposed as friendly_name)
-            if (!this.monitor.name) {
-                this.monitor.name = asset.asset_code || asset.mac_address || "";
+            // 3. Auto-fill Hostname (intranet IP) & URL ("http://<intranetIP>")
+            if (preset.hostname) {
+                this.monitor.hostname = preset.hostname;
+            }
+            if (preset.url) {
+                this.monitor.url = preset.url;
             }
 
-            // 3. Apply Hostname / URL (pre-configured in inventory)
-            if (preConfig.hostname) {
-                const h = preConfig.hostname;
-                if (!this.monitor.hostname) {
-                    this.monitor.hostname = h;
-                }
-                // For HTTP-type monitors, fill the url field.
-                // We must also override bare placeholder defaults ("https://", "wss://")
-                // that the monitor.type watcher fills in before we get here.
-                const urlPlaceholders = ["https://", "http://", "wss://", ""];
-                const urlIsPlaceholder = !this.monitor.url || urlPlaceholders.includes(this.monitor.url);
-                if (urlIsPlaceholder && (preConfig.monitor_type === "http" || h.startsWith("http"))) {
-                    this.monitor.url = h.startsWith("http") ? h : `http://${h}`;
-                }
-            }
+            // 3b. Standard monitoring parameter defaults for inventory deployment
+            this.monitor.interval = preset.interval;
+            this.monitor.maxretries = preset.maxretries;
+            this.monitor.timeout = preset.timeout;
+            this.monitor.resendInterval = preset.resendInterval;
 
             // 4. Apply Physical Role (device_type mapped to monitor.device_role)
-            if (asset.device_type) {
-                this.monitor.device_role = asset.device_type;
+            if (preset.device_role) {
+                this.monitor.device_role = preset.device_role;
             }
 
-            // 5. MAC address → physical asset identifier (existing field, unchanged)
-            if (asset.mac_address && !this.monitor.macAddress) {
-                this.monitor.macAddress = asset.mac_address;
+            // 5. MAC address & district (region)
+            if (preset.macAddress) {
+                this.monitor.macAddress = preset.macAddress;
+            }
+            if (preset.district) {
+                this.monitor.district = preset.district;
             }
 
             // 6. Region (group_id) → monitor.parent (区域 → 父组)
-            if (preConfig.group_id && !this.monitor.parent) {
-                if (this.$root.monitorList && this.$root.monitorList[preConfig.group_id]) {
-                    this.monitor.parent = preConfig.group_id;
+            if (preset.parent && !this.monitor.parent) {
+                if (this.$root.monitorList && this.$root.monitorList[preset.parent]) {
+                    this.monitor.parent = preset.parent;
                 } else {
-                    console.warn(`[Inventory] Pre-configured group ${preConfig.group_id} no longer exists. Skipping assignment.`);
+                    console.warn(`[Inventory] Pre-configured group ${preset.parent} no longer exists. Skipping assignment.`);
                 }
             }
 
             // 7. Tags (tag_ids) → pre-fill TagsManager
-            if (preConfig.tag_ids && preConfig.tag_ids.length > 0 && this.$refs.tagsManager) {
+            if (preset.tagIds.length > 0 && this.$refs.tagsManager) {
                 this.$root.getSocket().emit("getTags", (res) => {
                     if (res.ok && res.tags) {
-                        const matchedTags = res.tags.filter(t => preConfig.tag_ids.includes(t.id));
+                        const matchedTags = res.tags.filter(t => preset.tagIds.includes(t.id));
                         for (const tag of matchedTags) {
                             // Only add if not already present
                             const alreadyAdded = this.$refs.tagsManager.newTags.some(nt => nt.id === tag.id);
@@ -2557,6 +2553,10 @@ export default {
                     }
                 });
             }
+
+            this.$nextTick(() => {
+                this.applyingInventoryPreset = false;
+            });
         },
 
         /**
