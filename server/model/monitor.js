@@ -66,6 +66,12 @@ const DomainExpiry = require("./domain_expiry");
 
 const rootCertificates = rootCertificatesFingerprints();
 
+// [X-NET] Safe JSON parse for cable path; malformed data falls back instead of breaking the API.
+function safeParseLinePath(raw, fallback) {
+    if (!raw) return fallback ?? [];
+    try { return JSON.parse(raw); } catch (_) { return fallback ?? []; }
+}
+
 /**
  * status:
  *      0 = DOWN
@@ -123,7 +129,7 @@ class Monitor extends BeanModel {
             upstream_power_id: cables.upstream_power_id ?? null,
             power_cable_type:  cables.power_cable_type  ?? null,
             pppoe_username:    assetBean?.pppoe_username ?? null,
-            cablePath:         assetBean?.line_path ? JSON.parse(assetBean.line_path) : (cables.path ?? []),
+            cablePath:         safeParseLinePath(assetBean?.line_path, cables.path),
             // [地图弹窗] 管理后台地址 —— MapPopup 用此字段生成管理后台跳转链接
             hostname:          this.hostname ?? null,
             // 管理后台 URL：也直接暴露，供 MapPopup 使用
@@ -281,7 +287,7 @@ class Monitor extends BeanModel {
         data.upstream_power_id = cables.upstream_power_id ?? null;
         data.power_cable_type = cables.power_cable_type ?? null;
         data.pppoe_username = assetBean?.pppoe_username ?? null;
-        data.cablePath = assetBean?.line_path ? JSON.parse(assetBean.line_path) : (cables.path ?? []);
+        data.cablePath = safeParseLinePath(assetBean?.line_path, cables.path);
 
         if (includeSensitiveData) {
             data = {

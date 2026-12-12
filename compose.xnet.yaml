@@ -1,0 +1,13 @@
+# X-NET EMS production deployment: builds from this repository
+# (GIS map + asset features), NOT the upstream Uptime Kuma image.
+services:
+  xnet-ems:
+    build:
+      context: .
+      dockerfile: docker/dockerfile
+    image: xnet-ems:latest
+    restart: unless-stopped
+    volumes:
+      - ./data:/app/data
+    ports:
+      - "3001:3001"

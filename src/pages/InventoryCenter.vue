@@ -744,7 +744,7 @@ export default {
             this.$router.push(`/add?inventoryAssetId=${asset.id}`);
         },
 
-        // ── Unbind (now deletes the monitor entirely) ─────────────────────────
+        // ── Unbind (only unlinks asset from monitor; monitor and history kept) ──
         unbindAsset(asset) {
             const name = this.getFriendlyName(asset);
             const msg = this.$t('confirmUnbindAsset', { name: name });
@@ -753,9 +753,9 @@ export default {
                     this.$root.toastError("No monitor linked to this asset.");
                     return;
                 }
-                this.$root.getSocket().emit("deleteMonitor", asset.current_monitor_id, false, (res) => {
+                this.$root.getSocket().emit("unbindInventoryAsset", { id: asset.id }, (res) => {
                     if (res.ok) {
-                        this.$root.toastRes(res);
+                        this.$root.toastSuccess && this.$root.toastSuccess("Asset unbound. Monitor and history preserved.");
                         this.loadAssets();
                     } else {
                         this.$root.toastError(res.msg);
