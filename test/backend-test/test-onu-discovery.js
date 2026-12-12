@@ -275,4 +275,54 @@ describe("ONU Auto-Discovery & Pending Review Workflow", () => {
         assert.strictEqual(secretRes.ok, true);
         assert.strictEqual(secretRes.data.configured, true);
     });
+
+    test("confirmDiscovery populates region, warehouse_location, and auto-links matching Group Monitor and Tag (e.g. Brookside)", async () => {
+        const { secret } = await DiscoveryService.getSecretConfig();
+
+        // Seed a user, a Group Monitor, and a Tag named "Brookside"
+        const [userId] = await R.knex("user").insert({
+            username: "brookside-admin",
+            password: "hashed-password",
+            active: 1,
+        });
+        const [groupId] = await R.knex("monitor").insert({
+            name: "Brookside",
+            type: "group",
+            active: 1,
+            user_id: userId,
+        });
+        const [tagId] = await R.knex("tag").insert({
+            name: "Brookside",
+            color: "#10B981",
+        });
+
+        // Report ONU from Brookside
+        const rep = await postJson(port, "/api/xnet/discovery/report", {
+            "X-EMS-Secret": secret,
+        }, {
+            region: "Brookside",
+            hosts: [
+                { ip: "172.16.11.41", mac: "EE:EE:EE:00:11:41", interface: "bridge-hotspot" },
+            ],
+        });
+        assert.strictEqual(rep.status, 200);
+        assert.strictEqual(rep.body.data.newDevices, 1);
+
+        const pending = await DiscoveryService.listDiscoveries({ status: "pending", region: "Brookside" });
+        const item = pending.data.find((d) => d.mac_address === "EE:EE:EE:00:11:41");
+        assert.ok(item);
+        assert.strictEqual(item.region, "Brookside");
+
+        // Confirm into formal inventory
+        const confirmed = await DiscoveryService.confirmDiscovery(item.id, { mode: "create_new" }, "1");
+        const asset = await R.knex("inventory_assets").where("id", confirmed.assetId).first();
+        assert.strictEqual(asset.warehouse_location, "Brookside");
+        assert.strictEqual(asset.zone_id, groupId);
+
+        const cfg = JSON.parse(asset.custom_json);
+        assert.strictEqual(cfg.region, "Brookside");
+        assert.strictEqual(cfg.discovery_region, "Brookside");
+        assert.strictEqual(cfg.group_id, groupId);
+        assert.deepStrictEqual(cfg.tag_ids, [tagId]);
+    });
 });

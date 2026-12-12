@@ -38,8 +38,7 @@
     :foreach a in=[/ip/arp/find where interface=$hotspotBridge and disabled=no and invalid=no] do={
         :local ip [/ip/arp/get $a address]
         :local mac [/ip/arp/get $a mac-address]
-        :local status [/ip/arp/get $a status]
-        :if ([:len $mac] > 0 && $status != "failed" && $status != "incomplete") do={
+        :if ([:len $mac] > 0 && [:len $ip] > 0) do={
             :if ([:pick $ip 0 $prefixLen] = $subnetPrefix) do={
                 :local lastOctet [:tonum [:pick $ip $prefixLen [:len $ip]]]
                 :if ($lastOctet >= $minHost && $lastOctet <= $maxHost) do={
@@ -116,4 +115,4 @@
 
 # ── 4. 注册每 5 分钟定时调度任务 ────────────────────────────────────────────
 /system/scheduler/remove [find name="xnet-ems-onu-discovery-5m"]
-/system/scheduler/add name="xnet-ems-onu-discovery-5m" interval=5m start-time=startup on-event="xnet-ems-onu-discovery" policy=read,test,policy
+/system/scheduler/add name="xnet-ems-onu-discovery-5m" interval=5m start-time=startup on-event="/system/script/run xnet-ems-onu-discovery" policy=read,test,policy

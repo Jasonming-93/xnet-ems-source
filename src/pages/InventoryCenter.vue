@@ -170,7 +170,7 @@ v-model="quickAdd.mac_address" type="text" class="form-control form-control-sm f
             <div class="region-filter-wrapper">
                 <select v-model="filterGroup" class="form-select form-select-sm region-filter-select">
                     <option :value="null">🌏 {{ $t('inv_all_regions') }}</option>
-                    <option v-for="g in availableGroups" :key="g.id" :value="g">📌 {{ g.name }}</option>
+                    <option v-for="g in regionFilterOptions" :key="g.id ?? ('region-' + g.name)" :value="g">📌 {{ g.name }}</option>
                 </select>
             </div>
 
@@ -202,6 +202,7 @@ ref="searchInput" v-model="searchQuery" type="text" class="form-control search-i
                         <th>{{ $t('Intranet IP') }}/{{ $t('Role') }}</th>
                         <th>{{ $t('Extranet IP') }}</th>
                         <th>MAC</th>
+                        <th>{{ $t('Region') }}</th>
                         <th>{{ $t('Tags') }}</th>
                         <th>{{ $t('Device Status') }}</th>
                         <th class="text-end pe-3">{{ $t('Action') }}</th>
@@ -247,6 +248,14 @@ v-if="getHostname(asset)"
                         <!-- Name / MAC -->
                         <td class="text-muted small">
                             {{ asset.mac_address || '—' }}
+                        </td>
+
+                        <!-- Region / Site -->
+                        <td class="small">
+                            <span v-if="getAssetRegion(asset)" class="region-badge">
+                                {{ getAssetRegion(asset) }}
+                            </span>
+                            <span v-else class="text-muted">—</span>
                         </td>
 
                         <!-- Tags -->
@@ -321,7 +330,7 @@ class="btn btn-outline-danger btn-sm"
                     </tr>
 
                     <tr v-if="filteredAssets.length === 0">
-                        <td colspan="7" class="text-center py-5 text-muted small">
+                        <td colspan="8" class="text-center py-5 text-muted small">
                             {{ $t('No assets matching the criteria.') }}
                         </td>
                     </tr>
@@ -495,6 +504,8 @@ export default {
                 show: false,
                 saving: false,
                 assetId: null,
+                existingConfig: {},
+                existingWarehouseLocation: null,
                 data: {
                     friendly_name: "",
                     monitor_type: "http",
@@ -537,6 +548,7 @@ export default {
                         (a.asset_code || "").toLowerCase().includes(q) ||
                         (a.mac_address || "").toLowerCase().includes(q) ||
                         (a.device_type || "").toLowerCase().includes(q) ||
+                        (this.getAssetRegion(a) || "").toLowerCase().includes(q) ||
                         (cfg.monitor_type || "").toLowerCase().includes(q) ||
                         (cfg.hostname || "").toLowerCase().includes(q)
                     );
@@ -545,24 +557,30 @@ export default {
 
             // ─ Region filter ───────────────────────────────────────────────
             if (this.filterGroup) {
-                list = list.filter(a => {
-                    const cfg = this._parseConfig(a);
-                    return cfg.group_id === this.filterGroup.id;
-                });
+                list = list.filter(a => this._matchesRegionFilter(a, this.filterGroup));
             }
 
             return list;
         },
 
+        // Region filter dropdown merges Group Monitors + discovered warehouse_location/region values
+        regionFilterOptions() {
+            const options = [...this.availableGroups];
+            const seenNames = new Set(options.map(g => (g.name || "").trim().toLowerCase()));
+            for (const a of this.assets) {
+                const regionName = this.getAssetRegion(a);
+                if (regionName && !seenNames.has(regionName.toLowerCase())) {
+                    seenNames.add(regionName.toLowerCase());
+                    options.push({ id: null, name: regionName });
+                }
+            }
+            return options;
+        },
+
         // Assets filtered only by region (used for counts)
         regionFilteredAssets() {
             if (!this.filterGroup) {return this.assets;}
-            return this.assets.filter(a => {
-                try {
-                    const cfg = typeof a.custom_json === 'string' ? JSON.parse(a.custom_json) : (a.custom_json || {});
-                    return cfg.group_id === this.filterGroup.id;
-                } catch { return false; }
-            });
+            return this.assets.filter(a => this._matchesRegionFilter(a, this.filterGroup));
         },
 
         countAll() {
@@ -779,11 +797,13 @@ export default {
                 // device_type repurposed as device_role (physical role in monitor)
                 device_type: this.quickAdd.device_role,
                 mac_address: this.quickAdd.monitor_type === 'manual' ? '' : this.quickAdd.mac_address,
+                warehouse_location: this.quickAdd.group ? this.quickAdd.group.name : null,
                 // monitor_type + hostname stored in custom_json
                 custom_json: {
                     monitor_type: this.quickAdd.monitor_type,
                     hostname: this.quickAdd.monitor_type === 'manual' ? '' : this.quickAdd.hostname,
                     group_id: this.quickAdd.group ? this.quickAdd.group.id : null,
+                    region: this.quickAdd.group ? this.quickAdd.group.name : null,
                     tag_ids: this.quickAdd.tag ? [this.quickAdd.tag.id] : [],
                     notes: this.quickAdd.notes || "",
                 },
@@ -881,6 +901,29 @@ export default {
         getHostname(asset) {
             return this._parseConfig(asset).hostname || "";
         },
+        getAssetRegion(asset) {
+            const cfg = this._parseConfig(asset);
+            if (cfg.group_id) {
+                const group = this.availableGroups.find(g => g.id === cfg.group_id);
+                if (group && group.name) {return group.name;}
+            }
+            const candidates = [asset.warehouse_location, cfg.region, cfg.discovery_region];
+            for (const c of candidates) {
+                if (c && String(c).trim() && String(c).trim().toLowerCase() !== "default") {
+                    return String(c).trim();
+                }
+            }
+            return "";
+        },
+        _matchesRegionFilter(asset, selected) {
+            if (!selected) {return true;}
+            const cfg = this._parseConfig(asset);
+            if (selected.id != null && cfg.group_id === selected.id) {
+                return true;
+            }
+            const regionName = this.getAssetRegion(asset);
+            return Boolean(regionName && selected.name && regionName.toLowerCase() === selected.name.toLowerCase());
+        },
         getDiscoveryLastSeen(asset) {
             const ts = this._parseConfig(asset).last_seen_at;
             if (!ts) {return "";}
@@ -932,12 +975,20 @@ export default {
         openEditModal(asset) {
             const cfg = this._parseConfig(asset);
             this.editModal.assetId = asset.id;
+            this.editModal.existingConfig = { ...cfg };
+            this.editModal.existingWarehouseLocation = asset.warehouse_location || null;
 
-            // Find selected group from availableGroups
-            const selectedGroup = cfg.group_id 
+            // Find selected group from availableGroups (by group_id, or fallback by region name)
+            const regionName = this.getAssetRegion(asset);
+            let selectedGroup = cfg.group_id
                 ? this.availableGroups.find(g => g.id === cfg.group_id) || null
                 : null;
-                
+            if (!selectedGroup && regionName) {
+                selectedGroup = this.availableGroups.find(
+                    g => g.name && g.name.trim().toLowerCase() === regionName.toLowerCase()
+                ) || null;
+            }
+
             // Find selected tag from availableTags
             const selectedTag = (cfg.tag_ids && cfg.tag_ids.length > 0)
                 ? this.availableTags.find(t => t.id === cfg.tag_ids[0]) || null
@@ -962,15 +1013,22 @@ export default {
         saveEditAsset() {
             if (!this.editModal.data.friendly_name.trim()) {return;}
             this.editModal.saving = true;
+            const prevCfg = this.editModal.existingConfig || {};
+            const resolvedRegion = this.editModal.data.group
+                ? this.editModal.data.group.name
+                : (this.editModal.existingWarehouseLocation || prevCfg.region || prevCfg.discovery_region || null);
             const payload = {
                 id: this.editModal.assetId,
                 asset_code: this.editModal.data.friendly_name.trim(),
                 device_type: this.editModal.data.device_role,
                 mac_address: this.editModal.data.monitor_type === 'manual' ? '' : this.editModal.data.mac_address,
+                warehouse_location: resolvedRegion,
                 custom_json: {
+                    ...prevCfg,
                     monitor_type: this.editModal.data.monitor_type,
                     hostname: this.editModal.data.monitor_type === 'manual' ? '' : this.editModal.data.hostname,
                     group_id: this.editModal.data.group ? this.editModal.data.group.id : null,
+                    region: resolvedRegion,
                     tag_ids: this.editModal.data.tag ? [this.editModal.data.tag.id] : [],
                     notes: this.editModal.data.notes || "",
                 },
@@ -1087,6 +1145,23 @@ export default {
 }
 .inv-table tbody tr:hover {
     background: rgba(var(--bs-primary-rgb), 0.04);
+}
+.region-badge {
+    display: inline-block;
+    padding: 1px 7px;
+    border-radius: 4px;
+    font-size: 11.5px;
+    font-weight: 500;
+    background: rgba(var(--bs-primary-rgb), 0.1);
+    color: var(--bs-body-color);
+    border: 1px solid rgba(var(--bs-primary-rgb), 0.22);
+    white-space: nowrap;
+
+    .dark & {
+        background: rgba(92, 221, 139, 0.12);
+        border-color: rgba(92, 221, 139, 0.3);
+        color: $dark-font-color;
+    }
 }
 
 /* ── Type Badge ─────────────────────────────────────────────────────────── */

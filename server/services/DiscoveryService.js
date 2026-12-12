@@ -113,6 +113,47 @@ function timingSafeEqualStr(a, b) {
     return crypto.timingSafeEqual(hashA, hashB);
 }
 
+/**
+ * Resolve discovered region name against existing Group Monitors (type='group') and Tags
+ * so confirmed inventory assets automatically populate group_id, tag_ids, zone_id, and region text.
+ *
+ * @param {import("knex").Knex.Transaction} trx
+ * @param {string|null|undefined} regionName
+ * @returns {Promise<{ region: string|null, groupId: number|null, tagId: number|null }>}
+ */
+async function resolveRegionLinks(trx, regionName) {
+    const region = regionName ? String(regionName).trim() : "";
+    if (!region || region.toLowerCase() === "default") {
+        return { region: null, groupId: null, tagId: null };
+    }
+
+    const lower = region.toLowerCase();
+    let groupId = null;
+    let tagId = null;
+
+    try {
+        const groups = await trx("monitor").select("id", "name").where("type", "group");
+        const matchedGroup = groups.find((g) => g.name && String(g.name).trim().toLowerCase() === lower);
+        if (matchedGroup) {
+            groupId = matchedGroup.id;
+        }
+    } catch (e) {
+        log.debug("discovery", `Group lookup skipped for region='${region}': ${e.message}`);
+    }
+
+    try {
+        const tags = await trx("tag").select("id", "name");
+        const matchedTag = tags.find((t) => t.name && String(t.name).trim().toLowerCase() === lower);
+        if (matchedTag) {
+            tagId = matchedTag.id;
+        }
+    } catch (e) {
+        log.debug("discovery", `Tag lookup skipped for region='${region}': ${e.message}`);
+    }
+
+    return { region, groupId, tagId };
+}
+
 class DiscoveryService {
     /**
      * Resolve active shared secret configuration (env var takes precedence over DB setting).
@@ -342,6 +383,9 @@ class DiscoveryService {
                     cfg.last_seen_at = now;
                     cfg.discovery_online = true;
                     cfg.discovery_region = region;
+                    if (!cfg.region && region !== "default") {
+                        cfg.region = region;
+                    }
                     cfg.last_known_ip = ip;
 
                     const updateFields = {
@@ -652,21 +696,39 @@ class DiscoveryService {
 
                 const beforeState = { ...targetAsset };
                 const cfg = safeParseJson(targetAsset.custom_json);
+                const resolvedRegion = await resolveRegionLinks(trx, disc.region);
                 cfg.last_seen_at = disc.last_seen_at;
                 cfg.discovery_online = true;
-                cfg.discovery_region = disc.region || cfg.discovery_region || null;
+                cfg.discovery_region = resolvedRegion.region || disc.region || cfg.discovery_region || null;
+                if (resolvedRegion.region && !cfg.region) {
+                    cfg.region = resolvedRegion.region;
+                }
+                if (resolvedRegion.groupId && !cfg.group_id) {
+                    cfg.group_id = resolvedRegion.groupId;
+                }
+                if (resolvedRegion.tagId && (!Array.isArray(cfg.tag_ids) || cfg.tag_ids.length === 0)) {
+                    cfg.tag_ids = [resolvedRegion.tagId];
+                }
                 cfg.last_known_ip = disc.ip_address;
                 cfg.previous_mac = targetAsset.mac_address || disc.previous_mac || null;
 
                 const swapNote = `MAC swapped ${targetAsset.mac_address || "unknown"} -> ${disc.mac_address} (${now})`;
                 const updatedNotes = targetAsset.notes ? `${targetAsset.notes}\n${swapNote}` : swapNote;
 
-                await trx("inventory_assets").where("id", targetAsset.id).update({
+                const swapUpdate = {
                     mac_address: disc.mac_address,
                     notes: updatedNotes,
                     custom_json: JSON.stringify(cfg),
                     updated_at: now,
-                });
+                };
+                if (!targetAsset.warehouse_location && resolvedRegion.region) {
+                    swapUpdate.warehouse_location = resolvedRegion.region;
+                }
+                if (!targetAsset.zone_id && resolvedRegion.groupId) {
+                    swapUpdate.zone_id = resolvedRegion.groupId;
+                }
+
+                await trx("inventory_assets").where("id", targetAsset.id).update(swapUpdate);
 
                 const afterState = await trx("inventory_assets").where("id", targetAsset.id).first();
 
@@ -705,12 +767,17 @@ class DiscoveryService {
             const deviceType = (options.device_type !== undefined ? String(options.device_type).trim() : "standard") || null;
             const monitorType = options.monitor_type || "ping";
             const notes = options.notes ? String(options.notes).trim() : null;
+            const rawRegion = (options.region && String(options.region).trim()) || disc.region;
+            const resolvedRegion = await resolveRegionLinks(trx, rawRegion);
 
             const customObj = {
                 monitor_type: monitorType === "tcp" ? "port" : monitorType,
                 hostname: (options.hostname && String(options.hostname).trim()) || disc.ip_address,
                 last_known_ip: disc.ip_address,
-                discovery_region: disc.region || null,
+                region: resolvedRegion.region,
+                discovery_region: resolvedRegion.region,
+                group_id: resolvedRegion.groupId,
+                tag_ids: resolvedRegion.tagId ? [resolvedRegion.tagId] : [],
                 last_seen_at: disc.last_seen_at,
                 discovery_online: true,
                 notes: notes || "",
@@ -724,8 +791,8 @@ class DiscoveryService {
                 vendor: options.vendor ? String(options.vendor).trim() : null,
                 device_type: deviceType,
                 lifecycle_state: "inventory",
-                zone_id: null,
-                warehouse_location: disc.region || null,
+                zone_id: resolvedRegion.groupId,
+                warehouse_location: resolvedRegion.region,
                 current_monitor_id: null,
                 purchase_date: null,
                 warranty_expiry: null,
