@@ -391,6 +391,10 @@ let needSetup = false;
     const apiRealtimeRouter = require("./routers/api-realtime-router");
     app.use(apiRealtimeRouter);
 
+    // X-NET ONU Discovery Router
+    const apiDiscoveryRouter = require("./routers/api-discovery-router");
+    app.use(apiDiscoveryRouter);
+
     // Status Page Router
     const statusPageRouter = require("./routers/status-page-router");
     app.use(statusPageRouter);

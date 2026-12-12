@@ -10,7 +10,22 @@
                 </h1>
                 <div class="text-muted small mt-1">{{ $t('Pre-configured Monitor Pool — devices staged for deployment') }}</div>
             </div>
-            <div class="d-flex align-items-center gap-2">
+            <div class="d-flex align-items-center gap-2 flex-wrap">
+                <button
+                    type="button"
+                    class="btn btn-sm"
+                    :class="discoverySummary.macChanged > 0 ? 'btn-warning text-dark fw-bold' : 'btn-outline-secondary'"
+                    @click="showDiscoveryModal = true"
+                >
+                    <font-awesome-icon icon="search" /> {{ $t('inv_disc_btn') }}
+                    <span
+                        v-if="discoverySummary.pending > 0"
+                        class="badge ms-1"
+                        :class="discoverySummary.macChanged > 0 ? 'bg-danger text-white' : 'bg-primary'"
+                    >
+                        {{ discoverySummary.pending }}
+                    </span>
+                </button>
                 <button type="button" class="btn btn-outline-primary btn-sm" @click="showCsvImport = true">
                     <font-awesome-icon icon="upload" /> {{ $t('inv_csv_import_btn') }}
                 </button>
@@ -260,6 +275,15 @@ v-if="getHostname(asset)"
                                     <span class="small text-muted">{{ getStatusDotTitle(asset) }}</span>
                                 </template>
                             </div>
+                            <div
+                                v-if="getDiscoveryLastSeen(asset)"
+                                class="text-muted"
+                                style="font-size: 11px;"
+                                :title="$t('inv_disc_last_seen_tip')"
+                            >
+                                <span :class="isDiscoveryOnline(asset) ? 'text-success' : 'text-secondary'">●</span>
+                                {{ getDiscoveryLastSeen(asset) }}
+                            </div>
                         </td>
 
                         <!-- Action -->
@@ -410,15 +434,23 @@ v-model="editModal.data.friendly_name"
         @close="showCsvImport = false"
         @imported="loadAssets"
     />
+
+    <!-- ── ONU Auto-Discovery Pending Review Modal ────────────────────────── -->
+    <InventoryDiscoveryModal
+        v-if="showDiscoveryModal"
+        @close="showDiscoveryModal = false"
+        @updated="onDiscoveryUpdated"
+    />
 </template>
 
 <script>
 import Tag from "../components/Tag.vue";
 import InventoryCsvImportModal from "../components/InventoryCsvImportModal.vue";
+import InventoryDiscoveryModal from "../components/InventoryDiscoveryModal.vue";
 
 export default {
     name: "InventoryCenter",
-    components: { Tag, InventoryCsvImportModal },
+    components: { Tag, InventoryCsvImportModal, InventoryDiscoveryModal },
 
     data() {
         return {
@@ -434,6 +466,11 @@ export default {
             // Quick Register
             showQuickAdd: false,
             showCsvImport: false,
+            showDiscoveryModal: false,
+            discoverySummary: {
+                pending: 0,
+                macChanged: 0,
+            },
             adding: false,
             lastAddedName: null,
             justDeployedId: null,
@@ -570,6 +607,13 @@ export default {
     mounted() {
         this.loadAssets();
         this.loadGroupsAndTags();
+        this.loadDiscoverySummary();
+
+        this._onDiscoveryUpdatedPush = () => {
+            this.loadDiscoverySummary();
+            this.loadAssets();
+        };
+        this.$root.getSocket().on("inventoryDiscoveryUpdated", this._onDiscoveryUpdatedPush);
 
         // Autofocus search
         this.$nextTick(() => {
@@ -585,6 +629,12 @@ export default {
                 delete q.justDeployed;
                 this.$router.replace({ query: q });
             }, 3000);
+        }
+    },
+
+    beforeUnmount() {
+        if (this._onDiscoveryUpdatedPush) {
+            this.$root.getSocket().off("inventoryDiscoveryUpdated", this._onDiscoveryUpdatedPush);
         }
     },
 
@@ -611,6 +661,22 @@ export default {
                     this.availableTags = res.tags || [];
                 }
             });
+        },
+        loadDiscoverySummary() {
+            this.$root.getSocket().emit("listDiscoveredAssets", { status: "pending" }, (res) => {
+                if (res && res.ok && res.summary) {
+                    this.discoverySummary = {
+                        pending: res.summary.pending || 0,
+                        macChanged: res.summary.macChanged || 0,
+                    };
+                }
+            });
+        },
+        onDiscoveryUpdated({ reloadInventory } = {}) {
+            this.loadDiscoverySummary();
+            if (reloadInventory) {
+                this.loadAssets();
+            }
         },
 
         // ── Quick Register ────────────────────────────────────────────────────
@@ -814,6 +880,14 @@ export default {
         },
         getHostname(asset) {
             return this._parseConfig(asset).hostname || "";
+        },
+        getDiscoveryLastSeen(asset) {
+            const ts = this._parseConfig(asset).last_seen_at;
+            if (!ts) {return "";}
+            return String(ts).replace("T", " ").replace(/\.\d+Z$/, "");
+        },
+        isDiscoveryOnline(asset) {
+            return Boolean(this._parseConfig(asset).discovery_online);
         },
 
         // ── Status Dots ───────────────────────────────────────────────────────

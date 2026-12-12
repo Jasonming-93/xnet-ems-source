@@ -1,6 +1,7 @@
 const { R } = require("redbean-node");
 const { log } = require("../../src/util");
 const InventoryAssetService = require("../services/InventoryAssetService");
+const DiscoveryService = require("../services/DiscoveryService");
 
 /**
  * Inventory Socket Handler (Phase 2)
@@ -197,6 +198,94 @@ function inventorySocketHandler(socket, server, io, { checkLogin }) {
             respond({ ok: true, data: result });
         } catch (e) {
             log.error("inventory", e);
+            respond({ ok: false, msg: e.message });
+        }
+    });
+
+    // ── ONU AUTO-DISCOVERY REVIEW & SECRET CONFIG ────────────────────────────
+    socket.on("listDiscoveredAssets", async (filters, callback) => {
+        const respond = typeof callback === "function" ? callback : () => {};
+        try {
+            checkLogin(socket);
+            const result = await DiscoveryService.listDiscoveries(filters || {});
+            respond({ ok: true, data: result.data, summary: result.summary });
+        } catch (e) {
+            log.error("discovery", e);
+            respond({ ok: false, msg: e.message });
+        }
+    });
+
+    socket.on("confirmDiscoveredAsset", async (payload, callback) => {
+        const respond = typeof callback === "function" ? callback : () => {};
+        try {
+            checkLogin(socket);
+            const id = payload?.id;
+            if (!id) {
+                return respond({ ok: false, msg: "id is required" });
+            }
+            const result = await DiscoveryService.confirmDiscovery(
+                id,
+                payload,
+                String(socket.userID),
+                socket.handshake?.address || null
+            );
+            respond({ ok: true, data: result });
+        } catch (e) {
+            log.error("discovery", e);
+            respond({ ok: false, msg: e.message });
+        }
+    });
+
+    socket.on("ignoreDiscoveredAsset", async (id, callback) => {
+        const respond = typeof callback === "function" ? callback : () => {};
+        try {
+            checkLogin(socket);
+            if (!id) {
+                return respond({ ok: false, msg: "id is required" });
+            }
+            await DiscoveryService.ignoreDiscovery(id, String(socket.userID));
+            respond({ ok: true });
+        } catch (e) {
+            log.error("discovery", e);
+            respond({ ok: false, msg: e.message });
+        }
+    });
+
+    socket.on("restoreDiscoveredAsset", async (id, callback) => {
+        const respond = typeof callback === "function" ? callback : () => {};
+        try {
+            checkLogin(socket);
+            if (!id) {
+                return respond({ ok: false, msg: "id is required" });
+            }
+            await DiscoveryService.restoreDiscovery(id, String(socket.userID));
+            respond({ ok: true });
+        } catch (e) {
+            log.error("discovery", e);
+            respond({ ok: false, msg: e.message });
+        }
+    });
+
+    socket.on("getDiscoverySecretInfo", async (callback) => {
+        const respond = typeof callback === "function" ? callback : () => {};
+        try {
+            checkLogin(socket);
+            const info = await DiscoveryService.getClientSecretInfo();
+            respond({ ok: true, data: info });
+        } catch (e) {
+            log.error("discovery", e);
+            respond({ ok: false, msg: e.message });
+        }
+    });
+
+    socket.on("rotateDiscoverySecret", async (callback) => {
+        const respond = typeof callback === "function" ? callback : () => {};
+        try {
+            checkLogin(socket);
+            const info = await DiscoveryService.rotateSecret();
+            respond({ ok: true, data: info });
+        } catch (e) {
+            log.error("discovery", e);
             respond({ ok: false, msg: e.message });
         }
     });
