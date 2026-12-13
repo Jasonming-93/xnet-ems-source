@@ -125,17 +125,45 @@
                         <td class="td-label">SN</td>
                         <td class="td-value font-monospace">{{ monitor.serialNumber || '—' }}</td>
                     </tr>
+
+                    <!-- Admin-Only MikroTik WinBox (NEVER shown on public status page) -->
+                    <tr v-if="showMikrotikRemote && monitor.mikrotikWinbox">
+                        <td class="td-label">WinBox</td>
+                        <td class="td-value">
+                            <div class="mk-winbox-box">
+                                <span class="font-monospace mk-winbox-addr">{{ monitor.mikrotikWinbox }}</span>
+                                <button
+                                    type="button"
+                                    class="mk-copy-winbox-btn"
+                                    @click.stop="copyWinbox"
+                                >
+                                    <font-awesome-icon :icon="winboxCopied ? 'check' : 'copy'" />
+                                    <span>{{ winboxCopied ? $t('inv_disc_copied') : $t('mikrotik_copy_winbox') }}</span>
+                                </button>
+                            </div>
+                        </td>
+                    </tr>
                 </tbody>
             </table>
         </div>
 
-        <!-- 底部操作栏（唯一 Admin Dashboard 入口 + 导航） -->
+        <!-- 底部操作栏（唯一 Admin Dashboard / WebFig 入口 + 导航） -->
         <div class="popup-footer">
             <a :href="mapsUrl" target="_blank" rel="noopener noreferrer" class="footer-nav-btn">
                 🧭 {{ $t('navigate_here') }}
             </a>
             <a
-                v-if="monitor.role !== 'power_node' && unescapedHost"
+                v-if="showMikrotikRemote && safeWebfigUrl"
+                :href="safeWebfigUrl"
+                target="_blank"
+                rel="noopener noreferrer"
+                class="footer-webfig-btn"
+                :title="safeWebfigUrl"
+            >
+                🌐 {{ $t('mikrotik_open_webfig') }}
+            </a>
+            <a
+                v-else-if="monitor.role !== 'power_node' && unescapedHost"
                 :href="safeUrl"
                 target="_blank"
                 rel="noopener noreferrer"
@@ -173,6 +201,10 @@ export default {
             type: String,
             required: true,
         },
+        isAdmin: {
+            type: Boolean,
+            default: false,
+        },
         getLocation: {
             type: Function,
             default: null,
@@ -190,6 +222,7 @@ export default {
             // 保存成功后的本地坐标（防止 props 未刷新时显示旧值）
             savedLat: null,
             savedLng: null,
+            winboxCopied: false,
         };
     },
     // [B0-3] 生命周期隔离：标记组件是否存活，防止异步回调在组件销毁后继续执行
@@ -262,6 +295,19 @@ export default {
             if (!key) return this.$t("none");
             return this.$te(key) ? this.$t(key) : key;
         },
+        showMikrotikRemote() {
+            return Boolean(
+                (this.isAdmin || this.$root?.loggedIn) &&
+                (this.monitor?.mikrotikWinbox || this.monitor?.mikrotikWebfig)
+            );
+        },
+        safeWebfigUrl() {
+            const raw = String(this.monitor?.mikrotikWebfig || "").trim();
+            if (!raw) {
+                return "";
+            }
+            return /^https?:\/\//i.test(raw) ? raw : `http://${raw}`;
+        },
     },
     methods: {
         /** 构建注入 Service 所需的 Context 对象 */
@@ -299,6 +345,37 @@ export default {
 
         async saveCoords() {
             await MapPopupLocationService.saveCoords(this._buildLocationCtx(), this.editLat, this.editLng);
+        },
+
+        async copyWinbox() {
+            const text = String(this.monitor?.mikrotikWinbox || "").trim();
+            if (!text) {
+                return;
+            }
+            try {
+                if (navigator.clipboard && navigator.clipboard.writeText) {
+                    await navigator.clipboard.writeText(text);
+                } else {
+                    const ta = document.createElement("textarea");
+                    ta.value = text;
+                    ta.setAttribute("readonly", "");
+                    ta.style.position = "fixed";
+                    ta.style.opacity = "0";
+                    document.body.appendChild(ta);
+                    ta.select();
+                    document.execCommand("copy");
+                    document.body.removeChild(ta);
+                }
+                this.winboxCopied = true;
+                setTimeout(() => {
+                    if (this._alive) {
+                        this.winboxCopied = false;
+                    }
+                }, 1800);
+                this.$root?.toastSuccess?.(this.$t("inv_disc_copied"));
+            } catch {
+                this.safeToastError("Copy failed");
+            }
         },
 
         safeToastError(message) {
@@ -614,7 +691,8 @@ export default {
 }
 
 .footer-nav-btn,
-.footer-admin-btn {
+.footer-admin-btn,
+.footer-webfig-btn {
     flex: 1 1 120px;
     min-width: 0;
     display: flex;
@@ -643,12 +721,44 @@ export default {
 }
 .footer-nav-btn:active { opacity: 0.75; }
 
-.footer-admin-btn {
+.footer-admin-btn,
+.footer-webfig-btn {
     background: rgba(0, 158, 247, 0.08);
     color: #009ef7;
     border: 1px solid rgba(0, 158, 247, 0.35);
 }
-.footer-admin-btn:active { background: rgba(0, 158, 247, 0.18); }
+.footer-admin-btn:active,
+.footer-webfig-btn:active { background: rgba(0, 158, 247, 0.18); }
+
+.mk-winbox-box {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    min-width: 0;
+}
+
+.mk-winbox-addr {
+    font-size: 11.5px;
+    color: #1e1e2d;
+    word-break: break-all;
+    overflow-wrap: anywhere;
+}
+
+.mk-copy-winbox-btn {
+    align-self: flex-start;
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 5px 10px;
+    min-height: 32px;
+    border-radius: 6px;
+    border: 1px solid rgba(80, 205, 137, 0.5);
+    background: rgba(80, 205, 137, 0.12);
+    color: #15803d;
+    font-size: 11.5px;
+    font-weight: 600;
+    cursor: pointer;
+}
 
 /* ════════════════════════════════════════════
    移动端专属样式（适配 390px 等手机屏幕，零溢出）
@@ -701,9 +811,16 @@ export default {
     }
 
     .footer-nav-btn,
-    .footer-admin-btn {
+    .footer-admin-btn,
+    .footer-webfig-btn {
         min-height: 44px;
         font-size: 13px;
+    }
+
+    .mk-copy-winbox-btn {
+        min-height: 40px;
+        width: 100%;
+        justify-content: center;
     }
 }
 </style>

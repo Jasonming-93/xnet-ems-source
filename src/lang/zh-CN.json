@@ -1757,5 +1757,21 @@
     "xnet_undeployed_banner": "库存中有 {count} 台未部署设备等待人工部署",
     "xnet_go_deploy": "前往库存",
     "xnet_last_report": "最后上报",
-    "xnet_stale_badge": "超时断报"
+    "xnet_stale_badge": "超时断报",
+    "mikrotik_btn": "区域 MikroTik",
+    "mikrotik_modal_title": "区域 MikroTik 根节点（仅管理员可见）",
+    "mikrotik_admin_only_notice": "WinBox 与 WebFig 远程入口仅管理员登录后可见，公开状态页与 public JSON 绝不输出。",
+    "mikrotik_add_btn": "录入区域 MikroTik",
+    "mikrotik_add_title": "新增区域 MikroTik 根节点",
+    "mikrotik_edit_title": "编辑区域 MikroTik 根节点",
+    "mikrotik_name_label": "MikroTik 名称",
+    "mikrotik_copy_winbox": "复制 WinBox",
+    "mikrotik_open_webfig": "打开 WebFig",
+    "mikrotik_saved_msg": "区域 MikroTik 根节点已保存并同步到拓扑地图。",
+    "mikrotik_delete_confirm": "确定删除区域「{region}」的 MikroTik 根节点「{name}」？",
+    "mikrotik_empty": "暂无区域 MikroTik 根节点配置。",
+    "topo_upstream_region_filter": "上游区域筛选",
+    "topo_upstream_search_label": "搜 IP 尾号 / 设备名",
+    "topo_upstream_search_placeholder": "输入 IP 尾号（如 .41 / 10.3）或 MikroTik 名称",
+    "topo_group_mikrotik_roots": "区域 MikroTik 根节点"
 }

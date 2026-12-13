@@ -293,8 +293,17 @@ class Monitor extends BeanModel {
         data.cablePath = safeParseLinePath(assetBean?.line_path, cables.path);
 
         if (includeSensitiveData) {
+            const mikrotikRoot = preloadData.mikrotikRoots ? preloadData.mikrotikRoots.get(this.id) : null;
             data = {
                 ...data,
+                ...(mikrotikRoot
+                    ? {
+                        isMikrotikRoot: true,
+                        mikrotikRegion: mikrotikRoot.region || null,
+                        mikrotikWinbox: mikrotikRoot.winbox_addr || null,
+                        mikrotikWebfig: mikrotikRoot.webfig_url || null,
+                    }
+                    : {}),
                 headers: this.headers,
                 body: this.body,
                 grpcBody: this.grpcBody,
@@ -1979,19 +1988,21 @@ class Monitor extends BeanModel {
         const pathsMap = new Map();
         const assetsMap = new Map();
         const serialNumbersMap = new Map();
+        const mikrotikRootsMap = new Map();
 
         if (monitorData.length > 0) {
             const monitorIDs = monitorData.map((monitor) => monitor.id);
             const monitorIDsStr = monitorIDs.join(",");
 
             // Batch fetch essential relations
-            const [notifications, tags, monitorMaintenances, assets, allMonitors, inventorySerialRows] = await Promise.all([
+            const [notifications, tags, monitorMaintenances, assets, allMonitors, inventorySerialRows, mikrotikRootRows] = await Promise.all([
                 Monitor.getMonitorNotification(monitorIDs),
                 Monitor.getMonitorTag(monitorIDs),
                 R.getAll(`SELECT monitor_id, maintenance_id FROM monitor_maintenance WHERE monitor_id IN (${monitorIDsStr})`),
                 R.find("monitor_assets", ` monitor_id IN (${monitorIDsStr})`),
                 R.findAll("monitor", " ORDER BY id "), // Fetch all to build hierarchy in memory
-                R.getAll(`SELECT current_monitor_id, serial_number FROM inventory_assets WHERE current_monitor_id IN (${monitorIDsStr}) AND serial_number IS NOT NULL`).catch(() => [])
+                R.getAll(`SELECT current_monitor_id, serial_number FROM inventory_assets WHERE current_monitor_id IN (${monitorIDsStr}) AND serial_number IS NOT NULL`).catch(() => []),
+                R.getAll(`SELECT monitor_id, region, name, winbox_addr, webfig_url FROM regional_mikrotik_roots WHERE monitor_id IN (${monitorIDsStr})`).catch(() => [])
             ]);
 
             // Map assets
@@ -2000,6 +2011,13 @@ class Monitor extends BeanModel {
                 inventorySerialRows.forEach(row => {
                     if (row.current_monitor_id && row.serial_number && String(row.serial_number).trim()) {
                         serialNumbersMap.set(Number(row.current_monitor_id), String(row.serial_number).trim());
+                    }
+                });
+            }
+            if (Array.isArray(mikrotikRootRows)) {
+                mikrotikRootRows.forEach(row => {
+                    if (row.monitor_id) {
+                        mikrotikRootsMap.set(Number(row.monitor_id), row);
                     }
                 });
             }
@@ -2098,6 +2116,7 @@ class Monitor extends BeanModel {
             paths: pathsMap,
             assets: assetsMap,
             serialNumbers: serialNumbersMap,
+            mikrotikRoots: mikrotikRootsMap,
         };
     }
 

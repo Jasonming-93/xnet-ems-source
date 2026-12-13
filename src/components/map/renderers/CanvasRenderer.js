@@ -109,7 +109,7 @@ export class CanvasRenderer extends BaseRenderer {
                 const state = getStatus(m);
                 const theme = getTheme(state);
                 const roleName = roleMap[m.role] || this.vue.$t('Unknown');
-                const themeKey = `${theme.badgeColor}|${m.status}|${m.name}|${m.serialNumber || ''}|${m.lastSeen || ''}`;
+                const themeKey = `${theme.badgeColor}|${m.status}|${m.name}|${m.serialNumber || ''}|${m.lastSeen || ''}|${m.mikrotikWinbox || ''}|${m.mikrotikWebfig || ''}`;
 
                 // Update coord if changed
                 const ll = this._leafletPopup.getLatLng();
@@ -135,7 +135,7 @@ export class CanvasRenderer extends BaseRenderer {
         const roleName = roleMap[m.role] || this.vue.$t('Unknown');
 
         this._activePopupMonitorId = String(m.id);
-        this._activePopupThemeKey = `${theme.badgeColor}|${m.status}|${m.name}|${m.serialNumber || ''}|${m.lastSeen || ''}`;
+        this._activePopupThemeKey = `${theme.badgeColor}|${m.status}|${m.name}|${m.serialNumber || ''}|${m.lastSeen || ''}|${m.mikrotikWinbox || ''}|${m.mikrotikWebfig || ''}`;
 
         if (!this._activePopupContainer) {
             this._activePopupContainer = document.createElement('div');
@@ -144,10 +144,12 @@ export class CanvasRenderer extends BaseRenderer {
         this._renderVuePopup(m, theme, roleName);
 
         if (!this._leafletPopup) {
+            const isMobile = typeof window !== "undefined" && window.innerWidth <= 768;
             this._leafletPopup = window.L.popup({
                 maxWidth: 340,
                 minWidth: 240,
-                autoPanPadding: [16, 16],
+                autoPanPaddingTopLeft: isMobile ? [14, 152] : [16, 16],
+                autoPanPaddingBottomRight: [14, 24],
                 className: 'xnet-custom-popup'
             });
             // Clear reference when closed
@@ -211,6 +213,7 @@ export class CanvasRenderer extends BaseRenderer {
             monitor: m,
             theme: theme,
             roleName: roleName,
+            isAdmin: Boolean(this.vue?.$root?.loggedIn),
             getLocation: xnetGetLocation,
             onSaved: xnetOnSaved,
         });

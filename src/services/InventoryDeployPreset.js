@@ -16,6 +16,11 @@
  *   9. latitude / longitude = asset coordinates (when valid)
  */
 
+import {
+    DEFAULT_DATA_CABLE_TYPE,
+    DEFAULT_POWER_CABLE_TYPE,
+} from "../constants/cableTypes.js";
+
 const IPV4_REGEX = /^(25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)(\.(25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)){3}$/;
 
 export const INVENTORY_DEPLOY_MONITOR_DEFAULTS = Object.freeze({
@@ -188,6 +193,8 @@ export function buildInventoryDeployPreset(asset, groupList = []) {
             district: "",
             latitude: null,
             longitude: null,
+            data_cable_type: DEFAULT_DATA_CABLE_TYPE,
+            power_cable_type: DEFAULT_POWER_CABLE_TYPE,
             parent: null,
             tagIds: [],
         };
@@ -231,6 +238,8 @@ export function buildInventoryDeployPreset(asset, groupList = []) {
         district: region,
         latitude,
         longitude,
+        data_cable_type: preConfig.data_cable_type || DEFAULT_DATA_CABLE_TYPE,
+        power_cable_type: preConfig.power_cable_type || DEFAULT_POWER_CABLE_TYPE,
         parent: groupId,
         tagIds: Array.isArray(preConfig.tag_ids) ? preConfig.tag_ids : [],
     };

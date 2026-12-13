@@ -1322,6 +1322,7 @@ import AlertPolicyForm from "../components/AlertPolicyForm.vue";
 import MonitorNetworkForm from "../components/MonitorNetworkForm.vue";
 import { validateMonitorPayload, formatMonitorPayload } from "../services/MonitorPayloadBuilder.js";
 import { buildInventoryDeployPreset } from "../services/InventoryDeployPreset.js";
+import { DEFAULT_DATA_CABLE_TYPE, DEFAULT_POWER_CABLE_TYPE } from "../constants/cableTypes.js";
 
 
 const toast = useToast();
@@ -1405,9 +1406,9 @@ const monitorDefaults = {
     district: null,
     device_role: "standard",
     upstream_data_id: null,
-    data_cable_type: null,
+    data_cable_type: DEFAULT_DATA_CABLE_TYPE,
     upstream_power_id: null,
-    power_cable_type: null,
+    power_cable_type: DEFAULT_POWER_CABLE_TYPE,
     pppoe_username: null,
 };
 
@@ -2527,6 +2528,12 @@ export default {
             }
             if (preset.longitude !== null && preset.longitude !== undefined) {
                 this.monitor.longitude = preset.longitude;
+            }
+            if (preset.data_cable_type && !this.monitor.data_cable_type) {
+                this.monitor.data_cable_type = preset.data_cable_type;
+            }
+            if (preset.power_cable_type && !this.monitor.power_cable_type) {
+                this.monitor.power_cable_type = preset.power_cable_type;
             }
 
             // 6. Region (group_id) → monitor.parent (区域 → 父组)

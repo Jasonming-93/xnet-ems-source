@@ -39,6 +39,10 @@ export function toStandardDevice(rawMonitor, currentStatus, lastSeen, uptime, re
         tags:      rawMonitor.tags || [],
         parent:    rawMonitor.parent || null,
         type:      rawMonitor.type || "unknown",
+        ...(rawMonitor.isMikrotikRoot ? { isMikrotikRoot: true } : {}),
+        ...(rawMonitor.mikrotikRegion ? { mikrotikRegion: rawMonitor.mikrotikRegion } : {}),
+        ...(rawMonitor.mikrotikWinbox ? { mikrotikWinbox: rawMonitor.mikrotikWinbox } : {}),
+        ...(rawMonitor.mikrotikWebfig ? { mikrotikWebfig: rawMonitor.mikrotikWebfig } : {}),
     };
 }
 

@@ -1756,5 +1756,21 @@
     "xnet_undeployed_banner": "{count} undeployed asset(s) waiting in inventory for manual deployment",
     "xnet_go_deploy": "Open Inventory",
     "xnet_last_report": "Last Report",
-    "xnet_stale_badge": "Stale"
+    "xnet_stale_badge": "Stale",
+    "mikrotik_btn": "Region MikroTik",
+    "mikrotik_modal_title": "Regional MikroTik Roots (Admin Only)",
+    "mikrotik_admin_only_notice": "WinBox and WebFig remote entries are strictly visible to signed-in admins and never exposed on public status pages or public JSON.",
+    "mikrotik_add_btn": "Add MikroTik",
+    "mikrotik_add_title": "Add Regional MikroTik Root",
+    "mikrotik_edit_title": "Edit Regional MikroTik Root",
+    "mikrotik_name_label": "MikroTik Name",
+    "mikrotik_copy_winbox": "Copy WinBox",
+    "mikrotik_open_webfig": "Open WebFig",
+    "mikrotik_saved_msg": "Regional MikroTik root saved and synced to topology map.",
+    "mikrotik_delete_confirm": "Delete MikroTik root \"{name}\" for region \"{region}\"?",
+    "mikrotik_empty": "No regional MikroTik roots configured yet.",
+    "topo_upstream_region_filter": "Filter Upstream by Region",
+    "topo_upstream_search_label": "Search IP Suffix / Name",
+    "topo_upstream_search_placeholder": "Type IP suffix (e.g. .41 / 10.3) or MikroTik name",
+    "topo_group_mikrotik_roots": "Regional MikroTik Roots"
 }

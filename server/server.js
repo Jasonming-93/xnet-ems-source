@@ -311,6 +311,16 @@ let needSetup = false;
     } catch (e) {
         log.error("server", `Failed to backfill discovery push monitors: ${e.message}`);
     }
+    try {
+        const RegionalMikrotikService = require("./services/RegionalMikrotikService");
+        const mkSeed = await RegionalMikrotikService.ensureDefaultSeeds();
+        log.info(
+            "server",
+            `Regional MikroTik roots ready (seeded=${mkSeed.seeded}, ensuredMonitors=${mkSeed.ensuredMonitors})`
+        );
+    } catch (e) {
+        log.error("server", `Failed to ensure regional MikroTik root seeds: ${e.message}`);
+    }
 
     log.debug("server", "Initializing Prometheus");
     await Prometheus.init();

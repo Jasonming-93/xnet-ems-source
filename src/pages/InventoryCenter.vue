@@ -26,6 +26,14 @@
                         {{ discoverySummary.pending }}
                     </span>
                 </button>
+                <button
+                    id="btn-regional-mikrotik"
+                    type="button"
+                    class="btn btn-outline-success btn-sm"
+                    @click="showMikrotikModal = true"
+                >
+                    <font-awesome-icon icon="map-marked-alt" /> {{ $t('mikrotik_btn') }}
+                </button>
                 <button type="button" class="btn btn-outline-primary btn-sm" @click="showCsvImport = true">
                     <font-awesome-icon icon="upload" /> {{ $t('inv_csv_import_btn') }}
                 </button>
@@ -660,6 +668,14 @@ v-model="editModal.data.friendly_name"
         @close="showDiscoveryModal = false"
         @updated="onDiscoveryUpdated"
     />
+
+    <!-- ── Regional MikroTik Root Nodes (Admin-Only) ─────────────────────── -->
+    <RegionalMikrotikModal
+        v-if="showMikrotikModal"
+        :region-options="regionFilterOptions"
+        @close="showMikrotikModal = false"
+        @updated="loadGroupsAndTags"
+    />
 </template>
 
 <script>
@@ -667,6 +683,7 @@ import Tag from "../components/Tag.vue";
 import GeoLocationForm from "../components/GeoLocationForm.vue";
 import InventoryCsvImportModal from "../components/InventoryCsvImportModal.vue";
 import InventoryDiscoveryModal from "../components/InventoryDiscoveryModal.vue";
+import RegionalMikrotikModal from "../components/RegionalMikrotikModal.vue";
 import {
     getAssetSortPriority,
     formatRelativeReportTime,
@@ -675,7 +692,7 @@ import {
 
 export default {
     name: "InventoryCenter",
-    components: { Tag, GeoLocationForm, InventoryCsvImportModal, InventoryDiscoveryModal },
+    components: { Tag, GeoLocationForm, InventoryCsvImportModal, InventoryDiscoveryModal, RegionalMikrotikModal },
 
     data() {
         return {
@@ -692,6 +709,7 @@ export default {
             showQuickAdd: false,
             showCsvImport: false,
             showDiscoveryModal: false,
+            showMikrotikModal: false,
             discoverySummary: {
                 pending: 0,
                 macChanged: 0,

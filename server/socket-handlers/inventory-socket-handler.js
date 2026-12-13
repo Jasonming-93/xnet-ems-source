@@ -6,6 +6,7 @@ const StatusPageService = require("../services/StatusPageService");
 const GISService = require("../services/GISService");
 const TestDataService = require("../services/TestDataService");
 const MonitoringOverviewService = require("../services/MonitoringOverviewService");
+const RegionalMikrotikService = require("../services/RegionalMikrotikService");
 const StatusPage = require("../model/status_page");
 const { sendHeartbeatList } = require("../client");
 
@@ -483,6 +484,69 @@ function inventorySocketHandler(socket, server, io, { checkLogin, startMonitor }
             emitMonitoringOverview();
         } catch (e) {
             log.error("test-data", e);
+            respond({ ok: false, msg: e.message });
+        }
+    });
+
+    // ── REGIONAL MIKROTIK ROOTS (Admin-Only; NEVER exposed to public status pages) ──
+    socket.on("listRegionalMikrotiks", async (callback) => {
+        const respond = typeof callback === "function" ? callback : () => {};
+        try {
+            checkLogin(socket);
+            const { list, createdMonitorIds } = await RegionalMikrotikService.listRoots({
+                ensureMonitorsForUserId: socket.userID,
+            });
+            for (const mId of createdMonitorIds) {
+                try {
+                    if (typeof server.sendUpdateMonitorIntoList === "function") {
+                        await server.sendUpdateMonitorIntoList(socket, mId);
+                    }
+                    await sendHeartbeatList(socket, mId, true, false);
+                } catch { /* ignore */ }
+            }
+            respond({ ok: true, data: list });
+        } catch (e) {
+            log.error("mikrotik", e);
+            respond({ ok: false, msg: e.message });
+        }
+    });
+
+    socket.on("saveRegionalMikrotik", async (payload, callback) => {
+        const respond = typeof callback === "function" ? callback : () => {};
+        try {
+            checkLogin(socket);
+            const result = await RegionalMikrotikService.upsertRoot(payload || {}, socket.userID);
+            if (result.monitorId) {
+                try {
+                    if (typeof server.sendUpdateMonitorIntoList === "function") {
+                        await server.sendUpdateMonitorIntoList(socket, result.monitorId);
+                    }
+                    await sendHeartbeatList(socket, result.monitorId, true, false);
+                } catch { /* ignore */ }
+            }
+            respond({ ok: true, data: result.root });
+        } catch (e) {
+            log.error("mikrotik", e);
+            respond({ ok: false, msg: e.message });
+        }
+    });
+
+    socket.on("deleteRegionalMikrotik", async (id, callback) => {
+        const respond = typeof callback === "function" ? callback : () => {};
+        try {
+            checkLogin(socket);
+            if (!id) {
+                return respond({ ok: false, msg: "id is required" });
+            }
+            const result = await RegionalMikrotikService.deleteRoot(id);
+            if (result.deletedMonitorId && typeof server.sendDeleteMonitorFromList === "function") {
+                try {
+                    await server.sendDeleteMonitorFromList(socket, result.deletedMonitorId);
+                } catch { /* ignore */ }
+            }
+            respond({ ok: true, data: result });
+        } catch (e) {
+            log.error("mikrotik", e);
             respond({ ok: false, msg: e.message });
         }
     });

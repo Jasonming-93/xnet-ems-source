@@ -10,6 +10,10 @@
  * 新增线缆类型时只需在此处添加，PhysicalAssetForm 和 MapPopup 均会自动同步。
  */
 
+/** 默认线缆类型（4芯网线 / 4芯电源线） */
+export const DEFAULT_DATA_CABLE_TYPE = "hybrid_4p_4e";
+export const DEFAULT_POWER_CABLE_TYPE = "power_4_core";
+
 /** 数据链路线缆类型列表（i18n key 数组） */
 export const DATA_CABLE_TYPES = [
     "hybrid_4p_4e",      // 4芯网线
