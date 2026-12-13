@@ -427,6 +427,10 @@ v-model="editModal.data.friendly_name"
                             type="text"
                             class="form-control form-control-sm">
                     </div>
+                    <!-- Geo Coordinates (reuses GeoLocationForm: GPS locate + address search + manual lat/lng) -->
+                    <div class="col-md-12 mt-2">
+                        <GeoLocationForm v-model="editModal.data" id-prefix="asset-edit-" :compact="true" />
+                    </div>
                 </div>
             </div>
             <div class="modal-box-footer d-flex justify-content-end gap-2">
@@ -454,12 +458,13 @@ v-model="editModal.data.friendly_name"
 
 <script>
 import Tag from "../components/Tag.vue";
+import GeoLocationForm from "../components/GeoLocationForm.vue";
 import InventoryCsvImportModal from "../components/InventoryCsvImportModal.vue";
 import InventoryDiscoveryModal from "../components/InventoryDiscoveryModal.vue";
 
 export default {
     name: "InventoryCenter",
-    components: { Tag, InventoryCsvImportModal, InventoryDiscoveryModal },
+    components: { Tag, GeoLocationForm, InventoryCsvImportModal, InventoryDiscoveryModal },
 
     data() {
         return {
@@ -515,6 +520,8 @@ export default {
                     group: null,
                     tag: null,
                     notes: "",
+                    latitude: null,
+                    longitude: null,
                 },
             },
         };
@@ -1003,6 +1010,8 @@ export default {
                 group: selectedGroup,
                 tag: selectedTag,
                 notes: cfg.notes || "",
+                latitude: asset.latitude ?? null,
+                longitude: asset.longitude ?? null,
             };
             this.editModal.saving = false;
             this.editModal.show = true;
@@ -1010,8 +1019,29 @@ export default {
         closeEditModal() {
             this.editModal.show = false;
         },
+        _normalizeCoordInput(val) {
+            if (val === null || val === undefined || val === "") {
+                return null;
+            }
+            const num = Number(val);
+            return Number.isFinite(num) ? num : NaN;
+        },
         saveEditAsset() {
             if (!this.editModal.data.friendly_name.trim()) {return;}
+            const lat = this._normalizeCoordInput(this.editModal.data.latitude);
+            const lng = this._normalizeCoordInput(this.editModal.data.longitude);
+            if ((lat !== null && (Number.isNaN(lat) || lat < -90 || lat > 90))) {
+                this.$root.toastError("Invalid latitude: must be between -90 and 90");
+                return;
+            }
+            if ((lng !== null && (Number.isNaN(lng) || lng < -180 || lng > 180))) {
+                this.$root.toastError("Invalid longitude: must be between -180 and 180");
+                return;
+            }
+            if ((lat === null) !== (lng === null)) {
+                this.$root.toastError("Please provide both latitude and longitude, or leave both empty.");
+                return;
+            }
             this.editModal.saving = true;
             const prevCfg = this.editModal.existingConfig || {};
             const resolvedRegion = this.editModal.data.group
@@ -1023,6 +1053,8 @@ export default {
                 device_type: this.editModal.data.device_role,
                 mac_address: this.editModal.data.monitor_type === 'manual' ? '' : this.editModal.data.mac_address,
                 warehouse_location: resolvedRegion,
+                latitude: lat,
+                longitude: lng,
                 custom_json: {
                     ...prevCfg,
                     monitor_type: this.editModal.data.monitor_type,
@@ -1286,6 +1318,7 @@ export default {
     border-radius: 10px;
     width: 640px;
     max-width: 95vw;
+    max-height: 90vh;
     display: flex;
     flex-direction: column;
     animation: modalSlideIn 0.18s ease-out;
@@ -1311,6 +1344,7 @@ export default {
 }
 .modal-box-body {
     padding: 16px;
+    overflow-y: auto;
 }
 .modal-box-footer {
     padding: 10px 16px;

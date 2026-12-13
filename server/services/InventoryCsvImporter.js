@@ -7,7 +7,7 @@
  *   Template columns:
  *     asset_code,mac_address,serial_number,vendor,device_model,last_known_ip
  *   Optional extra columns:
- *     device_type,monitor_type,warehouse_location,purchase_date,warranty_expiry,notes
+ *     device_type,monitor_type,warehouse_location,latitude,longitude,purchase_date,warranty_expiry,notes
  *
  *   1. Dry-Run pre-validation (no DB writes; reports valid, duplicate MAC/SN, and error rows)
  *   2. Pre-import SQLite backup into data/asset_backups/ (atomic VACUUM INTO for WAL safety)
@@ -36,6 +36,8 @@ const KNOWN_COLUMNS = new Set([
     "device_role",
     "monitor_type",
     "warehouse_location",
+    "latitude",
+    "longitude",
     "purchase_date",
     "warranty_expiry",
     "notes",
@@ -319,6 +321,8 @@ function analyzeCsv(csvText, existingAssets) {
         const lastKnownIp = rawObj.last_known_ip || null;
         const deviceType = rawObj.device_type || rawObj.device_role || null;
         const warehouseLocation = rawObj.warehouse_location || null;
+        const rawLatitude = rawObj.latitude || "";
+        const rawLongitude = rawObj.longitude || "";
         const purchaseDate = rawObj.purchase_date || null;
         const warrantyExpiry = rawObj.warranty_expiry || null;
         const notes = rawObj.notes || null;
@@ -362,6 +366,29 @@ function analyzeCsv(csvText, existingAssets) {
             rowErrors.push(`Invalid warranty_expiry format: "${warrantyExpiry}" (expected YYYY-MM-DD)`);
         }
 
+        // Validate optional latitude / longitude coordinates
+        let parsedLat = null;
+        let parsedLng = null;
+        if ((rawLatitude && !rawLongitude) || (!rawLatitude && rawLongitude)) {
+            rowErrors.push("Both latitude and longitude must be provided together");
+        }
+        if (rawLatitude) {
+            const numLat = Number(rawLatitude);
+            if (!Number.isFinite(numLat) || numLat < -90 || numLat > 90) {
+                rowErrors.push(`Invalid latitude: "${rawLatitude}" (must be between -90 and 90)`);
+            } else {
+                parsedLat = numLat;
+            }
+        }
+        if (rawLongitude) {
+            const numLng = Number(rawLongitude);
+            if (!Number.isFinite(numLng) || numLng < -180 || numLng > 180) {
+                rowErrors.push(`Invalid longitude: "${rawLongitude}" (must be between -180 and 180)`);
+            } else {
+                parsedLng = numLng;
+            }
+        }
+
         const normalizedData = {
             asset_code: assetCode,
             mac_address: normMac,
@@ -372,6 +399,8 @@ function analyzeCsv(csvText, existingAssets) {
             device_type: deviceType,
             monitor_type: rawMonitorType || (lastKnownIp && /^https?:\/\//i.test(lastKnownIp) ? "http" : "ping"),
             warehouse_location: warehouseLocation,
+            latitude: parsedLat,
+            longitude: parsedLng,
             purchase_date: purchaseDate,
             warranty_expiry: warrantyExpiry,
             notes,
@@ -564,6 +593,8 @@ class InventoryCsvImporter {
                     lifecycle_state: "inventory",
                     zone_id: null,
                     warehouse_location: d.warehouse_location,
+                    latitude: d.latitude,
+                    longitude: d.longitude,
                     current_monitor_id: null,
                     purchase_date: d.purchase_date,
                     warranty_expiry: d.warranty_expiry,
@@ -586,6 +617,8 @@ class InventoryCsvImporter {
                     vendor: d.vendor || "",
                     device_model: d.device_model || "",
                     last_known_ip: d.last_known_ip || "",
+                    latitude: d.latitude,
+                    longitude: d.longitude,
                 });
             }
 

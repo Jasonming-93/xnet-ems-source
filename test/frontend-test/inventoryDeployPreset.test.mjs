@@ -10,6 +10,8 @@ describe("InventoryDeployPreset — /add?inventoryAssetId= auto-fill", () => {
             mac_address: "AA:BB:CC:11:00:41",
             device_type: "standard",
             warehouse_location: "Brookside",
+            latitude: -1.2921,
+            longitude: 36.8219,
             custom_json: JSON.stringify({
                 monitor_type: "http",
                 hostname: "http://172.16.11.41",
@@ -31,6 +33,8 @@ describe("InventoryDeployPreset — /add?inventoryAssetId= auto-fill", () => {
         assert.strictEqual(preset.maxretries, 2);
         assert.strictEqual(preset.timeout, 10);
         assert.strictEqual(preset.resendInterval, 0);
+        assert.strictEqual(preset.latitude, -1.2921);
+        assert.strictEqual(preset.longitude, 36.8219);
     });
 
     test("uses only IP for name when region is empty or 'default'", () => {
@@ -83,5 +87,17 @@ describe("InventoryDeployPreset — /add?inventoryAssetId= auto-fill", () => {
         assert.strictEqual(preset.maxretries, 2);
         assert.strictEqual(preset.timeout, 10);
         assert.strictEqual(preset.resendInterval, 0);
+        assert.strictEqual(preset.latitude, null);
+        assert.strictEqual(preset.longitude, null);
+    });
+
+    test("ignores out-of-range coordinates gracefully", () => {
+        const preset = buildInventoryDeployPreset({
+            asset_code: "172.16.11.50",
+            latitude: 95.5,
+            longitude: -200,
+        }, []);
+        assert.strictEqual(preset.latitude, null);
+        assert.strictEqual(preset.longitude, null);
     });
 });

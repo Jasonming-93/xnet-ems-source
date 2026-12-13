@@ -66,6 +66,23 @@ class GISService {
     }
 
     /**
+     * 清空 Monitor 的 GIS 坐标（资产坐标被清空时同步）。
+     *
+     * @param {number|string} monitorId
+     * @param {number|string} userId
+     * @returns {Promise<void>}
+     */
+    static async clearCoords(monitorId, userId) {
+        const GISRepository = require("../repositories/GISRepository");
+        const ownership = await GISRepository.checkOwnership(monitorId, userId);
+        if (!ownership) {
+            throw new Error(`GISService.clearCoords: Permission denied — monitor ${monitorId} not found or not owned by user ${userId}`);
+        }
+        await GISRepository.clearCoordinates(monitorId);
+        log.info("GISService", `clearCoords: monitor=${monitorId}`);
+    }
+
+    /**
      * 更新 Monitor 线缆路径（GIS 连线坐标数组）。
      * 包含：权限校验 → 数据格式验证 → 写入（委托 MonitorAssetsService）。
      *

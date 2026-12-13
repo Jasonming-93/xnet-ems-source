@@ -3,6 +3,7 @@ const { log } = require("../../src/util");
 const InventoryAssetService = require("../services/InventoryAssetService");
 const DiscoveryService = require("../services/DiscoveryService");
 const StatusPageService = require("../services/StatusPageService");
+const GISService = require("../services/GISService");
 const StatusPage = require("../model/status_page");
 
 /**
@@ -83,6 +84,28 @@ function inventorySocketHandler(socket, server, io, { checkLogin }) {
                 } catch (spErr) {
                     log.warn("inventory", `Status page sync on asset update failed: ${spErr.message}`);
                 }
+
+                // Sync updated asset coordinates to its linked monitor_assets record and live map
+                if (data.latitude !== undefined || data.longitude !== undefined) {
+                    try {
+                        const lat = bean.latitude;
+                        const lng = bean.longitude;
+                        if (lat !== null && lat !== undefined && lng !== null && lng !== undefined) {
+                            const coords = await GISService.updateCoords(bean.current_monitor_id, socket.userID, lat, lng);
+                            io.to(socket.userID).emit("monitorPositionDelta", {
+                                monitorID: String(bean.current_monitor_id),
+                                lat: coords.lat,
+                                lng: coords.lng,
+                            });
+                            await server.sendUpdateMonitorIntoList(socket, bean.current_monitor_id);
+                        } else if ((lat === null || lat === undefined) && (lng === null || lng === undefined)) {
+                            await GISService.clearCoords(bean.current_monitor_id, socket.userID);
+                            await server.sendUpdateMonitorIntoList(socket, bean.current_monitor_id);
+                        }
+                    } catch (geoErr) {
+                        log.warn("inventory", `Geo coordinate sync on asset update failed: ${geoErr.message}`);
+                    }
+                }
             }
             callback({ ok: true, id: bean.id });
         } catch (e) {
@@ -127,7 +150,25 @@ function inventorySocketHandler(socket, server, io, { checkLogin }) {
             const asset = await R.findOne("inventory_assets", " id = ? ", [id]);
             const oldMonitorId = asset?.current_monitor_id;
 
-            await InventoryAssetService.bindMonitor(id, monitor_id, String(socket.userID));
+            const boundBean = await InventoryAssetService.bindMonitor(id, monitor_id, String(socket.userID));
+
+            // Backfill monitor coordinates from asset if monitor_assets has no coordinates yet
+            if (
+                boundBean.latitude !== null && boundBean.latitude !== undefined &&
+                boundBean.longitude !== null && boundBean.longitude !== undefined
+            ) {
+                try {
+                    const existingMonitorCoords = await R.getRow(
+                        "SELECT lat, lng FROM monitor_assets WHERE monitor_id = ?",
+                        [monitor_id]
+                    );
+                    if (!existingMonitorCoords || (existingMonitorCoords.lat == null && existingMonitorCoords.lng == null)) {
+                        await GISService.updateCoords(monitor_id, socket.userID, boundBean.latitude, boundBean.longitude);
+                    }
+                } catch (geoErr) {
+                    log.warn("inventory", `Geo coordinate backfill on bind failed: ${geoErr.message}`);
+                }
+            }
 
             // Sync newly deployed monitor to default X-NET status page (grouped by asset region)
             try {

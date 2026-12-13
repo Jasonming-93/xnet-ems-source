@@ -23,6 +23,27 @@ function normalizeMac(mac) {
     return String(mac).trim().toUpperCase().replace(/-/g, ":");
 }
 
+function parseOptionalCoord(value, type) {
+    if (value === null || value === undefined || value === "") {
+        return null;
+    }
+    const str = typeof value === "string" ? value.trim() : String(value);
+    if (!str) {
+        return null;
+    }
+    const num = Number(str);
+    if (!Number.isFinite(num)) {
+        throw new Error(`Invalid ${type === "lat" ? "latitude" : "longitude"}: "${value}"`);
+    }
+    if (type === "lat" && (num < -90 || num > 90)) {
+        throw new Error(`Invalid latitude: ${num} (must be between -90 and 90)`);
+    }
+    if (type === "lng" && (num < -180 || num > 180)) {
+        throw new Error(`Invalid longitude: ${num} (must be between -180 and 180)`);
+    }
+    return num;
+}
+
 function validateLifecycleTransition(current, next) {
     if (current === next) return true;
     const allowed = ALLOWED_LIFECYCLE_TRANSITIONS[current] || [];
@@ -59,6 +80,8 @@ class InventoryAssetService {
         bean.lifecycle_state = data.lifecycle_state || "inventory";
         bean.zone_id = data.zone_id || null;
         bean.warehouse_location = data.warehouse_location || null;
+        bean.latitude = parseOptionalCoord(data.latitude, "lat");
+        bean.longitude = parseOptionalCoord(data.longitude, "lng");
         bean.current_monitor_id = data.current_monitor_id || null;
         bean.purchase_date = data.purchase_date || null;
         bean.warranty_expiry = data.warranty_expiry || null;
@@ -92,6 +115,8 @@ class InventoryAssetService {
         if (data.device_type !== undefined) bean.device_type = data.device_type;
         if (data.zone_id !== undefined) bean.zone_id = data.zone_id;
         if (data.warehouse_location !== undefined) bean.warehouse_location = data.warehouse_location;
+        if (data.latitude !== undefined) bean.latitude = parseOptionalCoord(data.latitude, "lat");
+        if (data.longitude !== undefined) bean.longitude = parseOptionalCoord(data.longitude, "lng");
         if (data.purchase_date !== undefined) bean.purchase_date = data.purchase_date;
         if (data.warranty_expiry !== undefined) bean.warranty_expiry = data.warranty_expiry;
         if (data.notes !== undefined) bean.notes = data.notes;
@@ -288,6 +313,12 @@ class InventoryAssetService {
             const beforeState = bean.export();
             bean.custom_json = JSON.stringify(cfg);
             if (monitorData.name) bean.asset_code = monitorData.name;
+            if (monitorData.latitude !== undefined) {
+                try { bean.latitude = parseOptionalCoord(monitorData.latitude, "lat"); } catch { /* ignore invalid */ }
+            }
+            if (monitorData.longitude !== undefined) {
+                try { bean.longitude = parseOptionalCoord(monitorData.longitude, "lng"); } catch { /* ignore invalid */ }
+            }
             bean.updated_at = R.isoDateTimeMillis(new Date());
             await R.store(bean);
             await logAudit(bean.id, "sync_from_monitor_edit", beforeState, bean.export(), operator || "system", ip);

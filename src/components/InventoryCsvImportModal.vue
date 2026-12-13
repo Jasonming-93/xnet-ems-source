@@ -35,7 +35,7 @@
                     <div class="template-hint mb-3 d-flex justify-content-between align-items-center flex-wrap gap-2">
                         <div class="small">
                             <div class="fw-semibold mb-1">{{ $t("inv_csv_template_label") }}</div>
-                            <code class="template-cols">asset_code,mac_address,serial_number,vendor,device_model,last_known_ip</code>
+                            <code class="template-cols">asset_code,mac_address,serial_number,vendor,device_model,last_known_ip[,warehouse_location,latitude,longitude]</code>
                         </div>
                         <button
                             type="button"

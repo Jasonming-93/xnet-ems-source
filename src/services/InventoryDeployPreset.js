@@ -13,6 +13,7 @@
  *   6. maxretries     = 2
  *   7. timeout        = 10 (seconds)
  *   8. resendInterval = 0
+ *   9. latitude / longitude = asset coordinates (when valid)
  */
 
 const IPV4_REGEX = /^(25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)(\.(25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)){3}$/;
@@ -144,6 +145,23 @@ function resolveIntranetIp(asset, preConfig) {
     return "";
 }
 
+function parsePresetCoord(value, type) {
+    if (value === null || value === undefined || value === "") {
+        return null;
+    }
+    const num = Number(value);
+    if (!Number.isFinite(num)) {
+        return null;
+    }
+    if (type === "lat" && (num < -90 || num > 90)) {
+        return null;
+    }
+    if (type === "lng" && (num < -180 || num > 180)) {
+        return null;
+    }
+    return num;
+}
+
 /**
  * Build monitor form preset values from an inventory asset.
  *
@@ -162,6 +180,8 @@ export function buildInventoryDeployPreset(asset, groupList = []) {
             device_role: "",
             macAddress: "",
             district: "",
+            latitude: null,
+            longitude: null,
             parent: null,
             tagIds: [],
         };
@@ -196,6 +216,9 @@ export function buildInventoryDeployPreset(asset, groupList = []) {
         url = /^https?:\/\//i.test(h) ? h : `http://${h}`;
     }
 
+    const latitude = parsePresetCoord(asset.latitude ?? preConfig.latitude ?? preConfig.lat, "lat");
+    const longitude = parsePresetCoord(asset.longitude ?? preConfig.longitude ?? preConfig.lng, "lng");
+
     return {
         type: "ping",
         name,
@@ -205,6 +228,8 @@ export function buildInventoryDeployPreset(asset, groupList = []) {
         device_role: normalizedAsset.device_type || "",
         macAddress: normalizedAsset.mac_address || "",
         district: region,
+        latitude,
+        longitude,
         parent: groupId,
         tagIds: Array.isArray(preConfig.tag_ids) ? preConfig.tag_ids : [],
     };

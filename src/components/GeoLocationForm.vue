@@ -2,10 +2,10 @@
     <!-- Geo Coordinates (地理坐标) -->
     <div class="row g-3 xnet-geo-location-form mt-1">
         <div class="col-12">
-            <div class="d-flex align-items-center mb-2 justify-content-start" style="padding-left: 15%;">
+            <div class="d-flex align-items-center mb-2 justify-content-start" :style="compact ? '' : 'padding-left: 15%;'">
                 <label class="form-label mb-0 me-2">{{ $t("geoCoordinates") }}</label>
                 <button
-                    id="btn-geolocate"
+                    :id="idPrefix + 'btn-geolocate'"
                     type="button"
                     class="btn btn-outline-primary btn-sm px-2"
                     :disabled="geolocating"
@@ -16,12 +16,49 @@
                     <font-awesome-icon v-else icon="map-marked-alt" />
                 </button>
             </div>
+            <!-- Address Search → Coordinates -->
+            <div class="mb-2">
+                <div class="input-group input-group-sm">
+                    <input
+                        :id="idPrefix + 'geo-address-search'"
+                        v-model="addressQuery"
+                        type="text"
+                        class="form-control"
+                        :placeholder="$t('geoAddressSearchPlaceholder')"
+                        @keydown.enter.prevent="searchAddress"
+                    />
+                    <button
+                        :id="idPrefix + 'btn-geo-search'"
+                        type="button"
+                        class="btn btn-outline-secondary"
+                        :disabled="searchingAddress || !addressQuery.trim()"
+                        @click="searchAddress"
+                    >
+                        <span v-if="searchingAddress" class="spinner-border spinner-border-sm" role="status"></span>
+                        <template v-else>
+                            <font-awesome-icon icon="search" class="me-1" />{{ $t("geoSearchBtn") }}
+                        </template>
+                    </button>
+                </div>
+                <div v-if="searchResults.length > 0" class="list-group mt-1 shadow-sm geo-search-results">
+                    <button
+                        v-for="(item, idx) in searchResults"
+                        :key="idx"
+                        type="button"
+                        class="list-group-item list-group-item-action py-1 px-2 small text-start"
+                        @click="selectSearchResult(item)"
+                    >
+                        <div class="fw-semibold text-truncate">{{ item.display_name }}</div>
+                        <div class="text-muted" style="font-size: 11px;">{{ item.lat }}, {{ item.lon }}</div>
+                    </button>
+                </div>
+            </div>
             <div class="row g-2 align-items-center">
                 <div class="col">
                     <div class="input-group">
                         <span class="input-group-text">{{ $t("latitude") }}</span>
                         <input
-                            id="latitude"
+                            :id="idPrefix + 'latitude'"
                             v-model.number="localMonitor.latitude"
                             type="number"
                             class="form-control"
@@ -36,7 +73,7 @@
                     <div class="input-group">
                         <span class="input-group-text">{{ $t("longitude") }}</span>
                         <input
-                            id="longitude"
+                            :id="idPrefix + 'longitude'"
                             v-model.number="localMonitor.longitude"
                             type="number"
                             class="form-control"
@@ -62,6 +99,14 @@ export default {
             type: Object,
             required: true,
         },
+        idPrefix: {
+            type: String,
+            default: "",
+        },
+        compact: {
+            type: Boolean,
+            default: false,
+        },
     },
     emits: ["update:modelValue"],
     data() {
@@ -69,6 +114,9 @@ export default {
             geolocating: false,
             geoError: null,
             geoWarn: false,
+            addressQuery: "",
+            searchingAddress: false,
+            searchResults: [],
         };
     },
     computed: {
@@ -132,6 +180,73 @@ export default {
                 this.geolocating = false;
             }
         },
+        async searchAddress() {
+            const q = (this.addressQuery || "").trim();
+            if (!q) {
+                return;
+            }
+            this.geoError = null;
+            this.geoWarn = false;
+            this.searchResults = [];
+
+            // Direct "lat, lng" pair shortcut (works offline without network)
+            const coordMatch = q.match(/^\s*(-?\d+(?:\.\d+)?)\s*[,，\s]\s*(-?\d+(?:\.\d+)?)\s*$/);
+            if (coordMatch) {
+                const lat = Number(coordMatch[1]);
+                const lng = Number(coordMatch[2]);
+                if (Number.isFinite(lat) && Number.isFinite(lng) && lat >= -90 && lat <= 90 && lng >= -180 && lng <= 180) {
+                    this.localMonitor.latitude = parseFloat(lat.toFixed(6));
+                    this.localMonitor.longitude = parseFloat(lng.toFixed(6));
+                    return;
+                }
+            }
+
+            this.searchingAddress = true;
+            try {
+                const url = `https://nominatim.openstreetmap.org/search?format=json&limit=5&q=${encodeURIComponent(q)}`;
+                const resp = await fetch(url, {
+                    headers: { "Accept": "application/json" },
+                    signal: AbortSignal.timeout(8000),
+                });
+                if (!resp.ok) {
+                    throw new Error(`HTTP ${resp.status}`);
+                }
+                const list = await resp.json();
+                if (!Array.isArray(list) || list.length === 0) {
+                    this.geoWarn = true;
+                    this.geoError = this.$t("geoNoResults");
+                    return;
+                }
+                if (list.length === 1) {
+                    this.selectSearchResult(list[0]);
+                } else {
+                    this.searchResults = list;
+                }
+            } catch (_) {
+                this.geoWarn = false;
+                this.geoError = this.$t("geoSearchFailed");
+            } finally {
+                this.searchingAddress = false;
+            }
+        },
+        selectSearchResult(item) {
+            const lat = Number(item.lat);
+            const lng = Number(item.lon);
+            if (Number.isFinite(lat) && Number.isFinite(lng)) {
+                this.localMonitor.latitude = parseFloat(lat.toFixed(6));
+                this.localMonitor.longitude = parseFloat(lng.toFixed(6));
+            }
+            this.searchResults = [];
+            this.geoError = null;
+            this.geoWarn = false;
+        },
     },
 };
 </script>
+
+<style scoped>
+.geo-search-results {
+    max-height: 180px;
+    overflow-y: auto;
+}
+</style>

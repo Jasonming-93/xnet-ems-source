@@ -2515,12 +2515,18 @@ export default {
                 this.monitor.device_role = preset.device_role;
             }
 
-            // 5. MAC address & district (region)
+            // 5. MAC address, district (region), & geo coordinates
             if (preset.macAddress) {
                 this.monitor.macAddress = preset.macAddress;
             }
             if (preset.district) {
                 this.monitor.district = preset.district;
+            }
+            if (preset.latitude !== null && preset.latitude !== undefined) {
+                this.monitor.latitude = preset.latitude;
+            }
+            if (preset.longitude !== null && preset.longitude !== undefined) {
+                this.monitor.longitude = preset.longitude;
             }
 
             // 6. Region (group_id) → monitor.parent (区域 → 父组)
