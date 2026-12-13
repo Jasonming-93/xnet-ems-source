@@ -1,13 +1,17 @@
 <template>
     <div>
-        <div v-if="$root.isMobile" class="shadow-box mb-3">
-            <router-link to="/manage-status-page" class="nav-link">
-                <font-awesome-icon icon="stream" />
-                {{ $t("Status Pages") }}
+        <div v-if="$root.isMobile" class="shadow-box mb-3 mobile-quick-links">
+            <router-link to="/topology" class="nav-link mobile-quick-link">
+                <font-awesome-icon icon="map-marked-alt" fixed-width />
+                <span>{{ $t("Map") }}</span>
             </router-link>
-            <router-link to="/maintenance" class="nav-link">
-                <font-awesome-icon icon="wrench" />
-                {{ $t("Maintenance") }}
+            <router-link to="/manage-status-page" class="nav-link mobile-quick-link">
+                <font-awesome-icon icon="stream" fixed-width />
+                <span>{{ $t("Status Pages") }}</span>
+            </router-link>
+            <router-link to="/maintenance" class="nav-link mobile-quick-link">
+                <font-awesome-icon icon="wrench" fixed-width />
+                <span>{{ $t("Maintenance") }}</span>
             </router-link>
         </div>
 
@@ -38,7 +42,15 @@
                 </div>
                 <div class="settings-content col-lg-9 col-md-7">
                     <div v-if="currentPage" class="settings-content-header">
-                        {{ subMenus[currentPage].title }}
+                        <router-link
+                            v-if="$root.isMobile"
+                            to="/settings"
+                            class="btn btn-outline-normal btn-sm settings-mobile-back mb-2"
+                        >
+                            <font-awesome-icon icon="angle-left" />
+                            <span>{{ $t("Back to Settings") }}</span>
+                        </router-link>
+                        <div>{{ subMenus[currentPage]?.title }}</div>
                     </div>
                     <div class="mx-3">
                         <router-view v-slot="{ Component }">
@@ -314,6 +326,32 @@ footer {
             }
         }
     }
+}
+
+.mobile-quick-links {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+}
+
+.mobile-quick-link {
+    min-height: 44px;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 10px 12px;
+    border-radius: 8px;
+    font-weight: 500;
+}
+
+.settings-mobile-back {
+    min-height: 44px;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 6px 14px;
+    font-size: 14px;
+    text-decoration: none;
 }
 
 .logout {

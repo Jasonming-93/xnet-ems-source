@@ -137,6 +137,7 @@ import MonitorListItem from "../components/MonitorListItem.vue";
 import MonitorListFilter from "./MonitorListFilter.vue";
 import EMSVirtualList from "./EMSVirtualList.vue";
 import { getMonitorRelativeURL } from "../util.ts";
+import { getMonitorSortPriority } from "../utils/monitoringHelpers.js";
 
 export default {
     components: {
@@ -586,6 +587,12 @@ export default {
          * @returns {number} -1, 0 or 1
          */
         sortFunc(m1, m2) {
+            const p1 = getMonitorSortPriority(m1, this.$root.lastHeartbeatList, this.$root.monitorList);
+            const p2 = getMonitorSortPriority(m2, this.$root.lastHeartbeatList, this.$root.monitorList);
+            if (p1 !== p2) {
+                return p1 - p2;
+            }
+
             if (m1.active !== m2.active) {
                 if (m1.active === false) {
                     return 1;

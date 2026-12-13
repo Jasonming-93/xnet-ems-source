@@ -879,8 +879,16 @@ export default {
     }
 
     .group-title {
-        flex-direction: column;
-        align-items: flex-start;
+        flex-direction: row;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+    }
+
+    .sort-button {
+        min-width: 44px;
+        min-height: 44px;
+        padding: 6px 10px;
     }
 }
 

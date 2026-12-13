@@ -2,7 +2,7 @@
     <!-- Geo Coordinates (地理坐标) -->
     <div class="row g-3 xnet-geo-location-form mt-1">
         <div class="col-12">
-            <div class="d-flex align-items-center mb-2 justify-content-start" :style="compact ? '' : 'padding-left: 15%;'">
+            <div class="d-flex align-items-center mb-2 justify-content-start geo-header-row" :class="{ 'geo-header-indented': !compact }">
                 <label class="form-label mb-0 me-2">{{ $t("geoCoordinates") }}</label>
                 <button
                     :id="idPrefix + 'btn-geolocate'"
@@ -54,7 +54,7 @@
                 </div>
             </div>
             <div class="row g-2 align-items-center">
-                <div class="col">
+                <div class="col-12 col-sm-6">
                     <div class="input-group">
                         <span class="input-group-text">{{ $t("latitude") }}</span>
                         <input
@@ -69,7 +69,7 @@
                         />
                     </div>
                 </div>
-                <div class="col">
+                <div class="col-12 col-sm-6">
                     <div class="input-group">
                         <span class="input-group-text">{{ $t("longitude") }}</span>
                         <input
@@ -245,6 +245,16 @@ export default {
 </script>
 
 <style scoped>
+.geo-header-indented {
+    padding-left: 15%;
+}
+
+@media (max-width: 767.98px) {
+    .geo-header-indented {
+        padding-left: 0;
+    }
+}
+
 .geo-search-results {
     max-height: 180px;
     overflow-y: auto;

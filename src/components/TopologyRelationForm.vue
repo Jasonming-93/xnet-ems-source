@@ -1,8 +1,8 @@
 <template>
     <div class="row g-3 xnet-topology-form">
         <!-- 上游数据节点 -->
-        <div class="col-md-6 mt-3">
-            <label class="form-label w-100 text-center">{{ $t('upstream_data_node') }}</label>
+        <div class="col-12 col-md-6 mt-3">
+            <label class="form-label w-100 text-md-center">{{ $t('upstream_data_node') }}</label>
             <select v-model="localMonitor.upstream_data_id" class="form-select">
                 <option :value="null">-- {{ $t('no_upstream_node') }} --</option>
                 <template v-for="(monitors, groupName) in groupedUpstreamMonitors" :key="groupName">
@@ -16,8 +16,8 @@
         </div>
 
         <!-- 数据线缆规格 -->
-        <div class="col-md-6 mt-3">
-            <label class="form-label w-100 text-center">{{ $t('data_cable_spec') }}</label>
+        <div class="col-12 col-md-6 mt-3">
+            <label class="form-label w-100 text-md-center">{{ $t('data_cable_spec') }}</label>
             <select v-model="localMonitor.data_cable_type" class="form-select">
                 <option :value="null">-- {{ $t('not_configured') }} --</option>
                 <option v-for="key in DATA_CABLE_TYPES" :key="key" :value="key">
@@ -27,8 +27,8 @@
         </div>
 
         <!-- 外接供电节点 -->
-        <div class="col-md-6 mt-3">
-            <label class="form-label w-100 text-center">{{ $t('upstream_power_node') }}</label>
+        <div class="col-12 col-md-6 mt-3">
+            <label class="form-label w-100 text-md-center">{{ $t('upstream_power_node') }}</label>
             <select v-model="localMonitor.upstream_power_id" class="form-select">
                 <option :value="null">-- {{ $t('no_upstream_power') }} --</option>
                 <template v-for="(monitors, groupName) in groupedUpstreamMonitors" :key="groupName">
@@ -42,8 +42,8 @@
         </div>
 
         <!-- 电源线缆规格 -->
-        <div class="col-md-6 mt-3">
-            <label class="form-label w-100 text-center">{{ $t('power_cable_spec') }}</label>
+        <div class="col-12 col-md-6 mt-3">
+            <label class="form-label w-100 text-md-center">{{ $t('power_cable_spec') }}</label>
             <select v-model="localMonitor.power_cable_type" class="form-select">
                 <option :value="null">-- {{ $t('not_configured') }} --</option>
                 <option v-for="key in POWER_CABLE_TYPES" :key="key" :value="key">

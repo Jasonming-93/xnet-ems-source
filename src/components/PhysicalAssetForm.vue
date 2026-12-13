@@ -1,8 +1,8 @@
 <template>
     <div class="row g-3 xnet-physical-asset-form">
         <!-- 第一行：角色与 PPPOE 用户名 -->
-        <div class="col-md-6 mt-3">
-            <label class="form-label w-100 text-center">{{ $t('device_role') }}</label>
+        <div class="col-12 col-md-6 mt-3">
+            <label class="form-label w-100 text-md-center">{{ $t('device_role') }}</label>
             <select v-model="localMonitor.device_role" class="form-select">
                 <optgroup :label="$t('ONU')">
                     <option value="standard">{{ $t('role_standard') }}</option>
@@ -28,8 +28,8 @@
             </select>
         </div>
 
-        <div v-if="localMonitor.device_role === 'pppoe_onu'" class="col-md-6 mt-3">
-            <label for="pppoe-username" class="form-label w-100 text-center">{{ $t('pppoe_username') }}</label>
+        <div v-if="localMonitor.device_role === 'pppoe_onu'" class="col-12 col-md-6 mt-3">
+            <label for="pppoe-username" class="form-label w-100 text-md-center">{{ $t('pppoe_username') }}</label>
             <input
                 id="pppoe-username"
                 v-model="localMonitor.pppoe_username"

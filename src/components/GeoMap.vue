@@ -129,7 +129,13 @@ export default {
         .map((m) => ({
           ...m,
           _theme: getTheme(getStatus(m)),
-        }));
+        }))
+        .sort((a, b) => {
+          const rank = (s) => (s === 0 ? 0 : s === 2 ? 1 : s === 1 ? 2 : 3);
+          const diff = rank(a.status) - rank(b.status);
+          if (diff !== 0) return diff;
+          return String(a.name || "").localeCompare(String(b.name || ""));
+        });
     },
     showList() {
       return this.searchQuery && this.searchQuery.trim().length > 0;
@@ -803,8 +809,15 @@ export default {
 .xnet-custom-popup .leaflet-popup-content-wrapper { padding: 0; overflow: hidden; border-radius: 6px; }
 .xnet-custom-popup .leaflet-popup-content { margin: 0; width: 100% !important; }
 @media (max-width: 768px) {
-    .xnet-custom-popup { width: 280px !important; margin-left: 0 !important; }
-    .xnet-custom-popup .leaflet-popup-content { min-width: unset !important; }
+  .xnet-custom-popup { width: 280px !important; margin-left: 0 !important; }
+  .xnet-custom-popup .leaflet-popup-content { min-width: unset !important; }
+  .leaflet-touch .leaflet-control-zoom a,
+  .leaflet-control-zoom a {
+    width: 44px !important;
+    height: 44px !important;
+    line-height: 44px !important;
+    font-size: 20px !important;
+  }
 }
 
 /* 告警 Marker 脉冲动效 */
@@ -952,6 +965,17 @@ export default {
   .geomap-panel-title {
     font-size: 13px !important;
     color: rgba(255,255,255,0.7) !important;
+  }
+
+  #geomap-alert-filter-btn {
+    min-height: 44px !important;
+    padding: 0 12px !important;
+    font-size: 12px !important;
+  }
+
+  #geomap-drag-edit-btn {
+    width: 44px !important;
+    height: 44px !important;
   }
 
   /* 搜索框字号 16px，阻止 iOS Safari 自动缩放页面 */

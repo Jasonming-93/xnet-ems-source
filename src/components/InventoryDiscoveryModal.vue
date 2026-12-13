@@ -160,8 +160,106 @@
                     {{ $t("Loading inventory...") }}
                 </div>
 
-                <!-- Table -->
-                <div v-else class="disc-table-wrap">
+                <!-- Mobile Card List -->
+                <div v-else class="disc-list-container">
+                <div class="d-md-none disc-mobile-cards">
+                    <div
+                        v-for="item in filteredItems"
+                        :key="'disc-card-' + item.id"
+                        class="disc-mobile-card"
+                        :class="{ 'swap-alert-row': item.change_type === 'mac_changed' && item.status === 'pending' }"
+                    >
+                        <div class="d-flex justify-content-between align-items-start gap-2 mb-2">
+                            <div>
+                                <div class="fw-bold font-monospace">{{ item.ip_address }}</div>
+                                <div class="text-muted small">{{ item.region || "—" }}</div>
+                            </div>
+                            <span
+                                v-if="item.change_type === 'mac_changed'"
+                                class="badge bg-warning text-dark"
+                            >
+                                ⚠️ {{ $t("inv_disc_badge_swap") }}
+                            </span>
+                            <span v-else class="badge bg-info text-dark">
+                                {{ $t("inv_disc_badge_new") }}
+                            </span>
+                        </div>
+
+                        <div class="small mb-2">
+                            <div><span class="text-muted">MAC: </span><span class="font-monospace fw-semibold">{{ item.mac_address }}</span></div>
+                            <div v-if="item.change_type === 'mac_changed' && item.previous_mac" class="text-danger font-monospace">
+                                {{ $t("inv_disc_old_mac") }}: {{ item.previous_mac }}
+                            </div>
+                            <div class="text-muted mt-1">
+                                {{ formatTime(item.last_seen_at) }} · {{ $t("inv_disc_seen_times", { count: item.seen_count || 1 }) }}
+                            </div>
+                        </div>
+
+                        <div class="d-flex flex-wrap gap-2">
+                            <template v-if="item.status === 'pending'">
+                                <template v-if="item.change_type === 'mac_changed' && item.previous_asset_id">
+                                    <button
+                                        type="button"
+                                        class="btn btn-warning btn-sm fw-bold flex-fill"
+                                        :disabled="busyId === item.id"
+                                        @click="confirmItem(item, 'replace_mac')"
+                                    >
+                                        <font-awesome-icon icon="check" class="me-1" />
+                                        {{ $t("inv_disc_action_replace_mac") }}
+                                    </button>
+                                    <button
+                                        type="button"
+                                        class="btn btn-outline-success btn-sm flex-fill"
+                                        :disabled="busyId === item.id"
+                                        @click="confirmItem(item, 'create_new')"
+                                    >
+                                        {{ $t("inv_disc_action_create_new") }}
+                                    </button>
+                                </template>
+                                <template v-else>
+                                    <button
+                                        type="button"
+                                        class="btn btn-success btn-sm fw-bold flex-fill"
+                                        :disabled="busyId === item.id"
+                                        @click="confirmItem(item, 'create_new')"
+                                    >
+                                        <font-awesome-icon icon="check" class="me-1" />
+                                        {{ $t("inv_disc_action_confirm") }}
+                                    </button>
+                                </template>
+                                <button
+                                    type="button"
+                                    class="btn btn-outline-secondary btn-sm"
+                                    :disabled="busyId === item.id"
+                                    @click="ignoreItem(item)"
+                                >
+                                    {{ $t("inv_disc_action_ignore") }}
+                                </button>
+                            </template>
+                            <template v-else-if="item.status === 'ignored'">
+                                <button
+                                    type="button"
+                                    class="btn btn-outline-primary btn-sm flex-fill"
+                                    :disabled="busyId === item.id"
+                                    @click="restoreItem(item)"
+                                >
+                                    <font-awesome-icon icon="undo" class="me-1" />
+                                    {{ $t("inv_disc_action_restore") }}
+                                </button>
+                            </template>
+                            <template v-else>
+                                <span class="badge bg-success">{{ $t("inv_disc_status_confirmed") }}</span>
+                            </template>
+                        </div>
+                    </div>
+
+                    <div v-if="filteredItems.length === 0" class="text-center text-muted py-4 small">
+                        {{ $t("inv_disc_empty") }}
+                    </div>
+                </div>
+
+                <!-- Desktop Table -->
+                <div class="d-none d-md-block disc-table-wrap">
                     <table class="table table-sm table-hover align-middle mb-0 disc-table">
                         <thead>
                             <tr>
@@ -292,6 +390,7 @@
                             </tr>
                         </tbody>
                     </table>
+                </div>
                 </div>
             </div>
 
@@ -628,5 +727,45 @@ export default {
 
 .swap-alert-row {
     background: rgba(255, 193, 7, 0.1);
+}
+
+.disc-mobile-cards {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+
+.disc-mobile-card {
+    border: 1px solid rgba(var(--bs-border-color-rgb, 0, 0, 0), 0.15);
+    border-radius: 8px;
+    padding: 12px;
+
+    .dark & {
+        border-color: $dark-border-color;
+    }
+}
+
+@media (max-width: 767.98px) {
+    .modal-backdrop-disc {
+        padding: 0;
+        align-items: flex-end;
+    }
+
+    .modal-box-disc {
+        width: 100vw;
+        max-width: 100vw;
+        height: 100dvh;
+        max-height: 100dvh;
+        border-radius: 0;
+        border: none;
+    }
+
+    .modal-box-footer {
+        padding: 12px 16px calc(12px + env(safe-area-inset-bottom));
+    }
+
+    .region-select {
+        width: 100%;
+    }
 }
 </style>

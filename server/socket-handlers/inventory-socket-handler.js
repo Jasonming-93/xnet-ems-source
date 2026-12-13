@@ -5,6 +5,7 @@ const DiscoveryService = require("../services/DiscoveryService");
 const StatusPageService = require("../services/StatusPageService");
 const GISService = require("../services/GISService");
 const TestDataService = require("../services/TestDataService");
+const MonitoringOverviewService = require("../services/MonitoringOverviewService");
 const StatusPage = require("../model/status_page");
 const { sendHeartbeatList } = require("../client");
 
@@ -13,6 +14,31 @@ const { sendHeartbeatList } = require("../client");
  * Read-only queries + create / bind / unbind / lifecycle mutations
  */
 function inventorySocketHandler(socket, server, io, { checkLogin, startMonitor } = {}) {
+
+    const emitMonitoringOverview = async () => {
+        try {
+            if (!io || !socket.userID) {
+                return;
+            }
+            const overview = await MonitoringOverviewService.getOverview();
+            io.to(socket.userID).emit("xnetMonitoringOverview", overview);
+        } catch (e) {
+            log.debug("inventory", `Monitoring overview broadcast skipped: ${e.message}`);
+        }
+    };
+
+    // ── MONITORING OVERVIEW (undeployed count + stale regions) ──────────────
+    socket.on("getMonitoringOverview", async (callback) => {
+        const respond = typeof callback === "function" ? callback : () => {};
+        try {
+            checkLogin(socket);
+            const overview = await MonitoringOverviewService.getOverview();
+            respond({ ok: true, data: overview });
+        } catch (e) {
+            log.error("inventory", e);
+            respond({ ok: false, msg: e.message });
+        }
+    });
 
     // ── READ ────────────────────────────────────────────────────────────────
     socket.on("listInventoryAssets", async (filters, callback) => {
@@ -73,6 +99,7 @@ function inventorySocketHandler(socket, server, io, { checkLogin, startMonitor }
                 }
             }
             callback({ ok: true, id: bean.id, msg: "Asset created" });
+            emitMonitoringOverview();
         } catch (e) {
             log.error("inventory", e);
             callback({ ok: false, msg: e.message });
@@ -130,6 +157,7 @@ function inventorySocketHandler(socket, server, io, { checkLogin, startMonitor }
                 }
             }
             callback({ ok: true, id: bean.id });
+            emitMonitoringOverview();
         } catch (e) {
             log.error("inventory", e);
             callback({ ok: false, msg: e.message });
@@ -156,6 +184,7 @@ function inventorySocketHandler(socket, server, io, { checkLogin, startMonitor }
             }
 
             callback({ ok: true });
+            emitMonitoringOverview();
         } catch (e) {
             log.error("inventory", e);
             callback({ ok: false, msg: e.message });
@@ -213,6 +242,7 @@ function inventorySocketHandler(socket, server, io, { checkLogin, startMonitor }
             }
 
             callback({ ok: true, msg: "Asset bound to monitor" });
+            emitMonitoringOverview();
         } catch (e) {
             log.error("inventory", e);
             callback({ ok: false, msg: e.message });
@@ -242,6 +272,7 @@ function inventorySocketHandler(socket, server, io, { checkLogin, startMonitor }
             }
 
             callback({ ok: true, msg: "Monitor unbound from asset. Asset and GIS coordinates are preserved." });
+            emitMonitoringOverview();
         } catch (e) {
             log.error("inventory", e);
             callback({ ok: false, msg: e.message });
@@ -283,6 +314,7 @@ function inventorySocketHandler(socket, server, io, { checkLogin, startMonitor }
             }
 
             callback({ ok: true, msg: `Lifecycle changed to '${lifecycle_state}'` });
+            emitMonitoringOverview();
         } catch (e) {
             log.error("inventory", e);
             callback({ ok: false, msg: e.message });
@@ -307,6 +339,9 @@ function inventorySocketHandler(socket, server, io, { checkLogin, startMonitor }
                 ip: socket.handshake?.address || null,
             });
             respond({ ok: true, data: result });
+            if (!dryRun) {
+                emitMonitoringOverview();
+            }
         } catch (e) {
             log.error("inventory", e);
             respond({ ok: false, msg: e.message });
@@ -341,6 +376,7 @@ function inventorySocketHandler(socket, server, io, { checkLogin, startMonitor }
                 socket.handshake?.address || null
             );
             respond({ ok: true, data: result });
+            emitMonitoringOverview();
         } catch (e) {
             log.error("discovery", e);
             respond({ ok: false, msg: e.message });
@@ -356,6 +392,7 @@ function inventorySocketHandler(socket, server, io, { checkLogin, startMonitor }
             }
             await DiscoveryService.ignoreDiscovery(id, String(socket.userID));
             respond({ ok: true });
+            emitMonitoringOverview();
         } catch (e) {
             log.error("discovery", e);
             respond({ ok: false, msg: e.message });
@@ -371,6 +408,7 @@ function inventorySocketHandler(socket, server, io, { checkLogin, startMonitor }
             }
             await DiscoveryService.restoreDiscovery(id, String(socket.userID));
             respond({ ok: true });
+            emitMonitoringOverview();
         } catch (e) {
             log.error("discovery", e);
             respond({ ok: false, msg: e.message });
@@ -421,6 +459,7 @@ function inventorySocketHandler(socket, server, io, { checkLogin, startMonitor }
             }
             await StatusPage.sendStatusPageList(io, socket);
             respond({ ok: true, data: result });
+            emitMonitoringOverview();
         } catch (e) {
             log.error("test-data", e);
             respond({ ok: false, msg: e.message });
@@ -441,6 +480,7 @@ function inventorySocketHandler(socket, server, io, { checkLogin, startMonitor }
             }
             await StatusPage.sendStatusPageList(io, socket);
             respond({ ok: true, data: result });
+            emitMonitoringOverview();
         } catch (e) {
             log.error("test-data", e);
             respond({ ok: false, msg: e.message });

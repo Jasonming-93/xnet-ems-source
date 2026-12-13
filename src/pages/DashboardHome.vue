@@ -6,34 +6,83 @@
             </h1>
 
             <div class="shadow-box big-padding text-center mb-3">
-                <div class="row">
-                    <div class="col">
-                        <h3>{{ $t("Up") }}</h3>
+                <div class="row quick-stats-row g-2">
+                    <div class="col stat-col">
+                        <h3 class="stat-title">{{ $t("Up") }}</h3>
                         <span class="num" :class="$root.stats.up === 0 && 'text-secondary'">
                             {{ $root.stats.up }}
                         </span>
                     </div>
-                    <div class="col">
-                        <h3>{{ $t("Down") }}</h3>
+                    <div class="col stat-col">
+                        <h3 class="stat-title">{{ $t("Down") }}</h3>
                         <span class="num" :class="$root.stats.down > 0 ? 'text-danger' : 'text-secondary'">
                             {{ $root.stats.down }}
                         </span>
                     </div>
-                    <div class="col">
-                        <h3>{{ $t("Maintenance") }}</h3>
+                    <div class="col stat-col">
+                        <h3 class="stat-title">{{ $t("Maintenance") }}</h3>
                         <span class="num" :class="$root.stats.maintenance > 0 ? 'text-maintenance' : 'text-secondary'">
                             {{ $root.stats.maintenance }}
                         </span>
                     </div>
-                    <div class="col">
-                        <h3>{{ $t("pending") }}</h3>
+                    <div class="col stat-col">
+                        <h3 class="stat-title">{{ $t("pending") }}</h3>
                         <span class="num text-secondary">{{ $root.stats.unknown }}</span>
                     </div>
-                    <div class="col">
-                        <h3>{{ $t("pauseDashboardHome") }}</h3>
+                    <div class="col stat-col">
+                        <h3 class="stat-title">{{ $t("pauseDashboardHome") }}</h3>
                         <span class="num text-secondary">{{ $root.stats.pause }}</span>
                     </div>
                 </div>
+            </div>
+
+            <!-- X-NET Whole-Region Silent Reporting Alert -->
+            <div
+                v-if="staleRegions.length > 0"
+                class="alert alert-danger xnet-stale-banner mb-3"
+                role="alert"
+            >
+                <div class="d-flex align-items-start gap-2">
+                    <font-awesome-icon icon="exclamation-triangle" class="mt-1 flex-shrink-0" />
+                    <div class="flex-fill">
+                        <div class="fw-bold">
+                            {{ $t("xnet_stale_region_title") }} ({{ staleRegions.length }})
+                        </div>
+                        <div class="small mb-2">
+                            {{ $t("xnet_stale_region_desc", { minutes: staleThresholdMinutes }) }}
+                        </div>
+                        <div class="d-flex flex-wrap gap-2">
+                            <router-link
+                                v-for="item in staleRegions"
+                                :key="item.region"
+                                :to="{ path: '/inventory', query: { region: item.region } }"
+                                class="badge bg-danger text-white text-decoration-none xnet-stale-pill"
+                            >
+                                <font-awesome-icon icon="clock" class="me-1" />
+                                {{ $t("xnet_stale_region_item", { region: item.region, minutes: item.staleMinutes, count: item.deviceCount }) }}
+                            </router-link>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- X-NET Undeployed Inventory Quick Notice -->
+            <div
+                v-if="undeployedCount > 0"
+                class="shadow-box xnet-undeployed-bar mb-3 d-flex align-items-center justify-content-between flex-wrap gap-2"
+            >
+                <div class="d-flex align-items-center gap-2">
+                    <font-awesome-icon icon="box" class="text-warning" />
+                    <span class="fw-semibold small">
+                        {{ $t("xnet_undeployed_banner", { count: undeployedCount }) }}
+                    </span>
+                </div>
+                <router-link
+                    :to="{ path: '/inventory', query: { filter: 'stock' } }"
+                    class="btn btn-sm btn-outline-primary"
+                >
+                    {{ $t("xnet_go_deploy") }} →
+                </router-link>
             </div>
 
             <div class="shadow-box table-shadow-box table-wrapper">
@@ -77,7 +126,7 @@
                                 </router-link>
                             </td>
                             <td><Status :status="beat.status" /></td>
-                            <td :class="{ 'border-0': !beat.msg }"><Datetime :value="beat.time" /></td>
+                            <td class="datetime-col" :class="{ 'border-0': !beat.msg }"><Datetime :value="beat.time" /></td>
                             <td class="border-0">{{ beat.msg }}</td>
                         </tr>
 
@@ -151,6 +200,15 @@ export default {
         },
         tableColumnCount() {
             return this.showGroupColumn ? 5 : 4;
+        },
+        staleRegions() {
+            return this.$root.xnetMonitoringOverview?.staleRegions || [];
+        },
+        staleThresholdMinutes() {
+            return Number(this.$root.xnetMonitoringOverview?.thresholdMinutes || 11);
+        },
+        undeployedCount() {
+            return Number(this.$root.xnetMonitoringOverview?.undeployedCount || 0);
         },
     },
     watch: {
@@ -346,5 +404,54 @@ table {
 
 .table-wrapper {
     overflow-x: auto;
+}
+
+.stat-title {
+    white-space: nowrap;
+}
+
+.datetime-col {
+    white-space: nowrap;
+}
+
+.xnet-stale-banner {
+    border-radius: 10px;
+}
+
+.xnet-stale-pill {
+    padding: 6px 10px;
+    font-size: 12px;
+    font-weight: 600;
+    border-radius: 999px;
+}
+
+.xnet-undeployed-bar {
+    padding: 12px 16px !important;
+}
+
+@media (max-width: 767.98px) {
+    .quick-stats-row {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 10px;
+    }
+
+    .quick-stats-row .stat-col {
+        width: 100%;
+        padding: 4px 2px;
+    }
+
+    .stat-title {
+        font-size: 14px;
+        margin-bottom: 4px;
+    }
+
+    .num {
+        font-size: 24px;
+    }
+
+    .datetime-col {
+        white-space: normal;
+    }
 }
 </style>

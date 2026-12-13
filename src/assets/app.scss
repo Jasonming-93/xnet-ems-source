@@ -12,6 +12,15 @@ body, #app {
     font-family: $ems-font-family-sans;
 }
 
+body {
+    overflow-x: clip;
+}
+
+.form-select {
+    -webkit-appearance: none;
+    appearance: none;
+}
+
 // Form elements and buttons must explicitly inherit the unified font-family
 input, select, textarea, button, .form-control, .form-select, .btn {
     font-family: $ems-font-family-sans;
@@ -668,6 +677,105 @@ $shadow-box-padding: 20px;
 @media (max-width: 550px) {
     .toast-container {
         margin-bottom: 126px !important;
+    }
+}
+
+// ── X-NET Mobile & Touch Ergonomics (incremental, mobile viewport only) ──
+@media (max-width: 767.98px) {
+    // Keep sticky save/action bars visible above mobile .bottom-nav (60px)
+    .fixed-bottom-bar {
+        bottom: calc(60px + env(safe-area-inset-bottom));
+        z-index: 950;
+        background-color: rgba(255, 255, 255, 0.96);
+        border-top: 1px solid rgba(0, 0, 0, 0.08);
+        box-shadow: 0 -4px 16px rgba(0, 0, 0, 0.08);
+        display: flex;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: 8px;
+
+        .dark & {
+            background-color: rgba($dark-header-bg, 0.96);
+            border-top-color: $dark-border-color;
+            box-shadow: 0 -4px 16px rgba(0, 0, 0, 0.45);
+        }
+    }
+
+    // Prevent alert toast stacks from blocking bottom-nav ("Settings") or full viewport
+    .Vue-Toastification__container.bottom-right,
+    .Vue-Toastification__container.bottom-center,
+    .Vue-Toastification__container.bottom-left {
+        bottom: calc(70px + env(safe-area-inset-bottom)) !important;
+        margin-bottom: 0 !important;
+        max-height: 30vh;
+        overflow-y: auto;
+        pointer-events: none;
+        padding: 4px 8px !important;
+    }
+
+    .Vue-Toastification__container .Vue-Toastification__toast {
+        pointer-events: auto;
+        min-height: 44px;
+        margin-bottom: 6px;
+    }
+
+    // Minimum 44x44px touch targets on mobile without altering desktop density
+    .btn:not(.xnet-badge-btn) {
+        min-height: 44px;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 5px;
+    }
+
+    .btn-close {
+        min-width: 44px;
+        min-height: 44px;
+        padding: 12px;
+    }
+
+    .form-control,
+    .form-select {
+        min-height: 44px;
+        font-size: 16px;
+    }
+
+    .input-group-text {
+        min-height: 44px;
+    }
+
+    .page-link {
+        min-width: 44px;
+        min-height: 44px;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+    }
+
+    .dropdown-item {
+        min-height: 44px;
+        display: flex;
+        align-items: center;
+    }
+
+    .form-check {
+        min-height: 44px;
+        display: flex;
+        align-items: center;
+        gap: 8px;
+    }
+
+    .form-check-input {
+        width: 22px;
+        height: 22px;
+        margin-top: 0;
+        flex-shrink: 0;
+    }
+
+    .nav-tabs .nav-link {
+        min-height: 44px;
+        display: inline-flex;
+        align-items: center;
     }
 }
 

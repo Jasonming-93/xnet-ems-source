@@ -46,9 +46,22 @@
                     </router-link>
                 </li>
                 <li v-if="$root.loggedIn" class="nav-item me-2">
-                    <router-link to="/inventory" class="nav-link">
+                    <router-link to="/topology" class="nav-link">
+                        <font-awesome-icon icon="map-marked-alt" />
+                        {{ $t('Map') }}
+                    </router-link>
+                </li>
+                <li v-if="$root.loggedIn" class="nav-item me-2">
+                    <router-link to="/inventory" class="nav-link d-inline-flex align-items-center gap-1">
                         <font-awesome-icon icon="box" />
-                        {{ $t('Inventory') }}
+                        <span>{{ $t('Inventory') }}</span>
+                        <span
+                            v-if="undeployedBadgeText"
+                            class="xnet-nav-badge"
+                            :title="$t('xnet_undeployed_banner', { count: undeployedCount })"
+                        >
+                            {{ undeployedBadgeText }}
+                        </span>
                     </router-link>
                 </li>
                 <li v-if="$root.loggedIn" class="nav-item">
@@ -137,31 +150,40 @@
         </main>
 
         <!-- Mobile Only -->
-        <div v-if="$root.isMobile" style="width: 100%; height: calc(60px + env(safe-area-inset-bottom))" />
-        <nav v-if="$root.isMobile && $root.loggedIn" class="bottom-nav">
+        <div v-if="$root.isMobile" style="width: 100%; height: calc(64px + env(safe-area-inset-bottom))" />
+        <nav v-if="$root.isMobile && $root.loggedIn" class="bottom-nav" aria-label="Mobile Navigation">
             <router-link to="/dashboard" class="nav-link">
-                <div><font-awesome-icon icon="tachometer-alt" /></div>
-                {{ $t("Home") }}
+                <div class="bottom-nav-icon"><font-awesome-icon icon="tachometer-alt" /></div>
+                <span class="bottom-nav-label">{{ $t("Home") }}</span>
             </router-link>
 
             <router-link to="/list" class="nav-link">
-                <div><font-awesome-icon icon="list" /></div>
-                {{ $t("List") }}
+                <div class="bottom-nav-icon"><font-awesome-icon icon="list" /></div>
+                <span class="bottom-nav-label">{{ $t("List") }}</span>
             </router-link>
 
             <router-link to="/inventory" class="nav-link">
-                <div><font-awesome-icon icon="box" /></div>
-                {{ $t('Inventory') }}
+                <div class="bottom-nav-icon">
+                    <font-awesome-icon icon="box" />
+                    <span
+                        v-if="undeployedBadgeText"
+                        class="xnet-nav-badge xnet-nav-badge-mobile"
+                        :title="$t('xnet_undeployed_banner', { count: undeployedCount })"
+                    >
+                        {{ undeployedBadgeText }}
+                    </span>
+                </div>
+                <span class="bottom-nav-label">{{ $t('Inventory') }}</span>
             </router-link>
 
             <router-link to="/add" class="nav-link">
-                <div><font-awesome-icon icon="plus" /></div>
-                {{ $t("Add") }}
+                <div class="bottom-nav-icon"><font-awesome-icon icon="plus" /></div>
+                <span class="bottom-nav-label">{{ $t("Add") }}</span>
             </router-link>
 
-            <router-link to="/settings" class="nav-link">
-                <div><font-awesome-icon icon="cog" /></div>
-                {{ $t("Settings") }}
+            <router-link to="/settings" class="nav-link" :class="{ active: $route.path.startsWith('/settings') }">
+                <div class="bottom-nav-icon"><font-awesome-icon icon="cog" /></div>
+                <span class="bottom-nav-label">{{ $t("Settings") }}</span>
             </router-link>
         </nav>
 
@@ -210,6 +232,17 @@ export default {
             } else {
                 return false;
             }
+        },
+
+        undeployedCount() {
+            return Number(this.$root.xnetMonitoringOverview?.undeployedCount || 0);
+        },
+
+        undeployedBadgeText() {
+            if (this.undeployedCount <= 0) {
+                return "";
+            }
+            return this.undeployedCount > 99 ? "99+" : String(this.undeployedCount);
         },
     },
 
@@ -271,31 +304,54 @@ export default {
     }
 }
 
+.xnet-nav-badge {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 18px;
+    height: 18px;
+    padding: 0 5px;
+    border-radius: 999px;
+    background-color: #f59e0b;
+    color: #111827;
+    font-size: 11px;
+    font-weight: 700;
+    line-height: 1;
+}
+
 .bottom-nav {
-    z-index: 1000;
+    z-index: 1040;
     position: fixed;
     bottom: 0;
-    height: calc(60px + env(safe-area-inset-bottom));
+    min-height: calc(60px + env(safe-area-inset-bottom));
     width: 100%;
     left: 0;
+    right: 0;
     background-color: #fff;
+    border-top: 1px solid rgba(0, 0, 0, 0.08);
     box-shadow:
-        0 15px 47px 0 rgba(0, 0, 0, 0.05),
-        0 5px 14px 0 rgba(0, 0, 0, 0.05);
-    text-align: center;
-    white-space: nowrap;
-    padding: 0 10px env(safe-area-inset-bottom);
+        0 -4px 16px rgba(0, 0, 0, 0.06);
+    display: flex;
+    align-items: stretch;
+    justify-content: space-around;
+    padding: 0 4px env(safe-area-inset-bottom);
 
     a {
-        text-align: center;
-        width: 20%;
-        display: inline-block;
-        height: 100%;
-        padding: 8px 10px 0;
-        font-size: 13px;
-        color: #c1c1c1;
-        overflow: hidden;
+        flex: 1 1 0;
+        min-width: 0;
+        min-height: 56px;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 2px;
+        padding: 6px 2px;
+        font-size: 11.5px;
+        line-height: 1.15;
+        color: #7c8594;
         text-decoration: none;
+        touch-action: manipulation;
+        -webkit-tap-highlight-color: transparent;
 
         &.router-link-exact-active,
         &.active {
@@ -303,8 +359,30 @@ export default {
             font-weight: bold;
         }
 
-        div {
-            font-size: 20px;
+        .bottom-nav-icon {
+            position: relative;
+            font-size: 19px;
+            line-height: 1;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        .bottom-nav-label {
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            max-width: 100%;
+        }
+
+        .xnet-nav-badge-mobile {
+            position: absolute;
+            top: -6px;
+            right: -14px;
+            min-width: 16px;
+            height: 16px;
+            padding: 0 4px;
+            font-size: 10px;
         }
     }
 }
@@ -417,6 +495,7 @@ main {
 
     .bottom-nav {
         background-color: $dark-bg;
+        border-top-color: $dark-border-color;
     }
 }
 
@@ -426,9 +505,11 @@ main {
     bottom: 1em;
     font-size: 1.2em;
     padding: 9px 15px;
+    min-width: 44px;
+    min-height: 44px;
     width: 48px;
     box-shadow: 2px 2px 30px rgba(0, 0, 0, 0.2);
-    z-index: 100;
+    z-index: 10000;
 
     .dark & {
         box-shadow: 2px 2px 30px rgba(0, 0, 0, 0.5);
@@ -437,7 +518,8 @@ main {
 
 @media (max-width: 770px) {
     .clear-all-toast-btn {
-        bottom: 72px;
+        bottom: calc(74px + env(safe-area-inset-bottom));
+        right: 12px;
     }
 }
 </style>

@@ -2,15 +2,15 @@
     <div class="inventory-center container-fluid pt-3">
 
         <!-- ── Page Header ──────────────────────────────────────────────────── -->
-        <div class="d-flex justify-content-between align-items-center mb-3">
+        <div class="inv-header d-flex flex-column flex-md-row justify-content-between align-items-stretch align-items-md-center gap-2 mb-3">
             <div>
-                <h1 class="h4 mb-0 fw-bold">
+                <h1 class="h4 mb-0 fw-bold text-nowrap">
                     <font-awesome-icon icon="box" class="me-2 text-primary" />
                     {{ $t('Inventory Center') }}
                 </h1>
                 <div class="text-muted small mt-1">{{ $t('Pre-configured Monitor Pool — devices staged for deployment') }}</div>
             </div>
-            <div class="d-flex align-items-center gap-2 flex-wrap">
+            <div class="inv-header-actions d-flex align-items-center gap-2 flex-wrap">
                 <button
                     type="button"
                     class="btn btn-sm"
@@ -52,6 +52,37 @@
                 <button type="button" class="btn btn-primary btn-sm" @click="openQuickAdd">
                     <font-awesome-icon icon="plus" /> {{ $t('Register Device') }}
                 </button>
+            </div>
+        </div>
+
+        <!-- ── Whole-Region Silent Reporting Alert ──────────────────────────── -->
+        <div
+            v-if="staleRegions.length > 0"
+            class="alert alert-danger inv-stale-banner mb-3"
+            role="alert"
+        >
+            <div class="d-flex align-items-start gap-2">
+                <font-awesome-icon icon="exclamation-triangle" class="mt-1 flex-shrink-0" />
+                <div class="flex-fill">
+                    <div class="fw-bold">
+                        {{ $t('xnet_stale_region_title') }} ({{ staleRegions.length }})
+                    </div>
+                    <div class="small mb-2">
+                        {{ $t('xnet_stale_region_desc', { minutes: 11 }) }}
+                    </div>
+                    <div class="d-flex flex-wrap gap-2">
+                        <button
+                            v-for="item in staleRegions"
+                            :key="item.region"
+                            type="button"
+                            class="btn btn-danger btn-sm xnet-stale-region-btn"
+                            @click="selectRegionByName(item.region)"
+                        >
+                            <font-awesome-icon icon="clock" class="me-1" />
+                            {{ $t('xnet_stale_region_item', { region: item.region, minutes: item.staleMinutes, count: item.deviceCount }) }}
+                        </button>
+                    </div>
+                </div>
             </div>
         </div>
 
@@ -172,9 +203,9 @@ v-model="quickAdd.mac_address" type="text" class="form-control form-control-sm f
         </div>
 
         <!-- ── Toolbar ──────────────────────────────────────────────────────── -->
-        <div class="d-flex justify-content-between align-items-center mb-2 flex-wrap gap-2">
+        <div class="inv-toolbar d-flex flex-column flex-md-row justify-content-between align-items-stretch align-items-md-center mb-2 flex-wrap gap-2">
             <!-- Three-state filter -->
-            <div class="btn-group btn-group-sm" role="group">
+            <div class="btn-group btn-group-sm inv-filter-pills" role="group">
                 <input id="f-all" v-model="filterState" type="radio" class="btn-check" value="" autocomplete="off">
                 <label class="btn btn-outline-normal" for="f-all">{{ $t('All') }} ({{ countAll }})</label>
 
@@ -210,25 +241,148 @@ ref="searchInput" v-model="searchQuery" type="text" class="form-control search-i
         </div>
         </div> <!-- End Top shadow-box -->
 
-        <!-- ── Table ──────────────────────────────────────────────────────── -->
-        <div class="shadow-box table-shadow-box table-wrapper">
+        <!-- ── Table (Desktop) & Cards (Mobile) ───────────────────────────── -->
+        <div class="shadow-box table-shadow-box table-wrapper inv-list-box">
         <div v-if="loading" class="text-center py-5 text-muted">
             <div class="spinner-border spinner-border-sm me-2" role="status"></div> {{ $t('Loading inventory...') }}
         </div>
         <div v-else-if="error" class="alert alert-danger py-2 small">{{ error }}</div>
-        <div v-else class="table-responsive">
+        <template v-else>
+        <!-- Mobile Card List -->
+        <div class="d-md-none inv-mobile-cards">
+            <div
+                v-for="asset in filteredAssets"
+                :key="'card-' + asset.id"
+                class="inv-mobile-card"
+                :class="{
+                    'just-deployed-highlight': asset.id === justDeployedId,
+                    'is-offline': getStatusDotClass(asset) === 'dot-down',
+                }"
+            >
+                <div class="inv-card-header">
+                    <div class="d-flex align-items-center gap-2 min-w-0">
+                        <span class="status-dot flex-shrink-0" :class="getStatusDotClass(asset)"></span>
+                        <div class="min-w-0">
+                            <div class="fw-bold text-truncate">{{ getFriendlyName(asset) || '—' }}</div>
+                            <div class="text-muted small text-truncate">
+                                {{ getPhysicalRole(asset) || '—' }}
+                                <span v-if="getPppoeMetaLine(asset)"> · {{ getPppoeMetaLine(asset) }}</span>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="flex-shrink-0">
+                        <router-link
+                            v-if="asset.lifecycle_state === 'deployed' && asset.current_monitor_id"
+                            :to="`/dashboard/${asset.current_monitor_id}`"
+                            class="badge text-decoration-none"
+                            :class="{
+                                'bg-success': getStatusDotClass(asset) === 'dot-up',
+                                'bg-danger': getStatusDotClass(asset) === 'dot-down',
+                                'bg-warning text-dark': getStatusDotClass(asset) === 'dot-pending',
+                            }"
+                        >
+                            {{ getStatusDotTitle(asset) }}
+                        </router-link>
+                        <span v-else class="badge bg-secondary">{{ getStatusDotTitle(asset) }}</span>
+                    </div>
+                </div>
+
+                <div class="inv-card-meta">
+                    <div v-if="getAssetRegion(asset)" class="inv-card-row">
+                        <span class="inv-card-label">{{ $t('Region') }}</span>
+                        <span class="region-badge">{{ getAssetRegion(asset) }}</span>
+                    </div>
+                    <div v-if="getDiscoveryLastSeenMeta(asset)" class="inv-card-row">
+                        <span class="inv-card-label">{{ $t('xnet_last_report') }}</span>
+                        <span
+                            class="xnet-seen-pill"
+                            :class="getDiscoveryLastSeenMeta(asset).isAlert ? 'is-alert' : 'is-fresh'"
+                            :title="getDiscoveryLastSeenMeta(asset).raw"
+                        >
+                            <font-awesome-icon icon="clock" class="me-1" />
+                            {{ getDiscoveryLastSeenMeta(asset).label }}
+                        </span>
+                    </div>
+                    <div v-if="asset.mac_address || _parseConfig(asset).pppoe_caller_id" class="inv-card-row">
+                        <span class="inv-card-label">MAC</span>
+                        <span class="font-monospace small">{{ asset.mac_address || _parseConfig(asset).pppoe_caller_id }}</span>
+                    </div>
+                    <div v-if="asset.serial_number" class="inv-card-row">
+                        <span class="inv-card-label">SN</span>
+                        <span class="font-monospace small">{{ asset.serial_number }}</span>
+                    </div>
+                    <div v-if="getHostname(asset)" class="inv-card-row">
+                        <span class="inv-card-label">{{ $t('Extranet IP') }}</span>
+                        <span class="small text-truncate">{{ getHostname(asset).replace(/^https?:\/\//i, '') }}</span>
+                    </div>
+                    <div v-if="getAssetTags(asset).length > 0" class="inv-card-row">
+                        <span class="inv-card-label">{{ $t('Tags') }}</span>
+                        <div class="d-flex flex-wrap gap-1">
+                            <Tag
+                                v-for="tagItem in getAssetTags(asset)"
+                                :key="tagItem.id ?? tagItem.name"
+                                :item="tagItem"
+                                size="sm"
+                            />
+                        </div>
+                    </div>
+                </div>
+
+                <div class="inv-card-actions">
+                    <button
+                        v-if="['inventory', 'staging'].includes(asset.lifecycle_state)"
+                        type="button"
+                        class="btn btn-success btn-sm fw-bold flex-fill"
+                        @click="deployAsset(asset)"
+                    >
+                        {{ $t('Deploy') }} →
+                    </button>
+                    <button
+                        v-else-if="asset.lifecycle_state === 'deployed'"
+                        type="button"
+                        class="btn btn-outline-secondary btn-sm flex-fill"
+                        @click="unbindAsset(asset)"
+                    >
+                        {{ $t('Unbind') }}
+                    </button>
+                    <button
+                        type="button"
+                        class="btn btn-outline-primary btn-sm"
+                        :title="$t('Edit')"
+                        @click="openEditModal(asset)"
+                    >
+                        <font-awesome-icon icon="edit" /> {{ $t('Edit') }}
+                    </button>
+                    <button
+                        type="button"
+                        class="btn btn-outline-danger btn-sm"
+                        :title="$t('Delete')"
+                        @click="confirmDeleteAsset(asset)"
+                    >
+                        <font-awesome-icon icon="trash" />
+                    </button>
+                </div>
+            </div>
+
+            <div v-if="filteredAssets.length === 0" class="text-center py-5 text-muted small">
+                {{ $t('No assets matching the criteria.') }}
+            </div>
+        </div>
+
+        <!-- Desktop Table -->
+        <div class="d-none d-md-block table-responsive">
             <table class="table table-sm table-hover align-middle inv-table mb-0">
                 <thead>
                     <tr>
-                        <th style="width: 24px;"></th>
+                        <th style="width: 22px;"></th>
                         <th>{{ $t('Intranet IP') }}/{{ $t('Role') }}</th>
-                        <th>{{ $t('Extranet IP') }}</th>
-                        <th>MAC</th>
-                        <th>SN</th>
+                        <th class="inv-col-host">{{ $t('Extranet IP') }}</th>
+                        <th class="inv-col-mac">MAC</th>
+                        <th class="inv-col-sn">SN</th>
                         <th>{{ $t('Region') }}</th>
                         <th>{{ $t('Tags') }}</th>
                         <th>{{ $t('Device Status') }}</th>
-                        <th class="text-end pe-3">{{ $t('Action') }}</th>
+                        <th class="text-end pe-2 inv-col-actions">{{ $t('Action') }}</th>
                     </tr>
                 </thead>
                 <tbody>
@@ -245,7 +399,7 @@ class="status-dot" :class="getStatusDotClass(asset)"
 
                         <!-- Intranet IP / Physical Role -->
                         <td>
-                            <div class="fw-bold" style="font-size: 13.5px;">
+                            <div class="fw-bold" style="font-size: 13px;">
                                 {{ getFriendlyName(asset) || '—' }}
                             </div>
                             <div class="text-muted small mt-1" style="font-size: 11px;">
@@ -256,7 +410,7 @@ class="status-dot" :class="getStatusDotClass(asset)"
 
                         <!-- Hostname / URL -->
                         <td
-class="small text-truncate" style="max-width: 180px;"
+class="small text-truncate inv-col-host"
                                  :title="getHostname(asset)">
                             <a
 v-if="getHostname(asset)"
@@ -270,12 +424,12 @@ v-if="getHostname(asset)"
                         </td>
 
                         <!-- Name / MAC -->
-                        <td class="text-muted small">
+                        <td class="text-muted small font-monospace text-truncate inv-col-mac" :title="asset.mac_address || _parseConfig(asset).pppoe_caller_id || ''">
                             {{ asset.mac_address || _parseConfig(asset).pppoe_caller_id || '—' }}
                         </td>
 
                         <!-- Serial Number (SN) -->
-                        <td class="text-muted small font-monospace">
+                        <td class="text-muted small font-monospace text-truncate inv-col-sn" :title="asset.serial_number || ''">
                             {{ asset.serial_number || '—' }}
                         </td>
 
@@ -307,7 +461,7 @@ v-if="getHostname(asset)"
                                 <template v-if="asset.lifecycle_state === 'deployed' && asset.current_monitor_id">
                                     <router-link
 :to="`/dashboard/${asset.current_monitor_id}`"
-                                                 class="text-decoration-none small fw-bold"
+                                                 class="text-decoration-none small fw-bold text-nowrap"
                                                  :class="{
                                                      'text-success': getStatusDotClass(asset) === 'dot-up',
                                                      'text-danger': getStatusDotClass(asset) === 'dot-down',
@@ -317,46 +471,49 @@ v-if="getHostname(asset)"
                                     </router-link>
                                 </template>
                                 <template v-else>
-                                    <span class="small text-muted">{{ getStatusDotTitle(asset) }}</span>
+                                    <span class="small text-muted text-nowrap">{{ getStatusDotTitle(asset) }}</span>
                                 </template>
                             </div>
                             <div
-                                v-if="getDiscoveryLastSeen(asset)"
-                                class="text-muted"
-                                style="font-size: 11px;"
-                                :title="$t('inv_disc_last_seen_tip')"
+                                v-if="getDiscoveryLastSeenMeta(asset)"
+                                class="mt-1"
+                                :title="`${$t('inv_disc_last_seen_tip')}: ${getDiscoveryLastSeenMeta(asset).raw}`"
                             >
-                                <span :class="isDiscoveryOnline(asset) ? 'text-success' : 'text-secondary'">●</span>
-                                {{ getDiscoveryLastSeen(asset) }}
+                                <span
+                                    class="xnet-seen-pill"
+                                    :class="getDiscoveryLastSeenMeta(asset).isAlert ? 'is-alert' : 'is-fresh'"
+                                >
+                                    <font-awesome-icon icon="clock" class="me-1" />{{ getDiscoveryLastSeenMeta(asset).label }}
+                                </span>
                             </div>
                         </td>
 
                         <!-- Action -->
-                        <td class="text-end pe-3">
-                            <div class="d-flex justify-content-end align-items-center gap-1">
+                        <td class="text-end pe-2 inv-col-actions">
+                            <div class="d-flex justify-content-end align-items-center gap-1 flex-nowrap">
                                 <!-- Deploy / Unbind -->
                                 <button
 v-if="['inventory', 'staging'].includes(asset.lifecycle_state)"
-                                        class="btn btn-success btn-sm px-3 fw-bold"
+                                        class="btn btn-success btn-sm px-2 fw-bold text-nowrap"
                                         @click="deployAsset(asset)">
                                     {{ $t('Deploy') }} →
                                 </button>
                                 <button
 v-else-if="asset.lifecycle_state === 'deployed'"
-                                        class="btn btn-outline-secondary btn-sm"
+                                        class="btn btn-outline-secondary btn-sm px-2 text-nowrap"
                                         @click="unbindAsset(asset)">
                                     {{ $t('Unbind') }}
                                 </button>
                                 <!-- Edit -->
                                 <button
-class="btn btn-outline-primary btn-sm"
+class="btn btn-outline-primary btn-sm px-2"
                                         :title="$t('Edit')"
                                         @click="openEditModal(asset)">
                                     <font-awesome-icon icon="edit" />
                                 </button>
                                 <!-- Delete -->
                                 <button
-class="btn btn-outline-danger btn-sm"
+class="btn btn-outline-danger btn-sm px-2"
                                         :title="$t('Delete')"
                                         @click="confirmDeleteAsset(asset)">
                                     <font-awesome-icon icon="trash" />
@@ -373,11 +530,18 @@ class="btn btn-outline-danger btn-sm"
                 </tbody>
             </table>
         </div>
+        </template>
         </div>
     </div>
 
     <!-- ── Edit Modal ────────────────────────────────────────────────────── -->
-    <div v-if="editModal.show" class="modal-backdrop-inv" @click.self="closeEditModal">
+    <div
+        v-if="editModal.show"
+        class="modal-backdrop-inv"
+        role="dialog"
+        aria-modal="true"
+        @click.self="closeEditModal"
+    >
         <div class="modal-box-inv shadow-lg">
             <div class="modal-box-header d-flex justify-content-between align-items-center">
                 <span class="fw-bold">✏️ {{ $t('Edit') }} — {{ editModal.data.friendly_name }}</span>
@@ -503,6 +667,11 @@ import Tag from "../components/Tag.vue";
 import GeoLocationForm from "../components/GeoLocationForm.vue";
 import InventoryCsvImportModal from "../components/InventoryCsvImportModal.vue";
 import InventoryDiscoveryModal from "../components/InventoryDiscoveryModal.vue";
+import {
+    getAssetSortPriority,
+    formatRelativeReportTime,
+    computeStaleRegionsFromAssets,
+} from "../utils/monitoringHelpers.js";
 
 export default {
     name: "InventoryCenter",
@@ -614,7 +783,23 @@ export default {
                 list = list.filter(a => this._matchesRegionFilter(a, this.filterGroup));
             }
 
-            return list;
+            // ─ Offline-first ordering (deployed DOWN -> PENDING -> in-stock -> UP)
+            const hbList = this.$root.lastHeartbeatList || {};
+            return [...list].sort((a, b) => {
+                const pDiff = getAssetSortPriority(a, hbList) - getAssetSortPriority(b, hbList);
+                if (pDiff !== 0) {
+                    return pDiff;
+                }
+                return this.getFriendlyName(a).localeCompare(this.getFriendlyName(b));
+            });
+        },
+
+        staleRegions() {
+            const fromAssets = computeStaleRegionsFromAssets(this.assets);
+            if (fromAssets.length > 0) {
+                return fromAssets;
+            }
+            return this.$root.xnetMonitoringOverview?.staleRegions || [];
         },
 
         // Region filter dropdown merges Group Monitors + discovered warehouse_location/region values
@@ -687,10 +872,20 @@ export default {
         };
         this.$root.getSocket().on("inventoryDiscoveryUpdated", this._onDiscoveryUpdatedPush);
 
-        // Autofocus search
-        this.$nextTick(() => {
-            if (this.$refs.searchInput) {this.$refs.searchInput.focus();}
-        });
+        // Apply deep-link query params (?filter=stock|online|offline&region=...)
+        if (["stock", "online", "offline"].includes(this.$route.query.filter)) {
+            this.filterState = this.$route.query.filter;
+        }
+        if (this.$route.query.region) {
+            this.selectRegionByName(String(this.$route.query.region));
+        }
+
+        // Autofocus search only on desktop (prevents mobile keyboard pop-up on load)
+        if (!this.$root.isMobile) {
+            this.$nextTick(() => {
+                if (this.$refs.searchInput) {this.$refs.searchInput.focus();}
+            });
+        }
 
         // justDeployed highlight
         if (this.$route.query.justDeployed) {
@@ -1087,6 +1282,36 @@ export default {
             if (!ts) {return "";}
             return String(ts).replace("T", " ").replace(/\.\d+Z$/, "");
         },
+        getDiscoveryLastSeenMeta(asset) {
+            const cfg = this._parseConfig(asset);
+            const hb = asset.current_monitor_id ? this.$root.lastHeartbeatList?.[asset.current_monitor_id] : null;
+            const rawTs = cfg.last_seen_at || hb?.time || null;
+            if (!rawTs) {
+                return null;
+            }
+            const isZh = String(this.$root.language || "zh-CN").toLowerCase().startsWith("zh");
+            const formatted = formatRelativeReportTime(rawTs, { isZh });
+            if (!formatted) {
+                return null;
+            }
+            const dotClass = this.getStatusDotClass(asset);
+            return {
+                label: formatted.label,
+                raw: String(rawTs).replace("T", " ").replace(/\.\d+Z$/, ""),
+                isAlert: formatted.stale || dotClass === "dot-down",
+            };
+        },
+        selectRegionByName(regionName) {
+            if (!regionName) {
+                this.filterGroup = null;
+                return;
+            }
+            const target = String(regionName).trim().toLowerCase();
+            const found = this.regionFilterOptions.find(
+                (opt) => opt.name && opt.name.trim().toLowerCase() === target
+            );
+            this.filterGroup = found || { id: null, name: String(regionName).trim() };
+        },
         isDiscoveryOnline(asset) {
             return Boolean(this._parseConfig(asset).discovery_online);
         },
@@ -1340,14 +1565,14 @@ export default {
 .inv-table th {
     font-size: 11px;
     text-transform: uppercase;
-    letter-spacing: 0.03em;
+    letter-spacing: 0.02em;
     color: var(--bs-secondary);
-    padding: 6px 8px;
+    padding: 6px 5px;
     border-bottom-width: 1px;
     white-space: nowrap;
 }
 .inv-table td {
-    padding: 5px 8px;
+    padding: 5px 5px;
     vertical-align: middle;
 }
 .inv-table tbody tr:hover {
@@ -1621,6 +1846,173 @@ export default {
         background-color: $dark-font-color2 !important;
         border-color: $dark-font-color2 !important;
         color: $dark-font-color !important;
+    }
+}
+
+/* ── Desktop Table Fit (prevent 1440px horizontal clipping) ─────────────── */
+.inv-col-host {
+    max-width: 96px;
+}
+.inv-col-mac {
+    max-width: 112px;
+}
+.inv-col-sn {
+    max-width: 96px;
+}
+.inv-col-actions {
+    white-space: nowrap;
+}
+
+.inv-stale-banner {
+    border-radius: 10px;
+}
+
+.xnet-stale-region-btn {
+    border-radius: 999px;
+}
+
+/* ── Prominent Last-Seen Pill ───────────────────────────────────────────── */
+.xnet-seen-pill {
+    display: inline-flex;
+    align-items: center;
+    font-size: 11px;
+    line-height: 1.25;
+    padding: 2px 7px;
+    border-radius: 999px;
+    font-weight: 600;
+    white-space: nowrap;
+
+    &.is-fresh {
+        background-color: rgba(40, 167, 69, 0.14);
+        color: #15803d;
+
+        .dark & {
+            background-color: rgba(92, 221, 139, 0.16);
+            color: #86efac;
+        }
+    }
+
+    &.is-alert {
+        background-color: rgba(220, 53, 69, 0.15);
+        color: #dc2626;
+
+        .dark & {
+            background-color: rgba(220, 53, 69, 0.25);
+            color: #fca5a5;
+        }
+    }
+}
+
+/* ── Mobile Inventory Card List & Full-Screen Modal ─────────────────────── */
+.inv-mobile-cards {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+
+.inv-mobile-card {
+    border: 1px solid rgba(var(--bs-border-color-rgb, 0, 0, 0), 0.14);
+    border-radius: 10px;
+    padding: 12px;
+    background: var(--bs-body-bg, #fff);
+
+    &.is-offline {
+        border-left: 4px solid #dc3545;
+    }
+
+    .dark & {
+        background-color: $dark-bg2;
+        border-color: $dark-border-color;
+    }
+}
+
+.inv-card-header {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 8px;
+    padding-bottom: 8px;
+    border-bottom: 1px solid rgba(var(--bs-border-color-rgb, 0, 0, 0), 0.08);
+    margin-bottom: 8px;
+}
+
+.inv-card-meta {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    margin-bottom: 10px;
+}
+
+.inv-card-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    font-size: 13px;
+}
+
+.inv-card-label {
+    color: var(--bs-secondary);
+    font-size: 12px;
+    flex-shrink: 0;
+}
+
+.inv-card-actions {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding-top: 8px;
+    border-top: 1px solid rgba(var(--bs-border-color-rgb, 0, 0, 0), 0.08);
+}
+
+@media (max-width: 767.98px) {
+    .inv-header-actions {
+        display: grid !important;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        width: 100%;
+    }
+
+    .inv-filter-pills {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        width: 100%;
+        gap: 6px;
+
+        .btn-outline-normal {
+            border-radius: 10px !important;
+            margin-left: 0 !important;
+        }
+    }
+
+    .region-filter-wrapper,
+    .region-filter-select,
+    .search-wrapper {
+        width: 100% !important;
+        max-width: 100% !important;
+        margin-left: 0 !important;
+        height: auto;
+    }
+
+    .modal-backdrop-inv {
+        padding: 0;
+        align-items: flex-end;
+    }
+
+    .modal-box-inv {
+        width: 100vw;
+        max-width: 100vw;
+        height: 100dvh;
+        max-height: 100dvh;
+        border-radius: 0;
+        border: none;
+    }
+
+    .modal-box-footer {
+        padding: 12px 16px calc(12px + env(safe-area-inset-bottom));
+
+        .btn {
+            flex: 1 1 0;
+        }
     }
 }
 </style>

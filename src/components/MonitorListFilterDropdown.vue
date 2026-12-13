@@ -109,8 +109,15 @@ export default {
     @extend .btn-outline-normal;
     display: flex;
     align-items: center;
+    white-space: nowrap;
+    flex-shrink: 0;
     margin-left: 0;
     color: $link-color;
+
+    @media (max-width: 767.98px) {
+        min-height: 44px;
+        padding: 6px 12px;
+    }
 
     .dark & {
         color: $dark-font-color;

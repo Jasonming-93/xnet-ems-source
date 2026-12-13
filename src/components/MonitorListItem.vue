@@ -36,7 +36,17 @@
                                 />
                             </span>
                             <div class="flex-fill text-truncate" style="min-width: 0">
-                                <div class="text-truncate">{{ monitor.name }}</div>
+                                <div class="d-flex align-items-center gap-1" style="min-width: 0">
+                                    <span class="text-truncate">{{ monitor.name }}</span>
+                                    <span
+                                        v-if="lastReportMeta"
+                                        class="xnet-last-report-pill flex-shrink-0"
+                                        :class="lastReportMeta.isAlert ? 'is-alert' : 'is-fresh'"
+                                        :title="`${$t('xnet_last_report')}: ${lastReportMeta.raw}`"
+                                    >
+                                        <font-awesome-icon icon="clock" class="me-1" />{{ lastReportMeta.label }}
+                                    </span>
+                                </div>
                                 <div v-if="monitor.tags.length > 0" class="tags gap-1">
                                     <Tag
                                         v-for="tag in monitor.tags"
@@ -89,6 +99,7 @@ import HeartbeatBar from "../components/HeartbeatBar.vue";
 import Tag from "../components/Tag.vue";
 import Uptime from "../components/Uptime.vue";
 import { getMonitorRelativeURL } from "../util.ts";
+import { formatRelativeReportTime } from "../utils/monitoringHelpers.js";
 
 export default {
     name: "MonitorListItem",
@@ -175,6 +186,25 @@ export default {
                 c["col-xl-6"] = true;
             }
             return c;
+        },
+        lastReportMeta() {
+            if (!this.monitor || this.monitor.type === "group") {
+                return null;
+            }
+            const hb = this.$root.lastHeartbeatList?.[this.monitor.id];
+            if (!hb || !hb.time) {
+                return null;
+            }
+            const isZh = String(this.$root.language || "zh-CN").toLowerCase().startsWith("zh");
+            const formatted = formatRelativeReportTime(hb.time, { isZh });
+            if (!formatted) {
+                return null;
+            }
+            return {
+                label: formatted.label,
+                raw: hb.time,
+                isAlert: formatted.stale || hb.status === 0,
+            };
         },
     },
     watch: {
@@ -400,5 +430,36 @@ export default {
 .bottom-style {
     margin-left: -10px;
     margin-top: 5px;
+}
+
+.xnet-last-report-pill {
+    display: inline-flex;
+    align-items: center;
+    font-size: 10.5px;
+    line-height: 1.2;
+    padding: 1px 6px;
+    border-radius: 999px;
+    font-weight: 600;
+    white-space: nowrap;
+
+    &.is-fresh {
+        background-color: rgba(92, 221, 139, 0.14);
+        color: #15803d;
+
+        .dark & {
+            background-color: rgba(92, 221, 139, 0.16);
+            color: #86efac;
+        }
+    }
+
+    &.is-alert {
+        background-color: rgba(220, 53, 69, 0.15);
+        color: #dc2626;
+
+        .dark & {
+            background-color: rgba(220, 53, 69, 0.25);
+            color: #fca5a5;
+        }
+    }
 }
 </style>

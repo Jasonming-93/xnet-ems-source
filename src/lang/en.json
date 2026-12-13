@@ -1745,5 +1745,16 @@
     "inv_disc_confirm_failed": "Failed to confirm discovered asset.",
     "inv_disc_confirmed_msg": "Device {ip} confirmed and added to inventory.",
     "inv_disc_swap_confirmed": "Updated MAC for {ip} (swap logged in audit trail).",
-    "inv_disc_last_seen_tip": "Last seen timestamp reported by MikroTik discovery"
+    "inv_disc_last_seen_tip": "Last seen timestamp reported by MikroTik discovery",
+    "networkTopology": "Network Topology Map",
+    "Back to Dashboard": "Back to Dashboard",
+    "Map": "Map",
+    "Back to Settings": "Back to Settings",
+    "xnet_stale_region_title": "Region Reporting Outage",
+    "xnet_stale_region_desc": "No MikroTik discovery report received for over {minutes} minutes in the following region(s):",
+    "xnet_stale_region_item": "{region} (silent {minutes}m, {count} devices)",
+    "xnet_undeployed_banner": "{count} undeployed asset(s) waiting in inventory for manual deployment",
+    "xnet_go_deploy": "Open Inventory",
+    "xnet_last_report": "Last Report",
+    "xnet_stale_badge": "Stale"
 }

@@ -1746,5 +1746,16 @@
     "inv_disc_confirm_failed": "确认入账失败。",
     "inv_disc_confirmed_msg": "设备 {ip} 已确认入账到库存中心。",
     "inv_disc_swap_confirmed": "已完成 {ip} 换机 MAC 更新并记入审计日志。",
-    "inv_disc_last_seen_tip": "MikroTik 自动发现最近在线上报时间"
+    "inv_disc_last_seen_tip": "MikroTik 自动发现最近在线上报时间",
+    "networkTopology": "网络拓扑地图",
+    "Back to Dashboard": "返回仪表盘",
+    "Map": "地图",
+    "Back to Settings": "返回设置",
+    "xnet_stale_region_title": "整区断报告警",
+    "xnet_stale_region_desc": "以下区域已超过 {minutes} 分钟未收到 MikroTik 上报，请检查区域网关或网络连通性：",
+    "xnet_stale_region_item": "{region}（已断报 {minutes} 分钟，{count} 台设备）",
+    "xnet_undeployed_banner": "库存中有 {count} 台未部署设备等待人工部署",
+    "xnet_go_deploy": "前往库存",
+    "xnet_last_report": "最后上报",
+    "xnet_stale_badge": "超时断报"
 }

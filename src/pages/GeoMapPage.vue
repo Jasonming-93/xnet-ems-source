@@ -277,11 +277,12 @@ export default {
 @media (max-width: 768px) {
     .topo-header {
         padding: 0 12px;
-        height: 48px;
+        min-height: 54px;
+        height: auto;
     }
 
     .topo-title {
-        font-size: 13px;
+        font-size: 14px;
     }
 
     .topo-device-count {
@@ -289,8 +290,11 @@ export default {
     }
 
     .topo-back-btn {
-        font-size: 12px;
-        padding: 4px 10px;
+        font-size: 13px;
+        min-height: 44px;
+        padding: 0 12px;
+        display: inline-flex;
+        align-items: center;
     }
 }
 </style>

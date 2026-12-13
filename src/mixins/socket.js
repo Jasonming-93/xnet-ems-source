@@ -87,7 +87,19 @@ export default {
             },
             faviconUpdateDebounce: null,
             emitter: mitt(),
+            xnetMonitoringOverview: {
+                undeployedCount: 0,
+                pendingDiscoveryCount: 0,
+                staleRegions: [],
+                thresholdMinutes: 11,
+                checkedAt: null,
+            },
+            _xnetOverviewTimer: null,
         };
+    },
+
+    beforeUnmount() {
+        this._stopXnetOverviewPolling();
     },
 
     created() {
@@ -176,6 +188,24 @@ export default {
 
             socket.on("info", (info) => {
                 this.info = info;
+            });
+
+            socket.on("xnetMonitoringOverview", (overview) => {
+                if (overview && typeof overview === "object") {
+                    this.xnetMonitoringOverview = {
+                        undeployedCount: Number(overview.undeployedCount || 0),
+                        pendingDiscoveryCount: Number(overview.pendingDiscoveryCount || 0),
+                        staleRegions: Array.isArray(overview.staleRegions) ? overview.staleRegions : [],
+                        thresholdMinutes: Number(overview.thresholdMinutes || 11),
+                        checkedAt: overview.checkedAt || null,
+                    };
+                }
+            });
+
+            socket.on("inventoryDiscoveryUpdated", () => {
+                if (this.loggedIn) {
+                    this.refreshXnetMonitoringOverview();
+                }
             });
 
             socket.on("setup", (monitorID, data) => {
@@ -707,6 +737,43 @@ export default {
             this.clearData();
         },
 
+        refreshXnetMonitoringOverview() {
+            if (!socket || !this.loggedIn) {
+                return;
+            }
+            try {
+                socket.emit("getMonitoringOverview", (res) => {
+                    if (res && res.ok && res.data) {
+                        this.xnetMonitoringOverview = {
+                            undeployedCount: Number(res.data.undeployedCount || 0),
+                            pendingDiscoveryCount: Number(res.data.pendingDiscoveryCount || 0),
+                            staleRegions: Array.isArray(res.data.staleRegions) ? res.data.staleRegions : [],
+                            thresholdMinutes: Number(res.data.thresholdMinutes || 11),
+                            checkedAt: res.data.checkedAt || null,
+                        };
+                    }
+                });
+            } catch {
+                // ignore transient socket errors
+            }
+        },
+
+        _startXnetOverviewPolling() {
+            this._stopXnetOverviewPolling();
+            this._xnetOverviewTimer = setInterval(() => {
+                if (this.loggedIn) {
+                    this.refreshXnetMonitoringOverview();
+                }
+            }, 60000);
+        },
+
+        _stopXnetOverviewPolling() {
+            if (this._xnetOverviewTimer) {
+                clearInterval(this._xnetOverviewTimer);
+                this._xnetOverviewTimer = null;
+            }
+        },
+
         /**
          * Callback for general socket requests
          * @callback socketCB
@@ -1199,6 +1266,22 @@ export default {
             }
 
             this.initSocketIO();
+        },
+
+        loggedIn(val) {
+            if (val) {
+                this.refreshXnetMonitoringOverview();
+                this._startXnetOverviewPolling();
+            } else {
+                this._stopXnetOverviewPolling();
+                this.xnetMonitoringOverview = {
+                    undeployedCount: 0,
+                    pendingDiscoveryCount: 0,
+                    staleRegions: [],
+                    thresholdMinutes: 11,
+                    checkedAt: null,
+                };
+            }
         },
     },
 };

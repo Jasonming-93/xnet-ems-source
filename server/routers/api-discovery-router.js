@@ -16,6 +16,7 @@ const { R } = require("redbean-node");
 const { log } = require("../../src/util");
 const { UptimeKumaServer } = require("../uptime-kuma-server");
 const DiscoveryService = require("../services/DiscoveryService");
+const MonitoringOverviewService = require("../services/MonitoringOverviewService");
 
 const router = express.Router();
 
@@ -62,6 +63,7 @@ router.post("/api/xnet/discovery/report", express.json({ limit: "2mb" }), async 
                         result.pppoe.markedOffline > 0
                     ))
                 );
+                const overview = await MonitoringOverviewService.getOverview().catch(() => null);
                 for (const uid of userIds) {
                     server.io.to(uid).emit("inventoryDiscoveryUpdated", {
                         region: result.region,
@@ -77,6 +79,9 @@ router.post("/api/xnet/discovery/report", express.json({ limit: "2mb" }), async 
                             markedOffline: result.pppoe.markedOffline,
                         } : null,
                     });
+                    if (overview) {
+                        server.io.to(uid).emit("xnetMonitoringOverview", overview);
+                    }
                     if (hasMonitorListChanges && typeof server.getMonitorJSONList === "function") {
                         const list = await server.getMonitorJSONList(uid);
                         server.io.to(uid).emit("monitorList", list);

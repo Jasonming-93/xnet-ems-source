@@ -157,6 +157,14 @@
                         >
                             {{ status.text }}
                         </span>
+                        <div
+                            v-if="lastReportInfo"
+                            class="mt-2 small fw-semibold"
+                            :class="lastReportInfo.isAlert ? 'text-danger' : 'text-muted'"
+                        >
+                            <font-awesome-icon icon="clock" class="me-1" />
+                            {{ $t("xnet_last_report") }}: {{ lastReportInfo.label }}
+                        </div>
                     </div>
                 </div>
             </div>
@@ -490,6 +498,7 @@ import "prismjs/components/prism-css";
 import { PrismEditor } from "vue-prism-editor";
 import "vue-prism-editor/dist/prismeditor.min.css";
 import ScreenshotDialog from "../components/ScreenshotDialog.vue";
+import { formatRelativeReportTime } from "../utils/monitoringHelpers.js";
 
 export default {
     components: {
@@ -535,6 +544,25 @@ export default {
         monitor() {
             let id = this.$route.params.id;
             return this.$root.monitorList[id];
+        },
+
+        lastReportInfo() {
+            if (!this.monitor) {
+                return null;
+            }
+            const hb = this.$root.lastHeartbeatList?.[this.monitor.id];
+            if (!hb || !hb.time) {
+                return null;
+            }
+            const isZh = String(this.$root.language || "zh-CN").toLowerCase().startsWith("zh");
+            const formatted = formatRelativeReportTime(hb.time, { isZh });
+            if (!formatted) {
+                return null;
+            }
+            return {
+                label: `${formatted.label} (${this.$root.datetime(hb.time)})`,
+                isAlert: formatted.stale || hb.status === 0,
+            };
         },
 
         /**

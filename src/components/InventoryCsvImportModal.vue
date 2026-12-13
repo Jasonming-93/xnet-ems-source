@@ -719,4 +719,25 @@ export default {
         }
     }
 }
+
+@media (max-width: 767.98px) {
+    .modal-backdrop-csv {
+        padding: 0;
+        align-items: flex-end;
+    }
+
+    .modal-box-csv {
+        width: 100vw;
+        max-width: 100vw;
+        height: 100dvh;
+        max-height: 100dvh;
+        border-radius: 0;
+        border: none;
+    }
+
+    .modal-box-footer {
+        padding: 12px 16px calc(12px + env(safe-area-inset-bottom));
+        flex-wrap: wrap;
+    }
+}
 </style>
