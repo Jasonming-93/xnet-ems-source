@@ -809,8 +809,8 @@ export default {
 .xnet-custom-popup .leaflet-popup-content-wrapper { padding: 0; overflow: hidden; border-radius: 6px; }
 .xnet-custom-popup .leaflet-popup-content { margin: 0; width: 100% !important; }
 @media (max-width: 768px) {
-  .xnet-custom-popup { width: 280px !important; margin-left: 0 !important; }
-  .xnet-custom-popup .leaflet-popup-content { min-width: unset !important; }
+  .xnet-custom-popup { width: min(340px, calc(100vw - 28px)) !important; max-width: calc(100vw - 28px) !important; margin-left: 0 !important; }
+  .xnet-custom-popup .leaflet-popup-content { min-width: 0 !important; max-width: 100% !important; }
   .leaflet-touch .leaflet-control-zoom a,
   .leaflet-control-zoom a {
     width: 44px !important;

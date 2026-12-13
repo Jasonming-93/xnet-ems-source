@@ -2,14 +2,15 @@
     <div class="xnet-map-popup">
         <!-- Header -->
         <div class="popup-header">
-            <div style="display: flex; align-items: center; gap: 8px; padding-right: 18px; width: 100%; box-sizing: border-box;">
-                <span class="monitor-name" style="font-size: 13px; font-weight: bold; color: #fff; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 55%; line-height: 1;">
-                    {{ monitor.name }}
-                </span>
-                <span class="monitor-meta" style="font-size: 12px; color: #a1a5b7; display: flex; align-items: center; gap: 4px; white-space: nowrap; flex-shrink: 0; line-height: 1;">
-                    <span class="status-badge" :style="{ background: theme.badgeColor }"></span>
-                    <span>{{ roleName }}</span>
-                </span>
+            <div class="popup-header-content">
+                <div class="monitor-name">{{ monitor.name }}</div>
+                <div class="monitor-meta">
+                    <span class="status-pill" :class="statusInfo.cls">
+                        <span class="status-badge" :style="{ background: theme.badgeColor }"></span>
+                        <span>{{ statusText }}</span>
+                    </span>
+                    <span class="role-name">{{ roleName }}</span>
+                </div>
             </div>
         </div>
 
@@ -22,94 +23,97 @@
                         <td class="td-label">{{ $t('pppoe_username') }}</td>
                         <td class="td-value font-monospace fw-bold">{{ monitor.pppoeUser }}</td>
                     </tr>
-                    
-                    <!-- Admin Dashboard -->
-                    <tr v-if="monitor.role !== 'power_node'">
-                        <td class="td-label">{{ $t('admin_dashboard') }}</td>
+
+                    <!-- Last Report (when available) -->
+                    <tr v-if="lastSeenDisplay">
+                        <td class="td-label">{{ $t('xnet_last_report') }}</td>
                         <td class="td-value">
-                            <a :href="safeUrl" target="_blank" class="dashboard-link">
-                                {{ hostDisplay }} ↗
-                            </a>
+                            <span
+                                class="popup-last-seen-pill"
+                                :class="lastSeenDisplay.isAlert ? 'is-alert' : 'is-fresh'"
+                            >
+                                {{ lastSeenDisplay.relative }}
+                            </span>
+                            <div class="popup-last-seen-raw">{{ lastSeenDisplay.raw }}</div>
                         </td>
                     </tr>
-                    
-                    <!-- Data Link -->
-                    <tr>
+
+                    <!-- Data Link (hidden when None / empty) -->
+                    <tr v-if="hasDataLink">
                         <td class="td-label">{{ $t('data_link') }}</td>
                         <td class="td-value">{{ dataCableDisplay }}</td>
                     </tr>
-                    
-                    <!-- Power Link -->
-                    <tr>
+
+                    <!-- Power Link (hidden when None / empty) -->
+                    <tr v-if="hasPowerLink">
                         <td class="td-label">{{ $t('power_link') }}</td>
                         <td class="td-value">{{ powerCableDisplay }}</td>
                     </tr>
-                    
-                    <!-- 坐标行 -->
+
+                    <!-- 坐标行（只读显示，无弹窗内输入框） -->
                     <tr>
                         <td class="td-label">{{ $t('geoCoordinates') }}</td>
-                        <td class="td-value" style="padding: 4px 0;">
-                            <!-- 定位成功 → 可编辑输入框 + 保存/取消 -->
-                            <template v-if="locatingState === 'ready_to_save'">
-                                <div style="display:flex;flex-direction:column;gap:4px;">
-                                    <div style="display:flex;gap:4px;align-items:center;">
-                                        <input
-                                            v-model="editLat"
-                                            type="number" step="0.000001"
-                                            :placeholder="$t('Latitude')"
-                                            style="width:100px;padding:3px 6px;font-size:11px;font-family:monospace;border:1px solid #50cd89;border-radius:4px;outline:none;"
-                                        />
-                                        <input
-                                            v-model="editLng"
-                                            type="number" step="0.000001"
-                                            :placeholder="$t('Longitude')"
-                                            style="width:100px;padding:3px 6px;font-size:11px;font-family:monospace;border:1px solid #50cd89;border-radius:4px;outline:none;"
-                                        />
-                                        <button @click.stop="saveCoords" :disabled="locatingState==='saving'" class="icon-btn" style="color:#009ef7;" :title="$t('Save')">
-                                            <span v-if="locatingState==='saving'" class="spinner-border spinner-border-sm" style="width:12px;height:12px;border-width:2px;"></span>
+                        <td class="td-value">
+                            <!-- 定位成功 → 只读坐标 + 保存/取消 + 完整粗定位提示 -->
+                            <template v-if="locatingState === 'ready_to_save' || locatingState === 'saving'">
+                                <div class="coords-confirm-box">
+                                    <div class="coords-readonly font-monospace">
+                                        {{ pendingCoordsDisplay }}
+                                    </div>
+                                    <div class="coords-confirm-actions">
+                                        <button
+                                            type="button"
+                                            class="coords-action-btn coords-save-btn"
+                                            :disabled="locatingState === 'saving'"
+                                            :title="$t('Save')"
+                                            @click.stop="saveCoords"
+                                        >
+                                            <span
+                                                v-if="locatingState === 'saving'"
+                                                class="spinner-border spinner-border-sm"
+                                                style="width: 12px; height: 12px; border-width: 2px;"
+                                            ></span>
                                             <font-awesome-icon v-else icon="save" />
+                                            <span>{{ $t('Save') }}</span>
                                         </button>
-                                        <button @click.stop="cancelLocate" class="icon-btn" style="color:#a1a5b7;" :title="$t('Cancel')">
+                                        <button
+                                            type="button"
+                                            class="coords-action-btn coords-cancel-btn"
+                                            :disabled="locatingState === 'saving'"
+                                            :title="$t('Cancel')"
+                                            @click.stop="cancelLocate"
+                                        >
                                             <font-awesome-icon icon="times" />
+                                            <span>{{ $t('Cancel') }}</span>
                                         </button>
                                     </div>
-                                    <span style="font-size:10px;color:#e65100;">{{ $t('map_ip_rough_location') }}</span>
+                                    <div class="rough-location-hint">{{ $t('map_ip_rough_location') }}</div>
                                 </div>
                             </template>
 
-                            <!-- 空闲态 → 显示坐标 + 定位图标 -->
+                            <!-- 空闲态 / 定位中 → 只读坐标 + 定位图标 -->
                             <template v-else>
-                                <div style="display:flex;align-items:center;gap:4px;">
-                                    <span class="font-monospace" style="font-size:11px;color:#7e8299;">
-                                        <template v-if="savedLat !== null">{{ savedLat }}, {{ savedLng }}</template>
-                                        <template v-else>{{ monitor.lat ? Number(monitor.lat).toFixed(5) : '—' }}, {{ monitor.lng ? Number(monitor.lng).toFixed(5) : '—' }}</template>
-                                    </span>
-                                    <span style="margin-left:auto;display:flex;align-items:center;gap:8px;">
-                                        <a
-                                            :href="mapsUrl"
-                                            target="_blank"
-                                            class="icon-btn"
-                                            style="color:#009ef7;text-decoration:none;display:inline-flex;align-items:center;"
-                                            :title="$t('navigate_here')"
-                                        >
-                                            <font-awesome-icon icon="location-arrow" />
-                                        </a>
-                                        <button
-                                            @click.stop="doLocate"
-                                            :disabled="locatingState==='locating'"
-                                            class="icon-btn"
-                                            style="color:#50cd89;"
-                                            :title="$t('map_auto_locate_hint')"
-                                        >
-                                            <span v-if="locatingState==='locating'" class="spinner-border spinner-border-sm" style="width:13px;height:13px;border-width:2px;"></span>
-                                            <font-awesome-icon v-else icon="map-marked-alt" />
-                                        </button>
-                                    </span>
+                                <div class="coords-idle-row">
+                                    <span class="coords-readonly font-monospace">{{ readonlyCoordsDisplay }}</span>
+                                    <button
+                                        type="button"
+                                        class="icon-btn coords-locate-btn"
+                                        :disabled="locatingState === 'locating'"
+                                        :title="$t('map_auto_locate_hint')"
+                                        @click.stop="doLocate"
+                                    >
+                                        <span
+                                            v-if="locatingState === 'locating'"
+                                            class="spinner-border spinner-border-sm"
+                                            style="width: 13px; height: 13px; border-width: 2px;"
+                                        ></span>
+                                        <font-awesome-icon v-else icon="map-marked-alt" />
+                                    </button>
                                 </div>
                             </template>
                         </td>
                     </tr>
-                    
+
                     <!-- MAC Address -->
                     <tr v-if="monitor.role !== 'power_node'">
                         <td class="td-label">{{ $t('mac_address') }}</td>
@@ -125,16 +129,18 @@
             </table>
         </div>
 
-        <!-- 移动端底部操作栏：手指方便触控的大按钮 -->
-        <div class="popup-footer-mobile">
-            <a :href="mapsUrl" target="_blank" class="footer-nav-btn">
+        <!-- 底部操作栏（唯一 Admin Dashboard 入口 + 导航） -->
+        <div class="popup-footer">
+            <a :href="mapsUrl" target="_blank" rel="noopener noreferrer" class="footer-nav-btn">
                 🧭 {{ $t('navigate_here') }}
             </a>
-            <a 
+            <a
                 v-if="monitor.role !== 'power_node' && unescapedHost"
-                :href="safeUrl" 
-                target="_blank" 
+                :href="safeUrl"
+                target="_blank"
+                rel="noopener noreferrer"
                 class="footer-admin-btn"
+                :title="hostDisplay"
             >
                 🖥 {{ $t('admin_dashboard') }}
             </a>
@@ -145,6 +151,12 @@
 <script>
 import { patchCoords } from "../../engine/coordService.js";
 import MapPopupLocationService from "./MapPopupLocationService.js";
+import {
+    hasConfiguredLink,
+    getPopupStatusInfo,
+    formatPopupCoords,
+    formatPopupLastSeen,
+} from "../../utils/mapPopupHelpers.js";
 
 export default {
     name: "MapPopup",
@@ -172,9 +184,9 @@ export default {
     },
     data() {
         return {
-            locatingState: 'idle', // idle | locating | ready_to_save | saving
-            editLat: '',
-            editLng: '',
+            locatingState: "idle", // idle | locating | ready_to_save | saving
+            editLat: "",
+            editLng: "",
             // 保存成功后的本地坐标（防止 props 未刷新时显示旧值）
             savedLat: null,
             savedLng: null,
@@ -188,34 +200,66 @@ export default {
         this._alive = false;
     },
     computed: {
+        statusInfo() {
+            return getPopupStatusInfo(this.monitor?.status);
+        },
+        statusText() {
+            const key = this.statusInfo.i18nKey;
+            if (typeof this.$te === "function" && this.$te(key)) {
+                return this.$t(key);
+            }
+            return this.statusInfo.fallback;
+        },
+        lastSeenDisplay() {
+            const lang = String(this.$root?.language || this.$i18n?.locale || "zh-CN").toLowerCase();
+            return formatPopupLastSeen(this.monitor?.lastSeen, {
+                status: this.monitor?.status,
+                isZh: lang.startsWith("zh"),
+            });
+        },
         // BUG-3 FIX: 提升为 computed，确保用户保存新坐标后地图链接实时更新
         mapsUrl() {
             const lat = this.savedLat !== null ? this.savedLat : this.monitor.lat;
             const lng = this.savedLng !== null ? this.savedLng : this.monitor.lng;
             return `https://www.google.com/maps/search/?api=1&query=${lat},${lng}`;
         },
+        readonlyCoordsDisplay() {
+            if (this.savedLat !== null && this.savedLng !== null) {
+                return formatPopupCoords(this.savedLat, this.savedLng, 6);
+            }
+            return formatPopupCoords(this.monitor?.lat, this.monitor?.lng, 5);
+        },
+        pendingCoordsDisplay() {
+            return formatPopupCoords(this.editLat, this.editLng, 6);
+        },
         unescapedHost() {
-            return String(this.monitor.hostname || '');
+            return String(this.monitor.hostname || "").trim();
         },
         safeUrl() {
-            return this.unescapedHost ?
-                (this.unescapedHost.startsWith('http') ? this.unescapedHost : 'http://' + this.unescapedHost)
-                : 'javascript:void(0);';
+            return this.unescapedHost
+                ? (this.unescapedHost.startsWith("http") ? this.unescapedHost : "http://" + this.unescapedHost)
+                : "javascript:void(0);";
         },
         hostDisplay() {
-            return this.unescapedHost.replace(/https?:\/\//, '') || this.$t('not_configured');
+            return this.unescapedHost.replace(/https?:\/\//, "") || this.$t("not_configured");
         },
         macDisplay() {
-            return this.monitor.mac || this.$t('not_entered');
+            return this.monitor.mac || this.$t("not_entered");
+        },
+        hasDataLink() {
+            return hasConfiguredLink(this.monitor?.links?.data);
+        },
+        hasPowerLink() {
+            return hasConfiguredLink(this.monitor?.links?.power);
         },
         dataCableDisplay() {
             const key = (this.monitor.links || {}).data;
-            if (!key) return this.$t('none');
+            if (!key) return this.$t("none");
             return this.$te(key) ? this.$t(key) : key;
         },
         powerCableDisplay() {
             const key = (this.monitor.links || {}).power;
-            if (!key) return this.$t('none');
+            if (!key) return this.$t("none");
             return this.$te(key) ? this.$t(key) : key;
         },
     },
@@ -236,7 +280,7 @@ export default {
                 onSaved:        (id, lat, lng) => {
                     this.savedLat = lat.toFixed(6);
                     this.savedLng = lng.toFixed(6);
-                    this.locatingState = 'idle';
+                    this.locatingState = "idle";
                     if (this.onSaved) this.onSaved(id, lat, lng);
                 },
             };
@@ -248,9 +292,9 @@ export default {
         },
 
         cancelLocate() {
-            this.locatingState = 'idle';
-            this.editLat = '';
-            this.editLng = '';
+            this.locatingState = "idle";
+            this.editLat = "";
+            this.editLng = "";
         },
 
         async saveCoords() {
@@ -259,15 +303,15 @@ export default {
 
         safeToastError(message) {
             try {
-                const msgStr = String(message || '');
-                if (this.$root && typeof this.$root.toastError === 'function') {
+                const msgStr = String(message || "");
+                if (this.$root && typeof this.$root.toastError === "function") {
                     this.$root.toastError(msgStr);
                 } else {
                     console.error(msgStr);
                 }
             } catch (err) {
                 try {
-                    console.error('safeToastError caught error:', err);
+                    console.error("safeToastError caught error:", err);
                 } catch (_) {}
             }
         },
@@ -279,12 +323,15 @@ export default {
 /* ─── 卡片容器 ─── */
 .xnet-map-popup {
     font-family: system-ui, -apple-system, sans-serif;
-    min-width: 220px;
+    width: 100%;
+    min-width: 240px;
+    max-width: 100%;
     margin: 0;
     background: #fff;
-    border-radius: 6px;
+    border-radius: 8px;
     overflow: hidden;
-    animation: popup-slide-up 0.3s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+    box-sizing: border-box;
+    animation: popup-slide-up 0.25s cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }
 
 @keyframes popup-slide-up {
@@ -301,29 +348,73 @@ export default {
 /* ─── Header ─── */
 .popup-header {
     background: #1e1e2d;
-    padding: 6px 12px;
+    padding: 10px 40px 10px 14px;
     position: relative;
-    display: flex;
-    align-items: center;
-    min-height: 30px;
     box-sizing: border-box;
+}
+
+.popup-header-content {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 5px;
+    width: 100%;
+    min-width: 0;
 }
 
 .monitor-name {
     font-size: 14px;
-    font-weight: bold;
+    font-weight: 700;
+    color: #fff;
     line-height: 1.3;
-    word-break: break-all;
+    width: 100%;
+    white-space: normal;
+    word-break: break-word;
+    overflow-wrap: anywhere;
+    overflow: visible;
+    text-overflow: clip;
 }
 
 .monitor-meta {
-    font-size: 11px;
+    font-size: 11.5px;
     color: #a1a5b7;
-    margin-top: 5px;
     display: flex;
     align-items: center;
-    gap: 5px;
+    gap: 8px;
     flex-wrap: wrap;
+    line-height: 1.2;
+}
+
+.status-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 2px 7px;
+    border-radius: 999px;
+    font-size: 11px;
+    font-weight: 600;
+    background: rgba(255, 255, 255, 0.1);
+    color: #e4e6ef;
+}
+
+.status-pill.status-up {
+    background: rgba(80, 205, 137, 0.18);
+    color: #7ee2ab;
+}
+
+.status-pill.status-down {
+    background: rgba(241, 65, 108, 0.22);
+    color: #ff8aa5;
+}
+
+.status-pill.status-pending {
+    background: rgba(255, 199, 0, 0.2);
+    color: #ffd859;
+}
+
+.status-pill.status-maintenance {
+    background: rgba(0, 158, 247, 0.2);
+    color: #79ccff;
 }
 
 .status-badge {
@@ -334,48 +425,156 @@ export default {
     display: inline-block;
 }
 
-.separator { color: #4a4a6a; }
-.role-name  { white-space: nowrap; }
+.role-name {
+    white-space: normal;
+    word-break: break-word;
+}
 
 /* ─── Body ─── */
 .popup-body {
     padding: 8px 14px 10px;
+    box-sizing: border-box;
 }
 
 .info-table {
     width: 100%;
+    table-layout: fixed;
     font-size: 12px;
     color: #3f4254;
     border-collapse: collapse;
 }
 
 .td-label {
-    padding: 6px 0;
+    padding: 7px 8px 7px 0;
     color: #7e8299;
-    width: 84px;
-    white-space: nowrap;
+    width: 88px;
+    white-space: normal;
+    word-break: break-word;
     border-bottom: 1px dashed #eff2f5;
     vertical-align: top;
 }
 
 .td-value {
-    padding: 6px 0;
+    padding: 7px 0;
     font-weight: 500;
     border-bottom: 1px dashed #eff2f5;
+    min-width: 0;
+    overflow-wrap: anywhere;
+    word-break: break-word;
 }
 
-.dashboard-link {
-    color: #009ef7;
-    text-decoration: none;
-    font-weight: bold;
-    font-family: monospace;
-    word-break: break-all;
+.info-table tr:last-child .td-label,
+.info-table tr:last-child .td-value {
+    border-bottom: none;
 }
 
 .mac-value {
     font-family: monospace;
     color: #5e6278;
-    letter-spacing: 0.04em;
+    letter-spacing: 0.03em;
+}
+
+/* ─── Last Report ─── */
+.popup-last-seen-pill {
+    display: inline-flex;
+    align-items: center;
+    padding: 1px 7px;
+    border-radius: 999px;
+    font-size: 11px;
+    font-weight: 600;
+    line-height: 1.3;
+}
+
+.popup-last-seen-pill.is-fresh {
+    background: rgba(80, 205, 137, 0.16);
+    color: #15803d;
+}
+
+.popup-last-seen-pill.is-alert {
+    background: rgba(241, 65, 108, 0.15);
+    color: #dc2626;
+}
+
+.popup-last-seen-raw {
+    font-size: 11px;
+    color: #7e8299;
+    margin-top: 2px;
+    font-family: monospace;
+}
+
+/* ─── Read-only Coordinates Row ─── */
+.coords-idle-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    min-width: 0;
+}
+
+.coords-readonly {
+    font-size: 11.5px;
+    color: #5e6278;
+    line-height: 1.35;
+    word-break: break-all;
+    overflow-wrap: anywhere;
+    min-width: 0;
+}
+
+.coords-confirm-box {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    min-width: 0;
+}
+
+.coords-confirm-actions {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-wrap: wrap;
+}
+
+.coords-action-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 4px;
+    padding: 5px 10px;
+    min-height: 32px;
+    border-radius: 6px;
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+    border: 1px solid transparent;
+    line-height: 1.2;
+}
+
+.coords-save-btn {
+    background: #009ef7;
+    color: #fff;
+}
+
+.coords-cancel-btn {
+    background: #f1f3f5;
+    color: #5e6278;
+    border-color: #dee2e6;
+}
+
+.coords-action-btn:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+}
+
+.rough-location-hint {
+    font-size: 11px;
+    color: #c2410c;
+    line-height: 1.4;
+    white-space: normal;
+    word-break: break-word;
+    overflow-wrap: anywhere;
+    background: rgba(234, 88, 12, 0.08);
+    border-radius: 4px;
+    padding: 4px 6px;
 }
 
 /* ─── 坐标行操作图标 ─── */
@@ -384,31 +583,85 @@ export default {
     border: none;
     cursor: pointer;
     font-size: 15px;
-    padding: 2px;
+    padding: 4px;
     line-height: 1;
+    flex-shrink: 0;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
     transition: opacity 0.15s;
 }
+
+.coords-locate-btn {
+    color: #50cd89;
+    min-width: 32px;
+    min-height: 32px;
+}
+
 .icon-btn:disabled { opacity: 0.4; cursor: not-allowed; }
 .icon-btn:not(:disabled):hover { opacity: 0.7; }
 
-/* ─── 底部操作栏（默认隐藏，移动端激活） ─── */
-.popup-footer-mobile {
-    display: none;
+/* ─── 底部操作栏（唯一 Admin Dashboard + 导航入口） ─── */
+.popup-footer {
+    display: flex;
+    align-items: stretch;
+    flex-wrap: wrap;
+    gap: 8px;
+    padding: 10px 12px 12px;
+    background: #f8f9fa;
+    border-top: 1px solid #eff2f5;
+    box-sizing: border-box;
 }
 
+.footer-nav-btn,
+.footer-admin-btn {
+    flex: 1 1 120px;
+    min-width: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 5px;
+    padding: 8px 10px;
+    min-height: 38px;
+    border-radius: 8px;
+    text-decoration: none;
+    font-size: 12.5px;
+    font-weight: 600;
+    line-height: 1.25;
+    text-align: center;
+    white-space: normal;
+    word-break: break-word;
+    overflow: visible;
+    text-overflow: clip;
+    box-sizing: border-box;
+    transition: opacity 0.15s, background 0.15s;
+}
+
+.footer-nav-btn {
+    background: #1e1e2d;
+    color: #fff;
+}
+.footer-nav-btn:active { opacity: 0.75; }
+
+.footer-admin-btn {
+    background: rgba(0, 158, 247, 0.08);
+    color: #009ef7;
+    border: 1px solid rgba(0, 158, 247, 0.35);
+}
+.footer-admin-btn:active { background: rgba(0, 158, 247, 0.18); }
+
 /* ════════════════════════════════════════════
-   移动端专属样式（手机操作便捷性优先）
+   移动端专属样式（适配 390px 等手机屏幕，零溢出）
    ════════════════════════════════════════════ */
 @media (max-width: 768px) {
-    /* 弹窗更宽，充分利用手机屏幕 */
     .xnet-map-popup {
-        min-width: 285px;
-        max-width: 90vw;
+        width: 100%;
+        min-width: 0;
+        max-width: 100%;
     }
 
-    /* Header 更宽松 */
     .popup-header {
-        padding: 14px 54px 14px 16px;
+        padding: 12px 44px 12px 14px;
     }
 
     .monitor-name {
@@ -417,20 +670,10 @@ export default {
 
     .monitor-meta {
         font-size: 12px;
-        margin-top: 7px;
     }
 
-    /* 导航按钮放大到 44px（iOS HIG 最小触控热区） */
-    .nav-btn {
-        width: 40px;
-        height: 40px;
-        right: 8px;
-        font-size: 20px;
-    }
-
-    /* 表格行变高，便于阅读和扫视 */
     .popup-body {
-        padding: 10px 16px 8px;
+        padding: 8px 14px;
     }
 
     .info-table {
@@ -439,72 +682,29 @@ export default {
 
     .td-label,
     .td-value {
-        padding: 9px 0;
+        padding: 8px 0;
     }
 
     .td-label {
-        width: 90px;
+        width: 86px;
+        padding-right: 8px;
     }
 
-    /* 链接加大点击热区 */
-    .dashboard-link {
-        display: inline-block;
-        padding: 3px 0;
-        font-size: 13px;
+    .coords-locate-btn {
+        min-width: 40px;
+        min-height: 40px;
     }
 
-    /* ─── 底部操作栏在移动端显示 ─── */
-    .popup-footer-mobile {
-        display: flex;
-        align-items: center;
-        gap: 8px;
-        padding: 10px 14px 14px;
-        background: #f8f9fa;
-        border-top: 1px solid #eff2f5;
+    .coords-action-btn {
+        min-height: 40px;
+        flex: 1 1 80px;
     }
 
-    /* 导航按钮：深色实心 */
-    .footer-nav-btn {
-        flex: 1;
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        gap: 5px;
-        padding: 0 10px;
-        min-height: 44px;
-        border-radius: 8px;
-        background: #1e1e2d;
-        color: #fff;
-        text-decoration: none;
-        font-size: 13px;
-        font-weight: 600;
-        transition: opacity 0.15s;
-        white-space: nowrap;
-    }
-    .footer-nav-btn:active { opacity: 0.75; }
-
-    /* 管理后台按钮：蓝色描边 */
+    .footer-nav-btn,
     .footer-admin-btn {
-        flex: 1;
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        gap: 5px;
-        padding: 0 10px;
         min-height: 44px;
-        border-radius: 8px;
-        background: rgba(0, 158, 247, 0.08);
-        color: #009ef7;
-        text-decoration: none;
         font-size: 13px;
-        font-weight: 600;
-        border: 1px solid rgba(0, 158, 247, 0.35);
-        transition: background 0.15s;
-        white-space: nowrap;
-        overflow: hidden;
-        text-overflow: ellipsis;
     }
-    .footer-admin-btn:active { background: rgba(0, 158, 247, 0.18); }
 }
 </style>
 
@@ -513,23 +713,35 @@ export default {
 .xnet-custom-popup .leaflet-popup-content {
     margin: 0 !important;
     padding: 0 !important;
+    width: 100% !important;
+    box-sizing: border-box;
 }
 .xnet-custom-popup .leaflet-popup-content-wrapper {
     padding: 0;
     overflow: hidden;
     border-radius: 8px;
     box-shadow: 0 6px 24px rgba(0, 0, 0, 0.18);
+    width: 100%;
+    box-sizing: border-box;
 }
-/* 移动端：Leaflet 关闭按钮放大到 44px */
 @media (max-width: 768px) {
+    .xnet-custom-popup {
+        width: min(340px, calc(100vw - 28px)) !important;
+        max-width: calc(100vw - 28px) !important;
+        margin-left: 0 !important;
+    }
+    .xnet-custom-popup .leaflet-popup-content {
+        min-width: 0 !important;
+        max-width: 100% !important;
+    }
     .xnet-custom-popup .leaflet-popup-close-button {
-        width: 34px !important;
-        height: 34px !important;
+        width: 40px !important;
+        height: 40px !important;
         font-size: 22px !important;
-        line-height: 34px !important;
+        line-height: 40px !important;
         top: 2px !important;
         right: 2px !important;
-        color: rgba(255,255,255,0.7) !important;
+        color: rgba(255, 255, 255, 0.8) !important;
     }
 }
 </style>

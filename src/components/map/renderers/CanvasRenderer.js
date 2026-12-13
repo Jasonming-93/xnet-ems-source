@@ -109,7 +109,7 @@ export class CanvasRenderer extends BaseRenderer {
                 const state = getStatus(m);
                 const theme = getTheme(state);
                 const roleName = roleMap[m.role] || this.vue.$t('Unknown');
-                const themeKey = `${theme.badgeColor}|${m.status}|${m.name}|${m.serialNumber || ''}`;
+                const themeKey = `${theme.badgeColor}|${m.status}|${m.name}|${m.serialNumber || ''}|${m.lastSeen || ''}`;
 
                 // Update coord if changed
                 const ll = this._leafletPopup.getLatLng();
@@ -135,7 +135,7 @@ export class CanvasRenderer extends BaseRenderer {
         const roleName = roleMap[m.role] || this.vue.$t('Unknown');
 
         this._activePopupMonitorId = String(m.id);
-        this._activePopupThemeKey = `${theme.badgeColor}|${m.status}|${m.name}`;
+        this._activePopupThemeKey = `${theme.badgeColor}|${m.status}|${m.name}|${m.serialNumber || ''}|${m.lastSeen || ''}`;
 
         if (!this._activePopupContainer) {
             this._activePopupContainer = document.createElement('div');
@@ -145,8 +145,9 @@ export class CanvasRenderer extends BaseRenderer {
 
         if (!this._leafletPopup) {
             this._leafletPopup = window.L.popup({
-                maxWidth: 280,
-                minWidth: 170,
+                maxWidth: 340,
+                minWidth: 240,
+                autoPanPadding: [16, 16],
                 className: 'xnet-custom-popup'
             });
             // Clear reference when closed
