@@ -21,6 +21,7 @@ const { log } = require("../../src/util");
 const apicache = require("../modules/apicache");
 const InventoryAssetService = require("./InventoryAssetService");
 const StatusPageService = require("./StatusPageService");
+const RegionTagService = require("./RegionTagService");
 const MonitorOrchestrator = require("../core/orchestrator/MonitorOrchestrator");
 const {
     extractPhysicalAssetData,
@@ -30,6 +31,7 @@ const {
 const TEST_DATA_TAG = "TEST-DATA";
 const TEST_DATA_TAG_COLOR = "#F59E0B";
 const TEST_ONLY_REGIONS = Object.freeze(["TEST-NORTH", "TEST-SOUTH"]);
+const LEGACY_TEST_STATUS_PAGE_SLUGS = Object.freeze(["test-north", "test-south"]);
 
 const TEST_FIXTURES = Object.freeze([
     // Brookside (Westlands / Brookside Drive, Nairobi) — intentionally avoids .41 real device; spaced ~400-600m apart
@@ -203,39 +205,37 @@ async function attachMonitorTag(tagId, monitorId) {
     }
 }
 
-async function ensureTestRegionGroups(userId, tagId) {
-    let createdGroups = 0;
-    for (const regionName of TEST_ONLY_REGIONS) {
-        let groupBean = await R.findOne(
-            "monitor",
-            " type = 'group' AND user_id = ? AND name = ? ",
-            [userId, regionName]
+async function deleteLegacyTestStatusPages() {
+    let deletedCount = 0;
+    for (const slug of LEGACY_TEST_STATUS_PAGE_SLUGS) {
+        const spRows = await R.getAll(
+            "SELECT id, slug FROM status_page WHERE LOWER(slug) = ?",
+            [slug]
         );
-        if (!groupBean) {
-            groupBean = R.dispense("monitor");
-            groupBean.user_id = userId;
-            groupBean.type = "group";
-            groupBean.name = regionName;
-            groupBean.interval = 60;
-            groupBean.retryInterval = 60;
-            groupBean.maxretries = 0;
-            groupBean.resendInterval = 0;
-            groupBean.accepted_statuscodes_json = JSON.stringify(["200-299"]);
-            groupBean.active = 1;
-            await R.store(groupBean);
-            await attachMonitorTag(tagId, groupBean.id);
-            createdGroups++;
+        for (const sp of spRows) {
+            await R.exec(
+                "DELETE FROM monitor_group WHERE group_id IN (SELECT id FROM `group` WHERE status_page_id = ?)",
+                [sp.id]
+            );
+            await R.exec("DELETE FROM incident WHERE status_page_id = ?", [sp.id]);
+            await R.exec("DELETE FROM status_page_cname WHERE status_page_id = ?", [sp.id]);
+            await R.exec("DELETE FROM `group` WHERE status_page_id = ?", [sp.id]);
+            await R.exec("DELETE FROM status_page WHERE id = ?", [sp.id]);
+            deletedCount++;
+            log.info("test-data", `Deleted legacy standalone test StatusPage slug='${sp.slug}' (id=${sp.id})`);
         }
     }
-    return createdGroups;
+    return deletedCount;
 }
 
 class TestDataService {
     /**
      * Idempotently generate 12 test assets across 5 regions (Brookside, ATHI RIVER,
-     * KAWANGWARE, TEST-NORTH, TEST-SOUTH), tag them with TEST-DATA, and auto-deploy
-     * them via InventoryDeployPreset so GeoMap and Status Page (`xnet`) immediately
-     * display multi-point / 5-region data.
+     * KAWANGWARE, TEST-NORTH, TEST-SOUTH), tag them with their Region tag + TEST-DATA,
+     * and auto-deploy them via InventoryDeployPreset so GeoMap and the single Status Page
+     * (`X NET` / `xnet`) immediately display multi-point / 5-region data.
+     *
+     * Never creates standalone per-region status pages or test-only Group Monitors.
      *
      * @param {number} userId
      * @param {{ startMonitor?: Function }} [options]
@@ -248,7 +248,6 @@ class TestDataService {
 
         const { buildInventoryDeployPreset } = await import("../../src/services/InventoryDeployPreset.js");
         const tag = await ensureTestDataTag();
-        const createdGroups = await ensureTestRegionGroups(userId, tag.id);
         const groupList = await R.getAll(
             "SELECT id, name FROM monitor WHERE type = 'group' AND user_id = ?",
             [userId]
@@ -261,6 +260,10 @@ class TestDataService {
         const assetIds = [];
 
         for (const spec of TEST_FIXTURES) {
+            const regionTag = await RegionTagService.ensureRegionTag(spec.region);
+            const expectedTagIds = regionTag ? [regionTag.id, tag.id] : [tag.id];
+            const expectedTagNames = regionTag ? [regionTag.name, TEST_DATA_TAG] : [TEST_DATA_TAG];
+
             let assetBean = await R.findOne("inventory_assets", " mac_address = ? ", [spec.mac]);
             let assetObj;
 
@@ -277,13 +280,13 @@ class TestDataService {
                         longitude: spec.longitude,
                         lifecycle_state: "staging",
                         notes: "Auto-generated test fixture (TEST-DATA)",
-                        tags_json: [TEST_DATA_TAG],
+                        tags_json: expectedTagNames,
                         custom_json: {
                             monitor_type: "ping",
                             hostname: spec.ip,
                             last_known_ip: spec.ip,
                             region: spec.region,
-                            tag_ids: [tag.id],
+                            tag_ids: expectedTagIds,
                             test_data_tag: TEST_DATA_TAG,
                             notes: "Auto-generated test fixture (TEST-DATA)",
                         },
@@ -294,19 +297,24 @@ class TestDataService {
                 assetObj = await InventoryAssetService.getAsset(created.id);
             } else {
                 assetObj = assetBean.export(false);
-                // Ensure existing fixture carries the TEST-DATA tag & coordinates (idempotent repair)
+                // Ensure existing fixture carries both Region tag + TEST-DATA tag & coordinates (idempotent repair)
                 const existingCfg = safeParseJson(assetObj.custom_json, {});
                 const existingTags = safeParseJson(assetObj.tags_json, []);
                 const nextTags = Array.isArray(existingTags) ? [...existingTags] : [];
-                if (!nextTags.some((t) => String(t).trim().toUpperCase() === TEST_DATA_TAG)) {
-                    nextTags.push(TEST_DATA_TAG);
+                for (const tName of expectedTagNames) {
+                    if (!nextTags.some((t) => String(t).trim().toLowerCase() === tName.toLowerCase())) {
+                        nextTags.push(tName);
+                    }
                 }
                 const nextTagIds = Array.isArray(existingCfg.tag_ids) ? [...existingCfg.tag_ids] : [];
-                if (!nextTagIds.some((id) => Number(id) === Number(tag.id))) {
-                    nextTagIds.push(tag.id);
+                for (const tId of expectedTagIds) {
+                    if (!nextTagIds.some((id) => Number(id) === Number(tId))) {
+                        nextTagIds.push(tId);
+                    }
                 }
                 const needsUpdate =
                     !isTestDataAsset(assetObj, tag.id) ||
+                    (regionTag && !nextTagIds.some((id) => Number(id) === Number(regionTag.id))) ||
                     assetObj.latitude == null ||
                     assetObj.longitude == null ||
                     !assetObj.warehouse_location;
@@ -330,6 +338,9 @@ class TestDataService {
                         String(userId)
                     );
                     assetObj = await InventoryAssetService.getAsset(assetObj.id);
+                } else {
+                    await RegionTagService.syncAssetRegionTag(assetObj.id);
+                    assetObj = await InventoryAssetService.getAsset(assetObj.id);
                 }
             }
 
@@ -349,6 +360,9 @@ class TestDataService {
 
             if (existingMonitorId) {
                 await attachMonitorTag(tag.id, existingMonitorId);
+                if (regionTag) {
+                    await attachMonitorTag(regionTag.id, existingMonitorId);
+                }
                 await StatusPageService.syncDeployedMonitorToDefaultStatusPage(existingMonitorId, assetObj);
                 monitorIds.push(existingMonitorId);
                 skippedCount++;
@@ -388,6 +402,9 @@ class TestDataService {
             });
             await insertMonitorAsset(monitorBean.id, physicalData);
             await attachMonitorTag(tag.id, monitorBean.id);
+            if (regionTag) {
+                await attachMonitorTag(regionTag.id, monitorBean.id);
+            }
 
             await InventoryAssetService.bindMonitor(assetObj.id, monitorBean.id, String(userId));
             await StatusPageService.syncDeployedMonitorToDefaultStatusPage(monitorBean.id);
@@ -415,7 +432,7 @@ class TestDataService {
             tagId: tag.id,
             totalFixtures: TEST_FIXTURES.length,
             createdAssets,
-            createdGroups,
+            createdGroups: 0,
             deployedMonitors,
             skippedCount,
             assetIds,
@@ -458,6 +475,17 @@ class TestDataService {
             );
             for (const mId of taggedMonitors) {
                 monitorIdSet.add(Number(mId));
+            }
+        }
+
+        // Also locate any legacy TEST-NORTH / TEST-SOUTH Group Monitors left from earlier versions
+        for (const regionName of TEST_ONLY_REGIONS) {
+            const legacyGroupRows = await R.getAll(
+                "SELECT id FROM monitor WHERE type = 'group' AND user_id = ? AND UPPER(TRIM(name)) = ?",
+                [userId, regionName.toUpperCase()]
+            );
+            for (const row of legacyGroupRows) {
+                monitorIdSet.add(Number(row.id));
             }
         }
 
@@ -509,7 +537,10 @@ class TestDataService {
             }
         }
 
-        // 3. Ensure any empty groups left on default status page (`xnet`) are cleaned up
+        // 3. Delete legacy standalone test status pages (test-north / test-south) if any exist
+        const deletedLegacyStatusPages = await deleteLegacyTestStatusPages();
+
+        // 4. Ensure any empty groups left on default status page (`xnet`) are cleaned up
         let deletedEmptyGroups = 0;
         const xnetSp = await R.findOne("status_page", " slug = ? ", [StatusPageService.DEFAULT_STATUS_PAGE_SLUG]);
         if (xnetSp) {
@@ -517,27 +548,40 @@ class TestDataService {
             deletedEmptyGroups = cleanup.deletedGroups;
         }
 
-        // 4. Remove the TEST-DATA tag itself if no monitors remain tagged with it
-        if (testTagId) {
-            const remainingTagRefs = await R.getCell(
-                "SELECT COUNT(*) FROM monitor_tag WHERE tag_id = ?",
-                [testTagId]
+        // 5. Remove unused TEST-DATA and TEST-NORTH / TEST-SOUTH tags if no monitors or assets reference them
+        const candidateCleanupTagNames = [TEST_DATA_TAG, ...TEST_ONLY_REGIONS];
+        for (const tagName of candidateCleanupTagNames) {
+            const tRow = await R.getRow(
+                "SELECT id, name FROM tag WHERE LOWER(TRIM(name)) = LOWER(?)",
+                [tagName]
             );
-            if (Number(remainingTagRefs) === 0) {
-                await R.exec("DELETE FROM tag WHERE id = ?", [testTagId]);
+            if (!tRow) continue;
+            const monitorRefs = Number(await R.getCell("SELECT COUNT(*) FROM monitor_tag WHERE tag_id = ?", [tRow.id]));
+            if (monitorRefs > 0) continue;
+            const remainingAssets = await R.getAll("SELECT custom_json, tags_json FROM inventory_assets");
+            const referencedByAsset = remainingAssets.some((a) => {
+                const c = safeParseJson(a.custom_json, {});
+                const tn = safeParseJson(a.tags_json, []);
+                const inIds = Array.isArray(c.tag_ids) && c.tag_ids.some((id) => Number(id) === Number(tRow.id));
+                const inNames = Array.isArray(tn) && tn.some((n) => String(n).trim().toLowerCase() === tRow.name.toLowerCase());
+                return inIds || inNames;
+            });
+            if (!referencedByAsset) {
+                await R.exec("DELETE FROM tag WHERE id = ?", [tRow.id]);
             }
         }
 
         apicache.clear();
         log.info(
             "test-data",
-            `Cleared test data: deletedAssets=${deletedAssets}, deletedMonitors=${deletedMonitorIds.length}, deletedEmptyGroups=${deletedEmptyGroups}`
+            `Cleared test data: deletedAssets=${deletedAssets}, deletedMonitors=${deletedMonitorIds.length}, deletedLegacyStatusPages=${deletedLegacyStatusPages}, deletedEmptyGroups=${deletedEmptyGroups}`
         );
 
         return {
             deletedAssets,
             deletedMonitors: leafMonitorIds.filter((id) => deletedMonitorIds.includes(id)).length,
             deletedTestGroups,
+            deletedLegacyStatusPages,
             deletedMonitorIds,
             deletedEmptyGroups,
         };

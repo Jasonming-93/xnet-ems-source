@@ -4,6 +4,7 @@ const { log } = require("../../src/util");
 // Inventory 领域不得直接 require Monitor 模型或操作 Monitor 表。
 // 跨域删除操作通过 EventBus 发布事件，由 LifecycleOrchestrator 经由事件订阅执行。
 const EventBus = require("../core/EventBus");
+const RegionTagService = require("./RegionTagService");
 
 /**
  * InventoryAssetService
@@ -98,6 +99,11 @@ class InventoryAssetService {
             throw e;
         }
         await logAudit(bean.id, "create", null, bean.export(), operator, ip);
+        try {
+            await RegionTagService.syncAssetRegionTag(bean.id);
+        } catch (tagErr) {
+            log.warn("inventory", `Auto region tag on create failed for asset ${bean.id}: ${tagErr.message}`);
+        }
         return bean;
     }
 
@@ -106,6 +112,7 @@ class InventoryAssetService {
         if (!bean) throw new Error("Inventory asset not found");
 
         const beforeState = bean.export();
+        const oldRegion = await RegionTagService.resolveAssetRegion(bean.export(false));
 
         if (data.asset_code !== undefined) bean.asset_code = data.asset_code;
         if (data.serial_number !== undefined) bean.serial_number = data.serial_number;
@@ -135,6 +142,11 @@ class InventoryAssetService {
             throw e;
         }
         await logAudit(bean.id, "update", beforeState, bean.export(), operator, ip);
+        try {
+            await RegionTagService.syncAssetRegionTag(bean.id, { oldRegion });
+        } catch (tagErr) {
+            log.warn("inventory", `Auto region tag on update failed for asset ${bean.id}: ${tagErr.message}`);
+        }
         return bean;
     }
 
@@ -181,6 +193,11 @@ class InventoryAssetService {
         bean.updated_at = R.isoDateTimeMillis(new Date());
         await R.store(bean);
         await logAudit(bean.id, "bind", beforeState, bean.export(), operator, ip);
+        try {
+            await RegionTagService.syncAssetRegionTag(bean.id);
+        } catch (tagErr) {
+            log.warn("inventory", `Auto region tag on bind failed for asset ${bean.id}: ${tagErr.message}`);
+        }
         return bean;
     }
 

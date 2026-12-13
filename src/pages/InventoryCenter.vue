@@ -280,7 +280,14 @@ v-if="getHostname(asset)"
 
                         <!-- Tags -->
                         <td>
-                            <Tag v-if="getAssetTag(asset)" :item="getAssetTag(asset)" size="sm" />
+                            <div v-if="getAssetTags(asset).length > 0" class="d-flex flex-wrap gap-1">
+                                <Tag
+                                    v-for="tagItem in getAssetTags(asset)"
+                                    :key="tagItem.id ?? tagItem.name"
+                                    :item="tagItem"
+                                    size="sm"
+                                />
+                            </div>
                             <span v-else class="text-muted">—</span>
                         </td>
 
@@ -694,6 +701,7 @@ export default {
                 this.loading = false;
                 if (res.ok) {
                     this.assets = res.data || [];
+                    this.loadGroupsAndTags();
                 } else {
                     this.error = res.msg || this.$t("Failed to load inventory.");
                 }
@@ -962,12 +970,54 @@ export default {
         getFriendlyName(asset) {
             return asset.asset_code || asset.mac_address || `Asset #${asset.id}`;
         },
-        getAssetTag(asset) {
+        getAssetTags(asset) {
             const cfg = this._parseConfig(asset);
-            if (cfg.tag_ids && cfg.tag_ids.length > 0) {
-                return this.availableTags.find(t => t.id === cfg.tag_ids[0]) || null;
+            const result = [];
+            const seenNames = new Set();
+
+            if (Array.isArray(cfg.tag_ids)) {
+                for (const id of cfg.tag_ids) {
+                    const matched = this.availableTags.find(t => Number(t.id) === Number(id));
+                    if (matched) {
+                        const key = String(matched.name || "").trim().toLowerCase();
+                        if (!seenNames.has(key)) {
+                            seenNames.add(key);
+                            result.push(matched);
+                        }
+                    }
+                }
             }
-            return null;
+
+            // Fallback to tags_json names if availableTags hasn't loaded yet
+            let rawNames = [];
+            try {
+                rawNames = typeof asset.tags_json === "string" ? JSON.parse(asset.tags_json) : (asset.tags_json || []);
+            } catch {
+                rawNames = [];
+            }
+            if (Array.isArray(rawNames)) {
+                for (const name of rawNames) {
+                    const trimmed = String(name || "").trim();
+                    if (!trimmed) continue;
+                    const key = trimmed.toLowerCase();
+                    if (seenNames.has(key)) continue;
+                    const matched = this.availableTags.find(
+                        t => t.name && String(t.name).trim().toLowerCase() === key
+                    );
+                    seenNames.add(key);
+                    result.push(matched || {
+                        id: null,
+                        name: trimmed,
+                        color: trimmed.toUpperCase() === "TEST-DATA" ? "#F59E0B" : "#2563EB",
+                    });
+                }
+            }
+
+            return result;
+        },
+        getAssetTag(asset) {
+            const tags = this.getAssetTags(asset);
+            return tags.length > 0 ? tags[0] : null;
         },
         getMonitorType(asset) {
             return this._parseConfig(asset).monitor_type || "http";
@@ -1119,6 +1169,12 @@ export default {
             const resolvedRegion = this.editModal.data.group
                 ? this.editModal.data.group.name
                 : (this.editModal.existingWarehouseLocation || prevCfg.region || prevCfg.discovery_region || null);
+            const preservedTagIds = Array.isArray(prevCfg.tag_ids)
+                ? prevCfg.tag_ids.filter((id) => Number(id) !== Number(prevCfg.auto_region_tag_id))
+                : [];
+            const nextTagIds = this.editModal.data.tag
+                ? [...new Set([this.editModal.data.tag.id, ...preservedTagIds])]
+                : preservedTagIds;
             const payload = {
                 id: this.editModal.assetId,
                 asset_code: this.editModal.data.friendly_name.trim(),
@@ -1133,7 +1189,7 @@ export default {
                     hostname: this.editModal.data.monitor_type === 'manual' ? '' : this.editModal.data.hostname,
                     group_id: this.editModal.data.group ? this.editModal.data.group.id : null,
                     region: resolvedRegion,
-                    tag_ids: this.editModal.data.tag ? [this.editModal.data.tag.id] : [],
+                    tag_ids: nextTagIds,
                     notes: this.editModal.data.notes || "",
                 },
             };

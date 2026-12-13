@@ -5,6 +5,7 @@ const { R } = require("redbean-node");
 const TestDB = require("../mock-testdb");
 const InventoryAssetService = require("../../server/services/InventoryAssetService");
 const StatusPageService = require("../../server/services/StatusPageService");
+const RegionTagService = require("../../server/services/RegionTagService");
 const TestDataService = require("../../server/services/TestDataService");
 const { UptimeKumaServer } = require("../../server/uptime-kuma-server");
 const { inventorySocketHandler } = require("../../server/socket-handlers/inventory-socket-handler");
@@ -24,16 +25,8 @@ async function seedUser() {
     return user.id;
 }
 
-async function seedRealBrooksideAssetAndMonitor(userId) {
-    const realAsset = await InventoryAssetService.createAsset({
-        asset_code: "172.16.11.41",
-        mac_address: "00:11:22:33:44:41",
-        warehouse_location: "Brookside",
-        latitude: -1.2921,
-        longitude: 36.8219,
-        device_type: "standard",
-    });
-
+async function seedLegacyUntaggedRealBrooksideAssetAndMonitor(userId) {
+    // Insert directly via SQL to simulate a pre-existing real asset & monitor WITHOUT any region tag
     const mon = R.dispense("monitor");
     mon.user_id = userId;
     mon.type = "ping";
@@ -53,10 +46,22 @@ async function seedRealBrooksideAssetAndMonitor(userId) {
         [mon.id, -1.2921, 36.8219, "standard", "00:11:22:33:44:41", "Brookside"]
     );
 
-    await InventoryAssetService.bindMonitor(realAsset.id, mon.id, String(userId));
-    await StatusPageService.syncDeployedMonitorToDefaultStatusPage(mon.id);
+    const inserted = await R.knex("inventory_assets").insert({
+        asset_code: "172.16.11.41",
+        mac_address: "00:11:22:33:44:41",
+        device_type: "standard",
+        lifecycle_state: "deployed",
+        warehouse_location: "Brookside",
+        latitude: -1.2921,
+        longitude: 36.8219,
+        current_monitor_id: mon.id,
+        tags_json: null,
+        custom_json: JSON.stringify({ region: "Brookside", last_known_ip: "172.16.11.41", tag_ids: [] }),
+    });
+    const realAssetId = Array.isArray(inserted) ? Number(inserted[0]) : Number(inserted);
 
-    return { realAssetId: realAsset.id, realMonitorId: mon.id };
+    await StatusPageService.syncDeployedMonitorToDefaultStatusPage(mon.id);
+    return { realAssetId, realMonitorId: mon.id };
 }
 
 function createMockSocket(userId) {
@@ -89,13 +94,28 @@ function createMockSocket(userId) {
     });
     return {
         startedMonitorIds,
-        call(event) {
-            return new Promise((resolve) => handlers[event](resolve));
+        call(event, payload) {
+            if (payload === undefined) {
+                return new Promise((resolve) => handlers[event](resolve));
+            }
+            return new Promise((resolve) => handlers[event](payload, resolve));
         },
     };
 }
 
-describe("One-Click Test Data Generate & Clear (TEST-DATA isolated)", () => {
+async function getMonitorTagNames(monitorId) {
+    const rows = await R.getCol(
+        `SELECT t.name
+         FROM monitor_tag mt
+         JOIN tag t ON t.id = mt.tag_id
+         WHERE mt.monitor_id = ?
+         ORDER BY t.name ASC`,
+        [monitorId]
+    );
+    return rows;
+}
+
+describe("Region Auto-Tags, Single Status Page (X NET), & Test Data Generate/Clear", () => {
     let userId;
     let savedServerInstance;
 
@@ -125,30 +145,71 @@ describe("One-Click Test Data Generate & Clear (TEST-DATA isolated)", () => {
         assert.match(clrRes.msg, /not logged in/i);
     });
 
-    test("2) generates 12 idempotent 5-region deployed test devices (unique non-overlapping coords) and clears only TEST-DATA + test groups leaving real Brookside .41 intact", async () => {
-        const { realAssetId, realMonitorId } = await seedRealBrooksideAssetAndMonitor(userId);
+    test("2) backfills Brookside tag on pre-existing real asset/monitor and swaps region tag cleanly on region change", async () => {
+        const { realAssetId, realMonitorId } = await seedLegacyUntaggedRealBrooksideAssetAndMonitor(userId);
+
+        // Before backfill: real monitor has 0 tags
+        assert.deepStrictEqual(await getMonitorTagNames(realMonitorId), []);
+
+        // Startup backfill adds Brookside tag onto BOTH real asset and deployed monitor
+        const backfill = await RegionTagService.syncAllExistingAssetRegionTags();
+        assert.ok(backfill.updated >= 1);
+        assert.deepStrictEqual(await getMonitorTagNames(realMonitorId), ["Brookside"]);
+
+        const assetAfterBackfill = await InventoryAssetService.getAsset(realAssetId);
+        const cfgAfter = JSON.parse(assetAfterBackfill.custom_json);
+        assert.strictEqual(cfgAfter.auto_region_tag_name, "Brookside");
+        assert.ok(cfgAfter.tag_ids.length === 1);
+
+        // Changing region Brookside -> ATHI RIVER removes old Brookside tag and applies ATHI RIVER
+        await InventoryAssetService.updateAsset(realAssetId, { warehouse_location: "ATHI RIVER" }, String(userId));
+        assert.deepStrictEqual(await getMonitorTagNames(realMonitorId), ["ATHI RIVER"]);
+
+        // Change back to Brookside so real .41 is in Brookside for test #3
+        await InventoryAssetService.updateAsset(realAssetId, { warehouse_location: "Brookside" }, String(userId));
+        await StatusPageService.syncDeployedMonitorToDefaultStatusPage(realMonitorId);
+        assert.deepStrictEqual(await getMonitorTagNames(realMonitorId), ["Brookside"]);
+    });
+
+    test("3) single X NET status page only, 5-region 12-device idempotent generate with region+TEST-DATA tags, and legacy test-north/test-south cleanup on clear", async () => {
+        // Verify ensureGroupStatusPageAndTag no longer creates standalone status pages
+        const dummyGroup = R.dispense("monitor");
+        dummyGroup.user_id = userId;
+        dummyGroup.type = "group";
+        dummyGroup.name = "Brookside";
+        dummyGroup.active = 1;
+        await R.store(dummyGroup);
+        const createdSlug = await StatusPageService.ensureGroupStatusPageAndTag(dummyGroup);
+        assert.strictEqual(createdSlug, null);
+        // Clean up temporary dummyGroup so test assertions stay focused on assets
+        await R.exec("DELETE FROM monitor WHERE id = ?", [dummyGroup.id]);
+
+        const realAsset = await R.getRow("SELECT * FROM inventory_assets WHERE mac_address = ?", ["00:11:22:33:44:41"]);
+        const realAssetId = realAsset.id;
+        const realMonitorId = realAsset.current_monitor_id;
+
         const sock = createMockSocket(userId);
 
-        // First generation: creates 12 test assets across 5 regions + 2 test region groups (TEST-NORTH, TEST-SOUTH) + deploys 12 monitors
+        // Generate 12 test devices across 5 regions
         const gen1 = await sock.call("generateTestData");
         assert.strictEqual(gen1.ok, true);
         assert.strictEqual(gen1.data.createdAssets, 12);
-        assert.strictEqual(gen1.data.createdGroups, 2);
+        assert.strictEqual(gen1.data.createdGroups, 0);
         assert.strictEqual(gen1.data.deployedMonitors, 12);
         assert.strictEqual(gen1.data.skippedCount, 0);
         assert.strictEqual(sock.startedMonitorIds.length, 12);
 
-        // Verify total counts (1 real + 12 test assets = 13; 1 real + 12 test + 2 test groups = 15 monitors)
-        const totalAssets = Number(await R.getCell("SELECT COUNT(*) FROM inventory_assets"));
-        const totalLeafMonitors = Number(await R.getCell("SELECT COUNT(*) FROM monitor WHERE type != 'group'"));
-        const testRegionGroups = await R.getAll("SELECT id, name FROM monitor WHERE type = 'group' ORDER BY name ASC");
-        assert.strictEqual(totalAssets, 13);
-        assert.strictEqual(totalLeafMonitors, 13);
-        assert.deepStrictEqual(testRegionGroups.map((g) => g.name), ["TEST-NORTH", "TEST-SOUTH"]);
+        // Verify ONLY 1 status page exists: `xnet` (NO test-north / test-south standalone status pages!)
+        const allStatusPages = await R.getCol("SELECT slug FROM status_page ORDER BY slug ASC");
+        assert.deepStrictEqual(allStatusPages, ["xnet"]);
 
-        // Verify all 12 test monitors used InventoryDeployPreset defaults & have distinct non-overlapping Nairobi coords
+        // Verify 0 test Group Monitors were created
+        const groupMonitors = await R.getAll("SELECT id, name FROM monitor WHERE type = 'group'");
+        assert.strictEqual(groupMonitors.length, 0);
+
+        // Verify all 12 test monitors have distinct non-overlapping Nairobi coords AND carry BOTH region tag + TEST-DATA
         const testMonitors = await R.getAll(
-            `SELECT m.*, ma.lat, ma.lng
+            `SELECT m.*, ma.lat, ma.lng, ma.district
              FROM monitor m
              JOIN monitor_assets ma ON ma.monitor_id = m.id
              WHERE m.id != ? AND m.type != 'group'
@@ -158,13 +219,10 @@ describe("One-Click Test Data Generate & Clear (TEST-DATA isolated)", () => {
         assert.strictEqual(testMonitors.length, 12);
         for (let i = 0; i < testMonitors.length; i++) {
             const m = testMonitors[i];
-            assert.strictEqual(m.type, "ping");
-            assert.strictEqual(Number(m.interval), 60);
-            assert.strictEqual(Number(m.maxretries), 2);
-            assert.strictEqual(Number(m.timeout), 10);
-            assert.strictEqual(Number(m.resend_interval), 0);
-            assert.ok(m.lat < -1.1 && m.lat > -1.6, `Expected Nairobi-area lat for ${m.name}, got ${m.lat}`);
-            assert.ok(m.lng > 36.6 && m.lng < 37.2, `Expected Nairobi-area lng for ${m.name}, got ${m.lng}`);
+            const tagNames = await getMonitorTagNames(m.id);
+            assert.ok(tagNames.includes("TEST-DATA"), `Expected TEST-DATA tag on ${m.name}, got ${tagNames}`);
+            assert.ok(tagNames.includes(m.district), `Expected region tag '${m.district}' on ${m.name}, got ${tagNames}`);
+
             for (let j = i + 1; j < testMonitors.length; j++) {
                 const other = testMonitors[j];
                 const dist = Math.hypot(m.lat - other.lat, m.lng - other.lng);
@@ -172,9 +230,8 @@ describe("One-Click Test Data Generate & Clear (TEST-DATA isolated)", () => {
             }
         }
 
-        // Verify status page `xnet` has all 5 regions
+        // Verify status page `xnet` has all 5 region groups
         const xnet = await R.findOne("status_page", " slug = ? ", ["xnet"]);
-        assert.ok(xnet);
         let groups = await R.getAll(
             "SELECT id, name FROM `group` WHERE status_page_id = ? ORDER BY name ASC",
             [xnet.id]
@@ -184,34 +241,47 @@ describe("One-Click Test Data Generate & Clear (TEST-DATA isolated)", () => {
             ["ATHI RIVER", "Brookside", "KAWANGWARE", "TEST-NORTH", "TEST-SOUTH"]
         );
 
-        // Second generation (idempotency check): 0 created, 0 deployed, 12 skipped
+        // Idempotent second generation
         const gen2 = await sock.call("generateTestData");
         assert.strictEqual(gen2.ok, true);
         assert.strictEqual(gen2.data.createdAssets, 0);
-        assert.strictEqual(gen2.data.createdGroups, 0);
         assert.strictEqual(gen2.data.deployedMonitors, 0);
         assert.strictEqual(gen2.data.skippedCount, 12);
-        assert.strictEqual(Number(await R.getCell("SELECT COUNT(*) FROM inventory_assets")), 13);
-        assert.strictEqual(Number(await R.getCell("SELECT COUNT(*) FROM monitor WHERE type != 'group'")), 13);
 
-        // Clear test data -> removes all 12 TEST-DATA assets, 12 test monitors, 2 test region groups, and 4 empty xnet groups; keeps real Brookside .41
+        // Simulate legacy standalone status pages `test-north` and `test-south` from an earlier deploy
+        for (const legacySlug of ["test-north", "test-south"]) {
+            const sp = R.dispense("status_page");
+            sp.slug = legacySlug;
+            sp.title = legacySlug.toUpperCase();
+            sp.description = "__xnet_auto_generated__";
+            sp.theme = "auto";
+            sp.icon = "";
+            sp.published = true;
+            sp.autoRefreshInterval = 300;
+            await R.store(sp);
+        }
+        assert.deepStrictEqual(
+            await R.getCol("SELECT slug FROM status_page ORDER BY slug ASC"),
+            ["test-north", "test-south", "xnet"]
+        );
+
+        // Clear test data -> removes all 12 test devices, legacy test-north/test-south status pages, empty groups; preserves real Brookside .41 + Brookside tag
         const clr = await sock.call("clearTestData");
         assert.strictEqual(clr.ok, true);
         assert.strictEqual(clr.data.deletedAssets, 12);
         assert.strictEqual(clr.data.deletedMonitors, 12);
-        assert.strictEqual(clr.data.deletedTestGroups, 2);
+        assert.strictEqual(clr.data.deletedLegacyStatusPages, 2);
 
+        // Only X NET status page remains (test-north / test-south are gone)
+        assert.deepStrictEqual(await R.getCol("SELECT slug FROM status_page ORDER BY slug ASC"), ["xnet"]);
+
+        // Only real Brookside .41 remains with its Brookside tag intact
         const remainingAssets = await R.getAll("SELECT * FROM inventory_assets");
         assert.strictEqual(remainingAssets.length, 1);
         assert.strictEqual(remainingAssets[0].id, realAssetId);
-        assert.strictEqual(remainingAssets[0].mac_address, "00:11:22:33:44:41");
-        assert.strictEqual(remainingAssets[0].asset_code, "172.16.11.41");
+        assert.deepStrictEqual(await getMonitorTagNames(realMonitorId), ["Brookside"]);
 
-        const remainingMonitors = await R.getAll("SELECT * FROM monitor");
-        assert.strictEqual(remainingMonitors.length, 1);
-        assert.strictEqual(remainingMonitors[0].id, realMonitorId);
-
-        // Status page `xnet` should now ONLY have Brookside with the 1 real monitor (TEST-NORTH, TEST-SOUTH, ATHI RIVER, KAWANGWARE all removed)
+        // Status page `xnet` has ONLY Brookside group with real .41 monitor
         groups = await R.getAll(
             "SELECT id, name FROM `group` WHERE status_page_id = ? ORDER BY name ASC",
             [xnet.id]

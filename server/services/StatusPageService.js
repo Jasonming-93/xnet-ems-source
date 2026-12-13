@@ -66,60 +66,17 @@ class StatusPageService {
     // ─────────────────────────────────────────────────────────
 
     /**
-     * 确保 Group Monitor 拥有对应的自动 StatusPage 和 Tag。
-     * 若已存在则跳过（幂等）。
-     *
-     * BEFORE (monitor-socket-handler.js inline):
-     *   async function ensureGroupStatusPageAndTag(bean) { ... 3 表写入 ... }
-     *
-     * AFTER (StatusPageService):
-     *   await StatusPageService.ensureGroupStatusPageAndTag(bean)
+     * 确保 Group Monitor 拥有对应的区域 Tag（不再为每个区域创建独立 StatusPage；
+     * 全系统统一使用默认总状态页 X NET / slug: xnet，各区域作为其内部分组）。
+     * 若 Tag 已存在则跳过（幂等）。
      *
      * @param {object} bean - RedBean monitor 对象
-     * @returns {Promise<string|null>} 新创建的 StatusPage slug，或 null（已存在/非 Group）
+     * @returns {Promise<null>} 始终返回 null（不创建独立状态页）
      */
     static async ensureGroupStatusPageAndTag(bean) {
         if (bean.type !== "group" || !bean.name) return null;
 
-        const slug = toSlug(bean.name);
-        if (!slug) return null;
-
-        let autoCreatedStatusPageSlug = null;
-
-        // ── 1. 自动创建 StatusPage ──────────────────────────────────
-        try {
-            const existing = await R.findOne("status_page", "slug = ?", [slug]);
-            if (!existing) {
-                let statusPage = R.dispense("status_page");
-                statusPage.slug = slug;
-                statusPage.title = bean.name;
-                statusPage.description = AUTO_GEN_MARKER;
-                statusPage.theme = "auto";
-                statusPage.icon = "";
-                statusPage.autoRefreshInterval = 300;
-                await R.store(statusPage);
-
-                let groupBean = R.dispense("group");
-                groupBean.status_page_id = statusPage.id;
-                groupBean.name = bean.name;
-                groupBean.public = true;
-                groupBean.weight = 1;
-                await R.store(groupBean);
-
-                let relationBean = R.dispense("monitor_group");
-                relationBean.weight = 1;
-                relationBean.group_id = groupBean.id;
-                relationBean.monitor_id = bean.id;
-                await R.store(relationBean);
-
-                autoCreatedStatusPageSlug = slug;
-                log.info("StatusPageService", `Auto-created StatusPage '${slug}' for Group Monitor '${bean.name}'`);
-            }
-        } catch (e) {
-            log.error("StatusPageService", `ensureGroupStatusPageAndTag: StatusPage creation failed for '${bean.name}': ${e.message}`);
-        }
-
-        // ── 2. 自动创建 Tag ─────────────────────────────────────────
+        // ── 自动创建区域 Tag（保留区域标签能力，不再按区域创建独立 StatusPage）──
         try {
             const existingTag = await R.findOne("tag", "name = ?", [bean.name]);
             if (!existingTag) {
@@ -133,7 +90,7 @@ class StatusPageService {
             log.error("StatusPageService", `ensureGroupStatusPageAndTag: Tag creation failed for '${bean.name}': ${e.message}`);
         }
 
-        return autoCreatedStatusPageSlug;
+        return null;
     }
 
     // ─────────────────────────────────────────────────────────

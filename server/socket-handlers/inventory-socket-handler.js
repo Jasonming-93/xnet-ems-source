@@ -107,6 +107,10 @@ function inventorySocketHandler(socket, server, io, { checkLogin, startMonitor }
                         log.warn("inventory", `Geo coordinate sync on asset update failed: ${geoErr.message}`);
                     }
                 }
+                // Refresh monitor payload in client list (keeps synced region tags / coordinates fresh)
+                try {
+                    await server.sendUpdateMonitorIntoList(socket, bean.current_monitor_id);
+                } catch { /* ignore */ }
             }
             callback({ ok: true, id: bean.id });
         } catch (e) {

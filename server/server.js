@@ -266,7 +266,14 @@ let needSetup = false;
     server.entryPage = await Settings.get("entryPage");
     await StatusPage.loadDomainMappingList();
 
-    // Ensure default X-NET status page ('xnet') exists and backfill deployed inventory monitors
+    // Ensure default X-NET status page ('xnet') exists, backfill deployed inventory monitors, and backfill region auto-tags
+    try {
+        const RegionTagService = require("./services/RegionTagService");
+        const tagRes = await RegionTagService.syncAllExistingAssetRegionTags();
+        log.info("server", `Region auto-tags synced (scanned=${tagRes.scanned}, updated=${tagRes.updated})`);
+    } catch (e) {
+        log.error("server", `Failed to sync region auto-tags: ${e.message}`);
+    }
     try {
         const StatusPageService = require("./services/StatusPageService");
         const syncRes = await StatusPageService.ensureDefaultStatusPageAndSyncDeployed();

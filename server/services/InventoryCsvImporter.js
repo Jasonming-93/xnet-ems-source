@@ -19,6 +19,7 @@ const path = require("path");
 const { R } = require("redbean-node");
 const Database = require("../database");
 const { log } = require("../../src/util");
+const RegionTagService = require("./RegionTagService");
 
 const MAX_CSV_BYTES = 5 * 1024 * 1024; // 5 MB
 const MAX_CSV_ROWS = 5000;
@@ -641,6 +642,17 @@ class InventoryCsvImporter {
                 });
             }
         });
+
+        // Auto-apply region tags to all newly imported assets that carry a region
+        for (const item of imported) {
+            if (item.id) {
+                try {
+                    await RegionTagService.syncAssetRegionTag(item.id);
+                } catch (tagErr) {
+                    log.warn("inventory", `[CSV Import] Auto region tag failed for asset ${item.id}: ${tagErr.message}`);
+                }
+            }
+        }
 
         log.info(
             "inventory",

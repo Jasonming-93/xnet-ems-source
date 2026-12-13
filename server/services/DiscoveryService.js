@@ -16,6 +16,7 @@ const crypto = require("crypto");
 const { R } = require("redbean-node");
 const { Settings } = require("../settings");
 const { log } = require("../../src/util");
+const RegionTagService = require("./RegionTagService");
 
 const SETTING_SECRET_KEY = "xnetDiscoverySecret";
 const MAX_HOSTS_PER_REPORT = 2000;
@@ -660,7 +661,7 @@ class DiscoveryService {
     static async confirmDiscovery(discoveryId, options = {}, operator = null, ip = null) {
         const now = R.isoDateTime();
 
-        return await R.knex.transaction(async (trx) => {
+        const result = await R.knex.transaction(async (trx) => {
             const disc = await trx("discovered_assets").where("id", discoveryId).first();
             if (!disc) {
                 throw new Error("Discovered asset record not found.");
@@ -829,6 +830,17 @@ class DiscoveryService {
                 discoveryId: disc.id,
             };
         });
+
+        // Ensure region auto-tag is created & attached (even when region is brand new)
+        if (result && result.assetId) {
+            try {
+                await RegionTagService.syncAssetRegionTag(result.assetId);
+            } catch (tagErr) {
+                log.warn("discovery", `Auto region tag failed on confirmDiscovery asset=${result.assetId}: ${tagErr.message}`);
+            }
+        }
+
+        return result;
     }
 
     /**

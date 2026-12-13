@@ -583,21 +583,19 @@ function monitorSocketHandler(socket, server, io, {
             });
         }
     });
-    // ─── 同步所有 Group Monitor 的 Status Page（补建历史遗漏）───────────
+    // ─── 同步总状态页 X NET 与区域标签（不再为每个区域建独立状态页）───────
     socket.on("syncGroupStatusPages", async (callback) => {
         try {
             checkLogin(socket);
             const groups = await R.find("monitor", " type = 'group' AND user_id = ? ", [socket.userID]);
-            let created = 0;
             for (const bean of groups) {
-                // [PHASE 3 TASK 1 AFTER] 委托 StatusPageService
-                const slug = await StatusPageService.ensureGroupStatusPageAndTag(bean);
-                if (slug) created++;
+                await StatusPageService.ensureGroupStatusPageAndTag(bean);
             }
-            if (created > 0) {
+            const syncRes = await StatusPageService.ensureDefaultStatusPageAndSyncDeployed();
+            if (syncRes.created) {
                 await StatusPage.sendStatusPageList(io, socket);
             }
-            callback({ ok: true, created });
+            callback({ ok: true, created: syncRes.created ? 1 : 0 });
         } catch (e) {
             log.error("monitor", `syncGroupStatusPages error: ${e.message}`);
             callback({ ok: false, msg: e.message });
