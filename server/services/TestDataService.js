@@ -22,6 +22,7 @@ const apicache = require("../modules/apicache");
 const InventoryAssetService = require("./InventoryAssetService");
 const StatusPageService = require("./StatusPageService");
 const RegionTagService = require("./RegionTagService");
+const PppoeCustomerService = require("./PppoeCustomerService");
 const MonitorOrchestrator = require("../core/orchestrator/MonitorOrchestrator");
 const {
     extractPhysicalAssetData,
@@ -146,6 +147,181 @@ const TEST_FIXTURES = Object.freeze([
         longitude: 36.7838,
         device_type: "standard",
         device_model: "HG8310M-TEST",
+    },
+]);
+
+// 15 PPPoE test customers (3 per region across all 5 regions), using PPPoE pool 192.168.185.x
+// with offset host ranges and non-overlapping Nairobi-area coordinates distinct from ONU points.
+const TEST_PPPOE_FIXTURES = Object.freeze([
+    // Brookside (192.168.185.11 - .13)
+    {
+        region: "Brookside",
+        username: "test-brookside-01",
+        ip: "192.168.185.11",
+        mac: "AA:BB:CC:B1:01:01",
+        profile: "20Mbps",
+        service: "pppoe-brookside",
+        uptime: "2d05:14:22",
+        latitude: -1.2602,
+        longitude: 36.8012,
+    },
+    {
+        region: "Brookside",
+        username: "test-brookside-02",
+        ip: "192.168.185.12",
+        mac: "AA:BB:CC:B1:01:02",
+        profile: "50Mbps",
+        service: "pppoe-brookside",
+        uptime: "18:40:09",
+        latitude: -1.2634,
+        longitude: 36.7958,
+    },
+    {
+        region: "Brookside",
+        username: "test-brookside-03",
+        ip: "192.168.185.13",
+        mac: "AA:BB:CC:B1:01:03",
+        profile: "100Mbps",
+        service: "pppoe-brookside",
+        uptime: "5d11:03:45",
+        latitude: -1.2569,
+        longitude: 36.7995,
+    },
+    // ATHI RIVER (192.168.185.41 - .43)
+    {
+        region: "ATHI RIVER",
+        username: "test-athi-river-01",
+        ip: "192.168.185.41",
+        mac: "AA:BB:CC:B2:01:01",
+        profile: "20Mbps",
+        service: "pppoe-athi-river",
+        uptime: "1d12:30:11",
+        latitude: -1.4541,
+        longitude: 36.9815,
+    },
+    {
+        region: "ATHI RIVER",
+        username: "test-athi-river-02",
+        ip: "192.168.185.42",
+        mac: "AA:BB:CC:B2:01:02",
+        profile: "30Mbps",
+        service: "pppoe-athi-river",
+        uptime: "09:15:48",
+        latitude: -1.4589,
+        longitude: 36.9756,
+    },
+    {
+        region: "ATHI RIVER",
+        username: "test-athi-river-03",
+        ip: "192.168.185.43",
+        mac: "AA:BB:CC:B2:01:03",
+        profile: "50Mbps",
+        service: "pppoe-athi-river",
+        uptime: "3d07:52:19",
+        latitude: -1.4495,
+        longitude: 36.9792,
+    },
+    // KAWANGWARE (192.168.185.71 - .73)
+    {
+        region: "KAWANGWARE",
+        username: "test-kawangware-01",
+        ip: "192.168.185.71",
+        mac: "AA:BB:CC:B3:01:01",
+        profile: "15Mbps",
+        service: "pppoe-kawangware",
+        uptime: "4d02:19:03",
+        latitude: -1.2814,
+        longitude: 36.7462,
+    },
+    {
+        region: "KAWANGWARE",
+        username: "test-kawangware-02",
+        ip: "192.168.185.72",
+        mac: "AA:BB:CC:B3:01:02",
+        profile: "20Mbps",
+        service: "pppoe-kawangware",
+        uptime: "14:22:37",
+        latitude: -1.2861,
+        longitude: 36.7405,
+    },
+    {
+        region: "KAWANGWARE",
+        username: "test-kawangware-03",
+        ip: "192.168.185.73",
+        mac: "AA:BB:CC:B3:01:03",
+        profile: "50Mbps",
+        service: "pppoe-kawangware",
+        uptime: "6d00:41:50",
+        latitude: -1.2904,
+        longitude: 36.7449,
+    },
+    // TEST-NORTH (192.168.185.101 - .103)
+    {
+        region: "TEST-NORTH",
+        username: "test-north-01",
+        ip: "192.168.185.101",
+        mac: "AA:BB:CC:B4:01:01",
+        profile: "20Mbps",
+        service: "pppoe-test-north",
+        uptime: "1d08:05:12",
+        latitude: -1.2016,
+        longitude: 36.8462,
+    },
+    {
+        region: "TEST-NORTH",
+        username: "test-north-02",
+        ip: "192.168.185.102",
+        mac: "AA:BB:CC:B4:01:02",
+        profile: "50Mbps",
+        service: "pppoe-test-north",
+        uptime: "22:11:30",
+        latitude: -1.2072,
+        longitude: 36.8384,
+    },
+    {
+        region: "TEST-NORTH",
+        username: "test-north-03",
+        ip: "192.168.185.103",
+        mac: "AA:BB:CC:B4:01:03",
+        profile: "100Mbps",
+        service: "pppoe-test-north",
+        uptime: "3d19:44:08",
+        latitude: -1.1959,
+        longitude: 36.8441,
+    },
+    // TEST-SOUTH (192.168.185.131 - .133)
+    {
+        region: "TEST-SOUTH",
+        username: "test-south-01",
+        ip: "192.168.185.131",
+        mac: "AA:BB:CC:B5:01:01",
+        profile: "20Mbps",
+        service: "pppoe-test-south",
+        uptime: "2d16:28:40",
+        latitude: -1.3614,
+        longitude: 36.7804,
+    },
+    {
+        region: "TEST-SOUTH",
+        username: "test-south-02",
+        ip: "192.168.185.132",
+        mac: "AA:BB:CC:B5:01:02",
+        profile: "30Mbps",
+        service: "pppoe-test-south",
+        uptime: "11:09:55",
+        latitude: -1.3676,
+        longitude: 36.7732,
+    },
+    {
+        region: "TEST-SOUTH",
+        username: "test-south-03",
+        ip: "192.168.185.133",
+        mac: "AA:BB:CC:B5:01:03",
+        profile: "50Mbps",
+        service: "pppoe-test-south",
+        uptime: "7d03:17:29",
+        latitude: -1.3735,
+        longitude: 36.7798,
     },
 ]);
 
@@ -422,16 +598,63 @@ class TestDataService {
             deployedMonitors++;
         }
 
+        // Generate 15 test PPPoE customers (3 per region across all 5 regions),
+        // tagged with TEST-DATA + PPPoE + Region, with initial UP heartbeat and coordinates.
+        let pppoeCreated = 0;
+        for (const pSpec of TEST_PPPOE_FIXTURES) {
+            const res = await PppoeCustomerService.upsertPppoeCustomer(
+                {
+                    region: pSpec.region,
+                    username: pSpec.username,
+                    ip: pSpec.ip,
+                    mac: pSpec.mac,
+                    profile: pSpec.profile,
+                    service: pSpec.service,
+                    uptime: pSpec.uptime,
+                    latitude: pSpec.latitude,
+                    longitude: pSpec.longitude,
+                    online: true,
+                    notes: "Auto-generated PPPoE test fixture (TEST-DATA)",
+                },
+                {
+                    userId,
+                    io: options.io || null,
+                    startMonitor: options.startMonitor || null,
+                    extraTagNames: [TEST_DATA_TAG],
+                    extraTagIds: [tag.id],
+                    testDataTag: TEST_DATA_TAG,
+                    vendor: "X-NET Demo",
+                }
+            );
+            assetIds.push(res.assetId);
+            if (res.monitorId) {
+                monitorIds.push(res.monitorId);
+            }
+            if (res.created) {
+                createdAssets++;
+                pppoeCreated++;
+            }
+            if (res.monitorCreated) {
+                deployedMonitors++;
+            } else {
+                skippedCount++;
+            }
+        }
+
+        const totalFixtures = TEST_FIXTURES.length + TEST_PPPOE_FIXTURES.length;
         apicache.clear();
         log.info(
             "test-data",
-            `Generated test data: fixtures=${TEST_FIXTURES.length}, createdAssets=${createdAssets}, deployedMonitors=${deployedMonitors}, skipped=${skippedCount}`
+            `Generated test data: fixtures=${totalFixtures} (onu=${TEST_FIXTURES.length}, pppoe=${TEST_PPPOE_FIXTURES.length}), createdAssets=${createdAssets}, deployedMonitors=${deployedMonitors}, skipped=${skippedCount}`
         );
 
         return {
             tag: TEST_DATA_TAG,
             tagId: tag.id,
-            totalFixtures: TEST_FIXTURES.length,
+            totalFixtures,
+            onuFixtures: TEST_FIXTURES.length,
+            pppoeFixtures: TEST_PPPOE_FIXTURES.length,
+            pppoeCreated,
             createdAssets,
             createdGroups: 0,
             deployedMonitors,
@@ -549,8 +772,8 @@ class TestDataService {
             deletedEmptyGroups = cleanup.deletedGroups;
         }
 
-        // 5. Remove unused TEST-DATA and TEST-NORTH / TEST-SOUTH tags if no monitors or assets reference them
-        const candidateCleanupTagNames = [TEST_DATA_TAG, ...TEST_ONLY_REGIONS];
+        // 5. Remove unused TEST-DATA, TEST-NORTH / TEST-SOUTH, and PPPoE tags if no monitors or assets reference them
+        const candidateCleanupTagNames = [TEST_DATA_TAG, PppoeCustomerService.PPPOE_TAG_NAME, ...TEST_ONLY_REGIONS];
         for (const tagName of candidateCleanupTagNames) {
             const tRow = await R.getRow(
                 "SELECT id, name FROM tag WHERE LOWER(TRIM(name)) = LOWER(?)",
@@ -592,6 +815,7 @@ class TestDataService {
 TestDataService.TEST_DATA_TAG = TEST_DATA_TAG;
 TestDataService.TEST_ONLY_REGIONS = TEST_ONLY_REGIONS;
 TestDataService.TEST_FIXTURES = TEST_FIXTURES;
+TestDataService.TEST_PPPOE_FIXTURES = TEST_PPPOE_FIXTURES;
 TestDataService.isTestDataAsset = isTestDataAsset;
 
 module.exports = TestDataService;

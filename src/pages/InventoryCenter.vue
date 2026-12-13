@@ -77,6 +77,7 @@
                             <optgroup label="ONU">
                                 <option value="standard">{{ $t('role_standard') }}</option>
                                 <option value="pppoe_onu">{{ $t('role_pppoe_onu') }}</option>
+                                <option value="pppoe_customer">{{ $t('role_pppoe_customer') }}</option>
                             </optgroup>
                             <optgroup label="Core & Access">
                                 <option value="router">{{ $t('role_router') }}</option>
@@ -247,6 +248,7 @@ class="status-dot" :class="getStatusDotClass(asset)"
                             </div>
                             <div class="text-muted small mt-1" style="font-size: 11px;">
                                 {{ getPhysicalRole(asset) || '—' }}
+                                <span v-if="getPppoeMetaLine(asset)" class="ms-1 text-secondary">· {{ getPppoeMetaLine(asset) }}</span>
                             </div>
                         </td>
 
@@ -267,7 +269,7 @@ v-if="getHostname(asset)"
 
                         <!-- Name / MAC -->
                         <td class="text-muted small">
-                            {{ asset.mac_address || '—' }}
+                            {{ asset.mac_address || _parseConfig(asset).pppoe_caller_id || '—' }}
                         </td>
 
                         <!-- Region / Site -->
@@ -410,6 +412,7 @@ v-model="editModal.data.friendly_name"
                             <optgroup label="ONU">
                                 <option value="standard">{{ $t('role_standard') }}</option>
                                 <option value="pppoe_onu">{{ $t('role_pppoe_onu') }}</option>
+                                <option value="pppoe_customer">{{ $t('role_pppoe_customer') }}</option>
                             </optgroup>
                             <optgroup label="Core & Access">
                                 <option value="router">{{ $t('role_router') }}</option>
@@ -1008,7 +1011,9 @@ export default {
                     result.push(matched || {
                         id: null,
                         name: trimmed,
-                        color: trimmed.toUpperCase() === "TEST-DATA" ? "#F59E0B" : "#2563EB",
+                        color: trimmed.toUpperCase() === "TEST-DATA"
+                            ? "#F59E0B"
+                            : (trimmed.toUpperCase() === "PPPOE" ? "#7C3AED" : "#2563EB"),
                     });
                 }
             }
@@ -1027,8 +1032,17 @@ export default {
             if (!role) {return "";}
             return this.$t("role_" + role);
         },
+        getPppoeMetaLine(asset) {
+            if (asset.device_type !== "pppoe_customer") {return "";}
+            const cfg = this._parseConfig(asset);
+            const parts = [];
+            if (cfg.pppoe_profile) {parts.push(cfg.pppoe_profile);}
+            if (cfg.pppoe_uptime) {parts.push(cfg.pppoe_uptime);}
+            return parts.join(" · ");
+        },
         getHostname(asset) {
-            return this._parseConfig(asset).hostname || "";
+            const cfg = this._parseConfig(asset);
+            return cfg.hostname || cfg.last_known_ip || "";
         },
         getAssetRegion(asset) {
             const cfg = this._parseConfig(asset);
@@ -1068,6 +1082,11 @@ export default {
             const s = this.$root.lastHeartbeatList[asset.current_monitor_id]?.status;
             if (s === 1) {return "dot-up";}
             if (s === 0) {return "dot-down";}
+            if (asset.device_type === "pppoe_customer") {
+                const cfg = this._parseConfig(asset);
+                if (cfg.pppoe_online === true) {return "dot-up";}
+                if (cfg.pppoe_online === false) {return "dot-down";}
+            }
             return "dot-pending";
         },
         getStatusDotTitle(asset) {
@@ -1075,6 +1094,11 @@ export default {
             const s = this.$root.lastHeartbeatList[asset.current_monitor_id]?.status;
             if (s === 1) {return this.$t("Online");}
             if (s === 0) {return this.$t("Offline");}
+            if (asset.device_type === "pppoe_customer") {
+                const cfg = this._parseConfig(asset);
+                if (cfg.pppoe_online === true) {return this.$t("Online");}
+                if (cfg.pppoe_online === false) {return this.$t("Offline");}
+            }
             return this.$t("Pending");
         },
         getMonitorStatusColor(monitorId) {

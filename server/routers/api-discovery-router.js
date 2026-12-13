@@ -44,20 +44,39 @@ router.post("/api/xnet/discovery/report", express.json({ limit: "2mb" }), async 
             return res.status(auth.status).json({ ok: false, msg: auth.msg });
         }
 
-        const result = await DiscoveryService.ingestReport(req.body, req.ip || null);
+        const server = UptimeKumaServer.instance;
+        const result = await DiscoveryService.ingestReport(req.body, req.ip || null, {
+            io: server?.io || null,
+        });
 
-        // Notify authenticated online UI clients so pending badge refreshes automatically
+        // Notify authenticated online UI clients so pending badge, monitor list & status page refresh automatically
         try {
-            const server = UptimeKumaServer.instance;
             if (server && server.io) {
                 const userIds = await R.getCol("SELECT id FROM user WHERE active = 1");
+                const hasPppoeChanges = Boolean(
+                    result.pppoe && (
+                        result.pppoe.created > 0 ||
+                        result.pppoe.updated > 0 ||
+                        result.pppoe.markedOffline > 0
+                    )
+                );
                 for (const uid of userIds) {
                     server.io.to(uid).emit("inventoryDiscoveryUpdated", {
                         region: result.region,
                         matched: result.matched,
                         newDevices: result.newDevices,
                         macChanged: result.macChanged,
+                        pppoe: result.pppoe ? {
+                            online: result.pppoe.online,
+                            created: result.pppoe.created,
+                            updated: result.pppoe.updated,
+                            markedOffline: result.pppoe.markedOffline,
+                        } : null,
                     });
+                    if (hasPppoeChanges && typeof server.getMonitorJSONList === "function") {
+                        const list = await server.getMonitorJSONList(uid);
+                        server.io.to(uid).emit("monitorList", list);
+                    }
                 }
             }
         } catch (notifyErr) {

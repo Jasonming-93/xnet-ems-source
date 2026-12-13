@@ -17,6 +17,7 @@ const { R } = require("redbean-node");
 const { Settings } = require("../settings");
 const { log } = require("../../src/util");
 const RegionTagService = require("./RegionTagService");
+const PppoeCustomerService = require("./PppoeCustomerService");
 
 const SETTING_SECRET_KEY = "xnetDiscoverySecret";
 const MAX_HOSTS_PER_REPORT = 2000;
@@ -265,9 +266,10 @@ class DiscoveryService {
      *
      * @param {object} payload
      * @param {string|null} [sourceIp=null]
+     * @param {{ io?: object|null, userId?: number|null, startMonitor?: Function|null }} [options={}]
      * @returns {Promise<object>}
      */
-    static async ingestReport(payload, sourceIp = null) {
+    static async ingestReport(payload, sourceIp = null, options = {}) {
         if (!payload || typeof payload !== "object") {
             throw new Error("Invalid JSON body.");
         }
@@ -275,10 +277,18 @@ class DiscoveryService {
         const rawRegion = String(payload.region || payload.zone || payload.area || "").trim();
         const region = (rawRegion || "default").slice(0, 128);
         const fullSnapshot = Boolean(payload.full_snapshot || payload.fullSnapshot);
+        const hasPppoe = Array.isArray(payload.pppoe);
+
+        if (payload.pppoe !== undefined && !Array.isArray(payload.pppoe)) {
+            throw new Error("Payload 'pppoe' must be an array.");
+        }
 
         let rawHosts = payload.hosts || payload.devices || payload.items;
         if (!rawHosts && (payload.ip || payload.mac)) {
             rawHosts = [{ ip: payload.ip, mac: payload.mac, comment: payload.comment }];
+        }
+        if (rawHosts === undefined && hasPppoe) {
+            rawHosts = [];
         }
         if (!Array.isArray(rawHosts)) {
             throw new Error("Payload must include a 'hosts' array.");
@@ -335,15 +345,19 @@ class DiscoveryService {
                 "id",
                 "asset_code",
                 "mac_address",
+                "device_type",
                 "lifecycle_state",
                 "warehouse_location",
                 "custom_json"
             );
 
+            // Exclude PPPoE customer ledger rows from ONU MAC/IP matching
+            const onuAssets = allAssets.filter((a) => a.device_type !== PppoeCustomerService.PPPOE_DEVICE_TYPE);
+
             const assetByMac = new Map();
             const assetByIp = new Map();
 
-            for (const asset of allAssets) {
+            for (const asset of onuAssets) {
                 const normMac = normalizeMac(asset.mac_address);
                 if (normMac && !assetByMac.has(normMac)) {
                     assetByMac.set(normMac, asset);
@@ -543,7 +557,7 @@ class DiscoveryService {
 
             // Optional: if MikroTik signals this is a full region snapshot, mark unseen assets in the same region offline
             if (fullSnapshot) {
-                for (const asset of allAssets) {
+                for (const asset of onuAssets) {
                     const normMac = normalizeMac(asset.mac_address);
                     if (!normMac || dedupByMac.has(normMac)) {
                         continue;
@@ -559,6 +573,19 @@ class DiscoveryService {
                 }
             }
         });
+
+        // Optional: ingest PPPoE active sessions when payload includes `pppoe` array
+        if (hasPppoe) {
+            const pppoeFullSnapshot = payload.pppoe_full_snapshot !== false && payload.pppoeFullSnapshot !== false;
+            stats.pppoe = await PppoeCustomerService.ingestReport(region, payload.pppoe, {
+                fullSnapshot: pppoeFullSnapshot,
+                source: payload.source || null,
+                sourceIp,
+                io: options.io || null,
+                userId: options.userId || null,
+                startMonitor: options.startMonitor || null,
+            });
+        }
 
         log.info(
             "discovery",

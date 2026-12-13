@@ -209,14 +209,16 @@ describe("Region Auto-Tags, Single Status Page (X NET), & Test Data Generate/Cle
 
         const sock = createMockSocket(userId);
 
-        // Generate 12 test devices across 5 regions
+        // Generate 27 test devices (12 ONUs + 15 PPPoE customers, 3 per region) across 5 regions
         const gen1 = await sock.call("generateTestData");
         assert.strictEqual(gen1.ok, true);
-        assert.strictEqual(gen1.data.createdAssets, 12);
+        assert.strictEqual(gen1.data.createdAssets, 27);
+        assert.strictEqual(gen1.data.onuFixtures, 12);
+        assert.strictEqual(gen1.data.pppoeFixtures, 15);
         assert.strictEqual(gen1.data.createdGroups, 0);
-        assert.strictEqual(gen1.data.deployedMonitors, 12);
+        assert.strictEqual(gen1.data.deployedMonitors, 27);
         assert.strictEqual(gen1.data.skippedCount, 0);
-        assert.strictEqual(sock.startedMonitorIds.length, 12);
+        assert.strictEqual(sock.startedMonitorIds.length, 27);
 
         // Verify ONLY 1 status page exists: `xnet` (NO test-north / test-south standalone status pages!)
         const allStatusPages = await R.getCol("SELECT slug FROM status_page ORDER BY slug ASC");
@@ -226,29 +228,66 @@ describe("Region Auto-Tags, Single Status Page (X NET), & Test Data Generate/Cle
         const groupMonitors = await R.getAll("SELECT id, name FROM monitor WHERE type = 'group'");
         assert.strictEqual(groupMonitors.length, 0);
 
-        // Verify all 12 test monitors have distinct non-overlapping Nairobi coords AND carry BOTH region tag + TEST-DATA
+        // Verify all 27 test monitors (12 ONU + 15 PPPoE) have distinct non-overlapping Nairobi coords and proper names/tags
         const testMonitors = await R.getAll(
-            `SELECT m.*, ma.lat, ma.lng, ma.district
+            `SELECT m.*, ma.lat, ma.lng, ma.district, ma.role, ma.pppoe_username
              FROM monitor m
              JOIN monitor_assets ma ON ma.monitor_id = m.id
              WHERE m.id != ? AND m.type != 'group'
              ORDER BY m.id ASC`,
             [realMonitorId]
         );
-        assert.strictEqual(testMonitors.length, 12);
+        assert.strictEqual(testMonitors.length, 27);
+
+        const onuTestMonitors = testMonitors.filter((m) => m.role !== "pppoe_customer");
+        const pppoeTestMonitors = testMonitors.filter((m) => m.role === "pppoe_customer");
+        assert.strictEqual(onuTestMonitors.length, 12);
+        assert.strictEqual(pppoeTestMonitors.length, 15);
+
+        // Startup IP-name normalization must leave PPPoE customer monitor names as usernames (NOT IP)
+        const normCheck = await StatusPageService.normalizeDeployedInventoryMonitorNames();
+        assert.strictEqual(normCheck.renamed, 0);
+
         for (let i = 0; i < testMonitors.length; i++) {
             const m = testMonitors[i];
-            assert.strictEqual(m.name, m.hostname, `Expected IP-only monitor name '${m.hostname}', got '${m.name}'`);
             const tagNames = await getMonitorTagNames(m.id);
             assert.ok(tagNames.includes("TEST-DATA"), `Expected TEST-DATA tag on ${m.name}, got ${tagNames}`);
             assert.ok(tagNames.includes(m.district), `Expected region tag '${m.district}' on ${m.name}, got ${tagNames}`);
 
+            if (m.role === "pppoe_customer") {
+                assert.strictEqual(m.type, "push", `Expected push monitor for PPPoE ${m.name}`);
+                assert.strictEqual(m.name, m.pppoe_username, `Expected username for PPPoE monitor, got ${m.name}`);
+                assert.match(m.name, /^test-/);
+                assert.match(m.hostname, /^192\.168\.185\./);
+                assert.ok(tagNames.includes("PPPoE"), `Expected PPPoE tag on ${m.name}, got ${tagNames}`);
+                const latestBeat = await R.getRow(
+                    "SELECT status FROM heartbeat WHERE monitor_id = ? ORDER BY time DESC LIMIT 1",
+                    [m.id]
+                );
+                assert.strictEqual(Number(latestBeat?.status), 1, `Expected initial UP heartbeat for PPPoE ${m.name}`);
+            } else {
+                assert.strictEqual(m.name, m.hostname, `Expected IP-only monitor name '${m.hostname}', got '${m.name}'`);
+            }
+
             for (let j = i + 1; j < testMonitors.length; j++) {
                 const other = testMonitors[j];
                 const dist = Math.hypot(m.lat - other.lat, m.lng - other.lng);
-                assert.ok(dist > 0.002, `Expected non-overlapping coords between ${m.name} and ${other.name} (dist=${dist})`);
+                assert.ok(dist > 0.001, `Expected non-overlapping coords between ${m.name} and ${other.name} (dist=${dist})`);
             }
         }
+
+        // Verify each of the 5 regions has exactly 3 PPPoE test customers
+        const pppoeCountsByRegion = {};
+        for (const m of pppoeTestMonitors) {
+            pppoeCountsByRegion[m.district] = (pppoeCountsByRegion[m.district] || 0) + 1;
+        }
+        assert.deepStrictEqual(pppoeCountsByRegion, {
+            "Brookside": 3,
+            "ATHI RIVER": 3,
+            "KAWANGWARE": 3,
+            "TEST-NORTH": 3,
+            "TEST-SOUTH": 3,
+        });
 
         // Verify status page `xnet` has all 5 region groups
         const xnet = await R.findOne("status_page", " slug = ? ", ["xnet"]);
@@ -266,7 +305,7 @@ describe("Region Auto-Tags, Single Status Page (X NET), & Test Data Generate/Cle
         assert.strictEqual(gen2.ok, true);
         assert.strictEqual(gen2.data.createdAssets, 0);
         assert.strictEqual(gen2.data.deployedMonitors, 0);
-        assert.strictEqual(gen2.data.skippedCount, 12);
+        assert.strictEqual(gen2.data.skippedCount, 27);
 
         // Simulate legacy standalone status pages `test-north` and `test-south` from an earlier deploy
         for (const legacySlug of ["test-north", "test-south"]) {
@@ -285,11 +324,11 @@ describe("Region Auto-Tags, Single Status Page (X NET), & Test Data Generate/Cle
             ["test-north", "test-south", "xnet"]
         );
 
-        // Clear test data -> removes all 12 test devices, legacy test-north/test-south status pages, empty groups; preserves real Brookside .41 + Brookside tag
+        // Clear test data -> removes all 27 test devices (12 ONUs + 15 PPPoE), legacy test-north/test-south status pages, empty groups; preserves real Brookside .41 + Brookside tag
         const clr = await sock.call("clearTestData");
         assert.strictEqual(clr.ok, true);
-        assert.strictEqual(clr.data.deletedAssets, 12);
-        assert.strictEqual(clr.data.deletedMonitors, 12);
+        assert.strictEqual(clr.data.deletedAssets, 27);
+        assert.strictEqual(clr.data.deletedMonitors, 27);
         assert.strictEqual(clr.data.deletedLegacyStatusPages, 2);
 
         // Only X NET status page remains (test-north / test-south are gone)

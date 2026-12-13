@@ -22,7 +22,7 @@ const { R } = require("redbean-node");
 const { log } = require("../../src/util");
 
 const REGION_TAG_COLOR = "#2563EB";
-const RESERVED_TAGS = new Set(["TEST-DATA"]);
+const RESERVED_TAGS = new Set(["TEST-DATA", "PPPOE"]);
 
 function safeParseJson(raw, fallback) {
     if (!raw) return fallback;

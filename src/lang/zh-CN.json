@@ -1590,6 +1590,7 @@
     "map_layer_satellite": "卫星地图",
     "map_my_location": "我的位置",
     "role_pppoe_onu": "拨号 ONU 节点",
+    "role_pppoe_customer": "PPPoE 客户",
     "role_router": "路由器节点",
     "pppoe_username": "PPPOE用户名",
     "geo_error_no_api": "定位 API 不可用（需开启权限或使用 HTTPS）",

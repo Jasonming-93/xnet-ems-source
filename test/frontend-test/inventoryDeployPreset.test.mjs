@@ -100,4 +100,31 @@ describe("InventoryDeployPreset — /add?inventoryAssetId= auto-fill", () => {
         assert.strictEqual(preset.latitude, null);
         assert.strictEqual(preset.longitude, null);
     });
+
+    test("uses PPPoE username (not IP) and push monitor type for pppoe_customer assets", () => {
+        const asset = {
+            id: 21,
+            asset_code: "alice.ndungu",
+            device_type: "pppoe_customer",
+            warehouse_location: "Brookside",
+            latitude: -1.2602,
+            longitude: 36.8012,
+            custom_json: JSON.stringify({
+                pppoe_username: "alice.ndungu",
+                last_known_ip: "192.168.185.11",
+                pppoe_caller_id: "AA:BB:CC:B1:01:01",
+                region: "Brookside",
+            }),
+        };
+
+        const preset = buildInventoryDeployPreset(asset, []);
+        assert.strictEqual(preset.type, "push");
+        assert.strictEqual(preset.name, "alice.ndungu");
+        assert.strictEqual(preset.hostname, "192.168.185.11");
+        assert.strictEqual(preset.device_role, "pppoe_customer");
+        assert.strictEqual(preset.macAddress, "AA:BB:CC:B1:01:01");
+        assert.strictEqual(preset.district, "Brookside");
+        assert.strictEqual(preset.latitude, -1.2602);
+        assert.strictEqual(preset.longitude, 36.8012);
+    });
 });

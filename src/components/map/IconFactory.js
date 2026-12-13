@@ -98,6 +98,13 @@ export function createIcon(role, theme, name = '') {
                       fill="none" stroke="white" stroke-width="0.9" stroke-linecap="round"/>`;
             break;
 
+        case 'pppoe_customer':
+            pinColor = theme.pppoeCustomer || '#7c3aed';
+            innerSvg = `
+                <circle cx="7.5" cy="5.2" r="2.0" fill="white" opacity="0.95"/>
+                <path d="M 3.9 10.6 A 3.8 3.8 0 0 1 11.1 10.6 Z" fill="white" opacity="0.95"/>`;
+            break;
+
         default: // standard
             pinColor = theme.hotspot || '#22c55e';
             innerSvg = `

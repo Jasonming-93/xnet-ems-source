@@ -195,6 +195,32 @@ function drawStarlink(ctx, cx, cy) {
     ctx.restore();
 }
 
+/** 绘制 PPPoE 客户人像符号（与 ONU 的 WiFi 图标明显区分） */
+function drawUserIcon(ctx, cx, cy) {
+    ctx.save();
+    ctx.fillStyle = 'white';
+
+    // 头部圆点
+    ctx.beginPath();
+    ctx.arc(cx, cy - 1.8, 2.0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // 肩部半圆弧
+    ctx.beginPath();
+    ctx.arc(cx, cy + 4.4, 3.8, Math.PI * 1.12, Math.PI * 1.88, false);
+    ctx.closePath();
+    ctx.fill();
+
+    ctx.restore();
+}
+
+function resolveMarkerColor(m, theme) {
+    if (m && m.role === 'pppoe_customer') {
+        return theme.pppoeCustomer || '#7c3aed';
+    }
+    return theme.badgeColor;
+}
+
 /** 绘制文本符号 (SW, TX, RX, ⚡) */
 function drawTextSymbol(ctx, cx, cy, text, size, weight = '900', color = 'white') {
     ctx.save();
@@ -287,6 +313,9 @@ function drawDeviceMarker(ctx, x, y, m, zoom) {
             break;
         case 'bridge_rx':
             drawTextSymbol(ctx, x, cy, 'RX', 5.5);
+            break;
+        case 'pppoe_customer':
+            drawUserIcon(ctx, x, cy);
             break;
         default: // standard, pppoe_onu
             drawWifi(ctx, x, cy);
@@ -473,7 +502,7 @@ export const CanvasMarkerLayer = window.L.Layer.extend({
         for (const m of markerData) {
             const state = getStatus(m);
             const theme = getTheme(state);
-            m._xnet_color = theme.badgeColor;
+            m._xnet_color = resolveMarkerColor(m, theme);
             m._xnet_is_critical = (theme.level === THEME_LEVELS.CRITICAL);
             this._markers.set(String(m.id), m);
         }

@@ -6,6 +6,7 @@ const StatusPageService = require("../services/StatusPageService");
 const GISService = require("../services/GISService");
 const TestDataService = require("../services/TestDataService");
 const StatusPage = require("../model/status_page");
+const { sendHeartbeatList } = require("../client");
 
 /**
  * Inventory Socket Handler (Phase 2)
@@ -389,13 +390,18 @@ function inventorySocketHandler(socket, server, io, { checkLogin, startMonitor }
         const respond = typeof callback === "function" ? callback : () => {};
         try {
             checkLogin(socket);
-            const result = await TestDataService.generateTestData(socket.userID, { startMonitor });
+            const result = await TestDataService.generateTestData(socket.userID, { startMonitor, io });
             if (typeof server.sendMonitorList === "function") {
                 await server.sendMonitorList(socket);
             } else {
                 for (const mId of result.monitorIds) {
                     await server.sendUpdateMonitorIntoList(socket, mId);
                 }
+            }
+            for (const mId of result.monitorIds) {
+                try {
+                    await sendHeartbeatList(socket, mId, true, false);
+                } catch { /* ignore */ }
             }
             await StatusPage.sendStatusPageList(io, socket);
             respond({ ok: true, data: result });

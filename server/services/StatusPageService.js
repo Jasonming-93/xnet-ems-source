@@ -614,7 +614,7 @@ class StatusPageService {
      */
     static async normalizeDeployedInventoryMonitorNames() {
         const rows = await R.getAll(
-            `SELECT ia.id AS asset_id, ia.asset_code, ia.warehouse_location, ia.custom_json,
+            `SELECT ia.id AS asset_id, ia.asset_code, ia.device_type, ia.warehouse_location, ia.custom_json,
                     m.id AS monitor_id, m.name AS monitor_name, m.hostname AS monitor_hostname, m.url AS monitor_url
              FROM inventory_assets ia
              JOIN monitor m ON m.id = ia.current_monitor_id
@@ -625,6 +625,10 @@ class StatusPageService {
 
         let renamed = 0;
         for (const row of rows) {
+            // PPPoE customers display their PPPoE username, never overwrite with IP
+            if (row.device_type === "pppoe_customer") {
+                continue;
+            }
             const cfg = parseCustomJsonSafe(row.custom_json);
             const candidates = [
                 row.monitor_hostname,

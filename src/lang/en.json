@@ -1590,6 +1590,7 @@
     "map_layer_satellite": "Satellite Map",
     "map_my_location": "My Location",
     "role_pppoe_onu": "Dial-up ONU Node",
+    "role_pppoe_customer": "PPPoE Customer",
     "role_router": "Router Node",
     "pppoe_username": "PPPoE Username",
     "geo_error_no_api": "Geolocation API not available (requires HTTPS)",

@@ -204,7 +204,10 @@ export function buildInventoryDeployPreset(asset, groupList = []) {
     const { region, groupId } = resolveRegion(normalizedAsset, preConfig, groupList);
     const intranetIp = resolveIntranetIp(normalizedAsset, preConfig);
     const fallbackLabel = (normalizedAsset.asset_code || normalizedAsset.mac_address || "").trim();
-    const name = intranetIp || fallbackLabel;
+    const isPppoeCustomer = normalizedAsset.device_type === "pppoe_customer";
+    const name = isPppoeCustomer
+        ? ((preConfig.pppoe_username || normalizedAsset.asset_code || intranetIp || fallbackLabel).trim())
+        : (intranetIp || fallbackLabel);
 
     let url = "";
     if (intranetIp) {
@@ -218,13 +221,13 @@ export function buildInventoryDeployPreset(asset, groupList = []) {
     const longitude = parsePresetCoord(asset.longitude ?? preConfig.longitude ?? preConfig.lng, "lng");
 
     return {
-        type: "ping",
+        type: isPppoeCustomer ? "push" : "ping",
         name,
         hostname: intranetIp,
         url,
         ...INVENTORY_DEPLOY_MONITOR_DEFAULTS,
         device_role: normalizedAsset.device_type || "",
-        macAddress: normalizedAsset.mac_address || "",
+        macAddress: normalizedAsset.mac_address || preConfig.pppoe_caller_id || "",
         district: region,
         latitude,
         longitude,

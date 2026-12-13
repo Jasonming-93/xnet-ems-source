@@ -15,6 +15,7 @@ function buildRoleMap(t) {
         'router':          t('role_router'),
         'starlink':        t('role_starlink'),
         'pppoe_onu':       t('role_pppoe_onu'),
+        'pppoe_customer':  t('role_pppoe_customer'),
         'bridge_tx':       t('role_bridge_tx'),
         'bridge_rx':       t('role_bridge_rx'),
         'standard':        t('role_standard'),
@@ -257,7 +258,7 @@ export class CanvasRenderer extends BaseRenderer {
         // 注意：m 是 CanvasMarkerLayer 中的原始对象引用，直接改属性即可
         const state = getStatus(m);
         const theme = getTheme(state);
-        m._xnet_color       = theme.badgeColor;
+        m._xnet_color       = m.role === 'pppoe_customer' ? (theme.pppoeCustomer || '#7c3aed') : theme.badgeColor;
         m._xnet_is_critical = (theme.level === 'critical');
 
         // 触发 Canvas 重绘（RAF，不阻塞主线程）
@@ -331,7 +332,7 @@ export class CanvasRenderer extends BaseRenderer {
             m.status = partial.status;
             const state = getStatus(m);
             const theme = getTheme(state);
-            m._xnet_color       = theme.badgeColor;
+            m._xnet_color       = m.role === 'pppoe_customer' ? (theme.pppoeCustomer || '#7c3aed') : theme.badgeColor;
             m._xnet_is_critical = (theme.level === 'critical');
             changed = true;
         }

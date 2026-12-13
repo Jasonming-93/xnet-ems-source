@@ -1,0 +1,225 @@
+const { describe, test, before, after } = require("node:test");
+const assert = require("node:assert");
+const fs = require("fs");
+const { R } = require("redbean-node");
+const TestDB = require("../mock-testdb");
+const DiscoveryService = require("../../server/services/DiscoveryService");
+const PppoeCustomerService = require("../../server/services/PppoeCustomerService");
+const InventoryAssetService = require("../../server/services/InventoryAssetService");
+const StatusPageService = require("../../server/services/StatusPageService");
+
+const TEST_DIR = "./data/test-pppoe-discovery";
+const testDb = new TestDB(TEST_DIR);
+
+async function seedUser() {
+    let user = await R.findOne("user", " username = ? ", ["admin"]);
+    if (!user) {
+        user = R.dispense("user");
+        user.username = "admin";
+        user.password = "hash";
+        user.active = 1;
+        await R.store(user);
+    }
+    return user.id;
+}
+
+async function getMonitorTagNames(monitorId) {
+    return await R.getCol(
+        `SELECT t.name
+         FROM monitor_tag mt
+         JOIN tag t ON t.id = mt.tag_id
+         WHERE mt.monitor_id = ?
+         ORDER BY t.name ASC`,
+        [monitorId]
+    );
+}
+
+async function getLatestHeartbeatStatus(monitorId) {
+    const row = await R.getRow(
+        "SELECT status, msg FROM heartbeat WHERE monitor_id = ? ORDER BY time DESC, id DESC LIMIT 1",
+        [monitorId]
+    );
+    return row ? { status: Number(row.status), msg: row.msg } : null;
+}
+
+describe("PPPoE Customer Discovery Ingestion & Passive Monitor Status", () => {
+    before(async () => {
+        fs.rmSync(TEST_DIR, { recursive: true, force: true });
+        await testDb.create();
+        await seedUser();
+    });
+
+    after(async () => {
+        await testDb.destroy();
+    });
+
+    test("1) backward compatible: legacy ONU-only report without pppoe field works and does not create PPPoE rows", async () => {
+        const res = await DiscoveryService.ingestReport({
+            region: "Brookside",
+            source: "mikrotik-ros7",
+            hosts: [
+                { ip: "172.16.11.41", mac: "00:11:22:33:44:41", interface: "bridge-hotspot" },
+            ],
+        });
+
+        assert.strictEqual(res.newDevices, 1);
+        assert.strictEqual(res.pppoe, undefined);
+
+        const pppoeCount = Number(await R.getCell(
+            "SELECT COUNT(*) FROM inventory_assets WHERE device_type = ?",
+            [PppoeCustomerService.PPPOE_DEVICE_TYPE]
+        ));
+        assert.strictEqual(pppoeCount, 0);
+    });
+
+    test("2) upserts PPPoE customers by (region, username), attaches PPPoE+Region tags, adds to X NET group, strips secrets, and handles offline transition", async () => {
+        // Seed an existing ONU with MAC 00:11:22:33:44:41 to confirm PPPoE caller-id matching an ONU MAC never fails UNIQUE or triggers false MAC swap
+        await InventoryAssetService.createAsset({
+            asset_code: "172.16.11.41",
+            mac_address: "00:11:22:33:44:41",
+            device_type: "standard",
+            warehouse_location: "Brookside",
+        }, "admin");
+
+        const report1 = await DiscoveryService.ingestReport({
+            region: "Brookside",
+            source: "mikrotik-ros7",
+            hosts: [
+                { ip: "172.16.11.41", mac: "00:11:22:33:44:41", interface: "bridge-hotspot" },
+            ],
+            pppoe: [
+                {
+                    name: "alice.ndungu",
+                    address: "192.168.185.21",
+                    "caller-id": "00:11:22:33:44:41", // intentionally collides with ONU MAC
+                    uptime: "1d02:15:00",
+                    service: "pppoe",
+                    profile: "50Mbps",
+                    password: "SHOULD_NEVER_BE_STORED",
+                },
+                {
+                    name: "bob.kamau",
+                    address: "192.168.185.22",
+                    "caller-id": "66:77:88:99:AA:BB",
+                    uptime: "03:40:10",
+                    service: "pppoe",
+                },
+            ],
+        });
+
+        assert.strictEqual(report1.matched, 1);
+        assert.strictEqual(report1.macChanged, 0);
+        assert.ok(report1.pppoe);
+        assert.strictEqual(report1.pppoe.received, 2);
+        assert.strictEqual(report1.pppoe.online, 2);
+        assert.strictEqual(report1.pppoe.created, 2);
+        assert.strictEqual(report1.pppoe.markedOffline, 0);
+
+        const alice = await PppoeCustomerService.findByRegionAndUsername("Brookside", "alice.ndungu");
+        const bob = await PppoeCustomerService.findByRegionAndUsername("Brookside", "bob.kamau");
+        assert.ok(alice && bob);
+        assert.strictEqual(alice.device_type, "pppoe_customer");
+        assert.strictEqual(alice.asset_code, "alice.ndungu");
+        assert.strictEqual(alice.warehouse_location, "Brookside");
+        // Colliding MAC stays null on inventory_assets.mac_address but is preserved in custom_json.pppoe_caller_id
+        assert.strictEqual(alice.mac_address, null);
+        const aliceCfg = JSON.parse(alice.custom_json);
+        assert.strictEqual(aliceCfg.pppoe_caller_id, "00:11:22:33:44:41");
+        assert.strictEqual(aliceCfg.pppoe_profile, "50Mbps");
+        assert.strictEqual(aliceCfg.pppoe_uptime, "1d02:15:00");
+        assert.strictEqual(aliceCfg.pppoe_online, true);
+        assert.strictEqual(aliceCfg.password, undefined);
+
+        // Verify linked monitors: username (NOT IP), type=push, role=pppoe_customer, tags=[Brookside, PPPoE], status=UP(1)
+        const aliceMon = await R.getRow("SELECT * FROM monitor WHERE id = ?", [alice.current_monitor_id]);
+        assert.strictEqual(aliceMon.name, "alice.ndungu");
+        assert.strictEqual(aliceMon.type, "push");
+        assert.strictEqual(aliceMon.hostname, "192.168.185.21");
+        assert.deepStrictEqual(await getMonitorTagNames(aliceMon.id), ["Brookside", "PPPoE"]);
+        assert.strictEqual((await getLatestHeartbeatStatus(aliceMon.id)).status, 1);
+
+        const aliceMa = await R.getRow("SELECT * FROM monitor_assets WHERE monitor_id = ?", [aliceMon.id]);
+        assert.strictEqual(aliceMa.role, "pppoe_customer");
+        assert.strictEqual(aliceMa.pppoe_username, "alice.ndungu");
+        assert.strictEqual(aliceMa.mac_address, "00:11:22:33:44:41");
+
+        // Verify both PPPoE customers appear in X NET status page under Brookside group
+        const xnet = await R.findOne("status_page", " slug = ? ", ["xnet"]);
+        assert.ok(xnet);
+        const brooksideGroup = await R.getRow(
+            "SELECT id, name FROM `group` WHERE status_page_id = ? AND name = ?",
+            [xnet.id, "Brookside"]
+        );
+        assert.ok(brooksideGroup);
+        const groupMonIds = (await R.getCol(
+            "SELECT monitor_id FROM monitor_group WHERE group_id = ?",
+            [brooksideGroup.id]
+        )).map(Number);
+        assert.ok(groupMonIds.includes(Number(alice.current_monitor_id)));
+        assert.ok(groupMonIds.includes(Number(bob.current_monitor_id)));
+
+        // Admin edits Alice's coordinates — next report must preserve coordinates AND not duplicate
+        await R.exec(
+            "UPDATE inventory_assets SET latitude = ?, longitude = ? WHERE id = ?",
+            [-1.2605, 36.8011, alice.id]
+        );
+        await R.exec(
+            "UPDATE monitor_assets SET lat = ?, lng = ? WHERE monitor_id = ?",
+            [-1.2605, 36.8011, alice.current_monitor_id]
+        );
+
+        // Same username in ANOTHER region creates a separate record (uniqueness is Region + Username)
+        const athiReport = await DiscoveryService.ingestReport({
+            region: "ATHI RIVER",
+            pppoe: [
+                { name: "alice.ndungu", address: "192.168.185.55", "caller-id": "11:22:33:44:55:66", uptime: "00:10:00", service: "pppoe" },
+            ],
+        });
+        assert.strictEqual(athiReport.pppoe.created, 1);
+        const athiAlice = await PppoeCustomerService.findByRegionAndUsername("ATHI RIVER", "alice.ndungu");
+        assert.ok(athiAlice && athiAlice.id !== alice.id);
+
+        // Second Brookside report: Alice stays online with new IP/uptime; Bob is ABSENT -> Bob marked offline!
+        const report2 = await DiscoveryService.ingestReport({
+            region: "Brookside",
+            hosts: [],
+            pppoe: [
+                {
+                    name: "alice.ndungu",
+                    address: "192.168.185.29",
+                    "caller-id": "00:11:22:33:44:41",
+                    uptime: "1d02:20:00",
+                    service: "pppoe",
+                },
+            ],
+        });
+
+        assert.strictEqual(report2.pppoe.created, 0);
+        assert.strictEqual(report2.pppoe.updated, 1);
+        assert.strictEqual(report2.pppoe.markedOffline, 1);
+
+        // Alice: updated IP, still UP, coordinates preserved
+        const aliceAfter = await PppoeCustomerService.findByRegionAndUsername("Brookside", "alice.ndungu");
+        assert.strictEqual(Number(aliceAfter.latitude), -1.2605);
+        assert.strictEqual(Number(aliceAfter.longitude), 36.8011);
+        const aliceMaAfter = await R.getRow("SELECT lat, lng FROM monitor_assets WHERE monitor_id = ?", [aliceAfter.current_monitor_id]);
+        assert.strictEqual(Number(aliceMaAfter.lat), -1.2605);
+        assert.strictEqual(Number(aliceMaAfter.lng), 36.8011);
+        assert.strictEqual(await R.getCell("SELECT hostname FROM monitor WHERE id = ?", [aliceAfter.current_monitor_id]), "192.168.185.29");
+        assert.strictEqual((await getLatestHeartbeatStatus(aliceAfter.current_monitor_id)).status, 1);
+
+        // Bob: marked offline in asset custom_json AND monitor heartbeat = DOWN (0)
+        const bobAfter = await PppoeCustomerService.findByRegionAndUsername("Brookside", "bob.kamau");
+        const bobCfgAfter = JSON.parse(bobAfter.custom_json);
+        assert.strictEqual(bobCfgAfter.pppoe_online, false);
+        assert.strictEqual((await getLatestHeartbeatStatus(bobAfter.current_monitor_id)).status, 0);
+
+        // ATHI RIVER Alice was NOT affected by Brookside report (still online / UP)
+        assert.strictEqual((await getLatestHeartbeatStatus(athiAlice.current_monitor_id)).status, 1);
+
+        // Startup IP-name normalization never renames PPPoE customer monitors to IP
+        const normRes = await StatusPageService.normalizeDeployedInventoryMonitorNames();
+        assert.strictEqual(normRes.renamed, 0);
+        assert.strictEqual(await R.getCell("SELECT name FROM monitor WHERE id = ?", [aliceAfter.current_monitor_id]), "alice.ndungu");
+    });
+});
