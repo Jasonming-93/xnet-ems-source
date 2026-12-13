@@ -262,4 +262,50 @@ describe("PPPoE Customer Discovery Ingestion & Passive Monitor Status", () => {
         assert.strictEqual(normRes.renamed, 0);
         assert.strictEqual(await R.getCell("SELECT name FROM monitor WHERE id = ?", [aliceAfter.current_monitor_id]), "alice.ndungu");
     });
+
+    test("3) regression: accepts camelCase callerId field in both ingestReport and upsertPppoeCustomer, saves MAC, and auto-matches ONU SN", async () => {
+        // Via DiscoveryService.ingestReport with ONLY `callerId` (no mac / caller_id / caller-id)
+        const report = await DiscoveryService.ingestReport({
+            region: "Brookside",
+            source: "mikrotik-ros7",
+            pppoe_full_snapshot: false,
+            hosts: [],
+            pppoe: [
+                {
+                    name: "test.camel.ingest",
+                    address: "192.168.185.91",
+                    callerId: "00:11:22:33:44:41",
+                    uptime: "01:05:00",
+                    service: "pppoe",
+                },
+            ],
+        });
+
+        assert.strictEqual(report.pppoe.created, 1);
+        const ingestRow = await PppoeCustomerService.findByRegionAndUsername("Brookside", "test.camel.ingest");
+        assert.ok(ingestRow);
+        const ingestCfg = JSON.parse(ingestRow.custom_json);
+        assert.strictEqual(ingestCfg.pppoe_caller_id, "00:11:22:33:44:41");
+        assert.strictEqual(ingestRow.serial_number, "HWTC-ONU-0041");
+        const ingestMa = await R.getRow("SELECT mac_address FROM monitor_assets WHERE monitor_id = ?", [ingestRow.current_monitor_id]);
+        assert.strictEqual(ingestMa.mac_address, "00:11:22:33:44:41");
+
+        // Direct upsertPppoeCustomer with ONLY `callerId`
+        await PppoeCustomerService.upsertPppoeCustomer({
+            region: "Brookside",
+            name: "test.camel.direct",
+            address: "192.168.185.92",
+            callerId: "66:77:88:99:aa:bb",
+            uptime: "00:12:00",
+            service: "pppoe",
+        });
+
+        const directRow = await PppoeCustomerService.findByRegionAndUsername("Brookside", "test.camel.direct");
+        assert.ok(directRow);
+        const directCfg = JSON.parse(directRow.custom_json);
+        assert.strictEqual(directCfg.pppoe_caller_id, "66:77:88:99:AA:BB");
+        assert.strictEqual(directRow.serial_number, "ZTEG-BOB-8899");
+        const directMa = await R.getRow("SELECT mac_address FROM monitor_assets WHERE monitor_id = ?", [directRow.current_monitor_id]);
+        assert.strictEqual(directMa.mac_address, "66:77:88:99:AA:BB");
+    });
 });

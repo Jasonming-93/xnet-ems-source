@@ -327,7 +327,7 @@ class PppoeCustomerService {
         const rawRegion = normalizeText(entry.region, 128) || "default";
         const region = rawRegion;
         const ip = normalizeIp(entry.ip ?? entry.address);
-        const mac = normalizeMac(entry.mac ?? entry.caller_id ?? entry["caller-id"]);
+        const mac = normalizeMac(entry.mac ?? entry.caller_id ?? entry["caller-id"] ?? entry.callerId);
         const explicitSn = normalizeSn(entry.sn ?? entry.serial_number ?? entry.serialNumber);
         const profile = normalizeText(entry.profile ?? entry.plan, 128);
         const service = normalizeText(entry.service, 128);
@@ -656,7 +656,7 @@ class PppoeCustomerService {
                 region: normalizedRegion,
                 username,
                 ip: item.address ?? item.ip ?? null,
-                mac: item["caller-id"] ?? item.caller_id ?? item.mac ?? null,
+                mac: item["caller-id"] ?? item.caller_id ?? item.callerId ?? item.mac ?? null,
                 sn: item.sn ?? item.serial_number ?? item.serialNumber ?? null,
                 profile: item.profile ?? item.plan ?? null,
                 service: item.service ?? null,
