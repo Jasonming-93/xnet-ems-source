@@ -64,6 +64,14 @@ function inventorySocketHandler(socket, server, io, { checkLogin, startMonitor }
         try {
             checkLogin(socket);
             const bean = await InventoryAssetService.createAsset(data, String(socket.userID));
+            if (bean.device_type !== "pppoe_customer" && bean.mac_address && bean.serial_number) {
+                const syncedIds = await InventoryAssetService.getMatchingPppoeMonitorIdsByMac(bean.mac_address);
+                for (const mId of syncedIds) {
+                    try {
+                        await server.sendUpdateMonitorIntoList(socket, mId);
+                    } catch { /* ignore */ }
+                }
+            }
             callback({ ok: true, id: bean.id, msg: "Asset created" });
         } catch (e) {
             log.error("inventory", e);
@@ -108,10 +116,18 @@ function inventorySocketHandler(socket, server, io, { checkLogin, startMonitor }
                         log.warn("inventory", `Geo coordinate sync on asset update failed: ${geoErr.message}`);
                     }
                 }
-                // Refresh monitor payload in client list (keeps synced region tags / coordinates fresh)
+                // Refresh monitor payload in client list (keeps synced region tags / coordinates / SN fresh)
                 try {
                     await server.sendUpdateMonitorIntoList(socket, bean.current_monitor_id);
                 } catch { /* ignore */ }
+            }
+            if (bean.device_type !== "pppoe_customer" && bean.mac_address && bean.serial_number) {
+                const syncedIds = await InventoryAssetService.getMatchingPppoeMonitorIdsByMac(bean.mac_address);
+                for (const mId of syncedIds) {
+                    try {
+                        await server.sendUpdateMonitorIntoList(socket, mId);
+                    } catch { /* ignore */ }
+                }
             }
             callback({ ok: true, id: bean.id });
         } catch (e) {

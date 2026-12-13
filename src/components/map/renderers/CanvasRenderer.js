@@ -109,7 +109,7 @@ export class CanvasRenderer extends BaseRenderer {
                 const state = getStatus(m);
                 const theme = getTheme(state);
                 const roleName = roleMap[m.role] || this.vue.$t('Unknown');
-                const themeKey = `${theme.badgeColor}|${m.status}|${m.name}`;
+                const themeKey = `${theme.badgeColor}|${m.status}|${m.name}|${m.serialNumber || ''}`;
 
                 // Update coord if changed
                 const ll = this._leafletPopup.getLatLng();

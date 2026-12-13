@@ -228,11 +228,12 @@ describe("Region Auto-Tags, Single Status Page (X NET), & Test Data Generate/Cle
         const groupMonitors = await R.getAll("SELECT id, name FROM monitor WHERE type = 'group'");
         assert.strictEqual(groupMonitors.length, 0);
 
-        // Verify all 27 test monitors (12 ONU + 15 PPPoE) have distinct non-overlapping Nairobi coords and proper names/tags
+        // Verify all 27 test monitors (12 ONU + 15 PPPoE) have distinct non-overlapping Nairobi coords and proper names/tags/SNs
         const testMonitors = await R.getAll(
-            `SELECT m.*, ma.lat, ma.lng, ma.district, ma.role, ma.pppoe_username
+            `SELECT m.*, ma.lat, ma.lng, ma.district, ma.role, ma.pppoe_username, ia.serial_number
              FROM monitor m
              JOIN monitor_assets ma ON ma.monitor_id = m.id
+             LEFT JOIN inventory_assets ia ON ia.current_monitor_id = m.id
              WHERE m.id != ? AND m.type != 'group'
              ORDER BY m.id ASC`,
             [realMonitorId]
@@ -259,6 +260,7 @@ describe("Region Auto-Tags, Single Status Page (X NET), & Test Data Generate/Cle
                 assert.strictEqual(m.name, m.pppoe_username, `Expected username for PPPoE monitor, got ${m.name}`);
                 assert.match(m.name, /^test-/);
                 assert.match(m.hostname, /^192\.168\.185\./);
+                assert.match(String(m.serial_number || ""), /^TESTSN-[A-Z-]+-0[1-3]$/, `Expected TESTSN-* on ${m.name}, got ${m.serial_number}`);
                 assert.ok(tagNames.includes("PPPoE"), `Expected PPPoE tag on ${m.name}, got ${tagNames}`);
                 const latestBeat = await R.getRow(
                     "SELECT status FROM heartbeat WHERE monitor_id = ? ORDER BY time DESC LIMIT 1",

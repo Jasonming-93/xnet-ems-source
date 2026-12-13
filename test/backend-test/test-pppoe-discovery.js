@@ -72,11 +72,14 @@ describe("PPPoE Customer Discovery Ingestion & Passive Monitor Status", () => {
         assert.strictEqual(pppoeCount, 0);
     });
 
-    test("2) upserts PPPoE customers by (region, username), attaches PPPoE+Region tags, adds to X NET group, strips secrets, and handles offline transition", async () => {
-        // Seed an existing ONU with MAC 00:11:22:33:44:41 to confirm PPPoE caller-id matching an ONU MAC never fails UNIQUE or triggers false MAC swap
+    test("2) upserts PPPoE customers by (region, username), attaches PPPoE+Region tags, adds to X NET group, strips secrets, handles bidirectional MAC-SN matching, and handles offline transition", async () => {
+        // Seed an existing ONU with MAC 00:11:22:33:44:41 and serial_number HWTC-ONU-0041
+        // to verify BOTH: (a) PPPoE caller-id matching ONU MAC auto-populates SN without UNIQUE error,
+        // and (b) no false MAC-swap alert is triggered.
         await InventoryAssetService.createAsset({
             asset_code: "172.16.11.41",
             mac_address: "00:11:22:33:44:41",
+            serial_number: "HWTC-ONU-0041",
             device_type: "standard",
             warehouse_location: "Brookside",
         }, "admin");
@@ -91,7 +94,7 @@ describe("PPPoE Customer Discovery Ingestion & Passive Monitor Status", () => {
                 {
                     name: "alice.ndungu",
                     address: "192.168.185.21",
-                    "caller-id": "00:11:22:33:44:41", // intentionally collides with ONU MAC
+                    "caller-id": "00:11:22:33:44:41", // matches ONU MAC -> should auto-fill HWTC-ONU-0041
                     uptime: "1d02:15:00",
                     service: "pppoe",
                     profile: "50Mbps",
@@ -100,8 +103,16 @@ describe("PPPoE Customer Discovery Ingestion & Passive Monitor Status", () => {
                 {
                     name: "bob.kamau",
                     address: "192.168.185.22",
-                    "caller-id": "66:77:88:99:AA:BB",
+                    "caller-id": "66:77:88:99:AA:BB", // unmatched MAC -> SN stays null until ONU is added later
                     uptime: "03:40:10",
+                    service: "pppoe",
+                },
+                {
+                    name: "carol.tr069",
+                    address: "192.168.185.23",
+                    "caller-id": "66:77:88:99:AA:CC",
+                    sn: "TR069-SN-9901", // explicit SN from TR-069 source -> saved directly
+                    uptime: "05:00:00",
                     service: "pppoe",
                 },
             ],
@@ -110,25 +121,54 @@ describe("PPPoE Customer Discovery Ingestion & Passive Monitor Status", () => {
         assert.strictEqual(report1.matched, 1);
         assert.strictEqual(report1.macChanged, 0);
         assert.ok(report1.pppoe);
-        assert.strictEqual(report1.pppoe.received, 2);
-        assert.strictEqual(report1.pppoe.online, 2);
-        assert.strictEqual(report1.pppoe.created, 2);
+        assert.strictEqual(report1.pppoe.received, 3);
+        assert.strictEqual(report1.pppoe.online, 3);
+        assert.strictEqual(report1.pppoe.created, 3);
         assert.strictEqual(report1.pppoe.markedOffline, 0);
 
         const alice = await PppoeCustomerService.findByRegionAndUsername("Brookside", "alice.ndungu");
         const bob = await PppoeCustomerService.findByRegionAndUsername("Brookside", "bob.kamau");
-        assert.ok(alice && bob);
+        const carol = await PppoeCustomerService.findByRegionAndUsername("Brookside", "carol.tr069");
+        assert.ok(alice && bob && carol);
         assert.strictEqual(alice.device_type, "pppoe_customer");
         assert.strictEqual(alice.asset_code, "alice.ndungu");
         assert.strictEqual(alice.warehouse_location, "Brookside");
         // Colliding MAC stays null on inventory_assets.mac_address but is preserved in custom_json.pppoe_caller_id
         assert.strictEqual(alice.mac_address, null);
+        // Forward MAC -> SN auto-match populated Alice's SN from matching ONU
+        assert.strictEqual(alice.serial_number, "HWTC-ONU-0041");
+        // Unmatched Bob has empty SN
+        assert.strictEqual(bob.serial_number, null);
+        // Explicit TR-069 sn field saved directly on Carol
+        assert.strictEqual(carol.serial_number, "TR069-SN-9901");
+
+        // Reverse sync: adding ONU asset later with Bob's MAC (no UNIQUE conflict with PPPoE row!) + updating SN automatically fills Bob's SN
+        const bobOnu = await InventoryAssetService.createAsset({
+            asset_code: "172.16.11.88",
+            mac_address: "66:77:88:99:AA:BB",
+            serial_number: null,
+            device_type: "standard",
+            warehouse_location: "Brookside",
+        }, "admin");
+        assert.strictEqual((await PppoeCustomerService.findByRegionAndUsername("Brookside", "bob.kamau")).serial_number, null);
+        // Update ONU with SN -> reverse-syncs to Bob!
+        await InventoryAssetService.updateAsset(bobOnu.id, { serial_number: "ZTEG-BOB-8899" }, "admin");
+        const bobAfterReverseSync = await PppoeCustomerService.findByRegionAndUsername("Brookside", "bob.kamau");
+        assert.strictEqual(bobAfterReverseSync.serial_number, "ZTEG-BOB-8899");
+
         const aliceCfg = JSON.parse(alice.custom_json);
         assert.strictEqual(aliceCfg.pppoe_caller_id, "00:11:22:33:44:41");
+        assert.strictEqual(aliceCfg.pppoe_sn, "HWTC-ONU-0041");
         assert.strictEqual(aliceCfg.pppoe_profile, "50Mbps");
         assert.strictEqual(aliceCfg.pppoe_uptime, "1d02:15:00");
         assert.strictEqual(aliceCfg.pppoe_online, true);
         assert.strictEqual(aliceCfg.password, undefined);
+
+        // Verify Monitor.preparePreloadData + toJSON exposes serialNumber for MapPopup
+        const Monitor = require("../../server/model/monitor");
+        const aliceBean = await R.findOne("monitor", " id = ? ", [alice.current_monitor_id]);
+        const preload = await Monitor.preparePreloadData([aliceBean]);
+        assert.strictEqual(aliceBean.toJSON(preload).serialNumber, "HWTC-ONU-0041");
 
         // Verify linked monitors: username (NOT IP), type=push, role=pppoe_customer, tags=[Brookside, PPPoE], status=UP(1)
         const aliceMon = await R.getRow("SELECT * FROM monitor WHERE id = ?", [alice.current_monitor_id]);
@@ -196,7 +236,7 @@ describe("PPPoE Customer Discovery Ingestion & Passive Monitor Status", () => {
 
         assert.strictEqual(report2.pppoe.created, 0);
         assert.strictEqual(report2.pppoe.updated, 1);
-        assert.strictEqual(report2.pppoe.markedOffline, 1);
+        assert.strictEqual(report2.pppoe.markedOffline, 2);
 
         // Alice: updated IP, still UP, coordinates preserved
         const aliceAfter = await PppoeCustomerService.findByRegionAndUsername("Brookside", "alice.ndungu");

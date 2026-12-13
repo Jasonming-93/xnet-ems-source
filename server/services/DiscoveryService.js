@@ -858,12 +858,25 @@ class DiscoveryService {
             };
         });
 
-        // Ensure region auto-tag is created & attached (even when region is brand new)
+        // Ensure region auto-tag is created & attached (even when region is brand new),
+        // and reverse-sync ONU SN to any existing same-MAC PPPoE customers.
         if (result && result.assetId) {
             try {
                 await RegionTagService.syncAssetRegionTag(result.assetId);
             } catch (tagErr) {
                 log.warn("discovery", `Auto region tag failed on confirmDiscovery asset=${result.assetId}: ${tagErr.message}`);
+            }
+            try {
+                const confirmedAsset = await R.getRow(
+                    "SELECT mac_address, serial_number, device_type FROM inventory_assets WHERE id = ?",
+                    [result.assetId]
+                );
+                if (confirmedAsset && confirmedAsset.device_type !== "pppoe_customer" && confirmedAsset.mac_address && confirmedAsset.serial_number) {
+                    const InventoryAssetService = require("./InventoryAssetService");
+                    await InventoryAssetService.syncOnuSnToMatchingPppoeCustomers(confirmedAsset.mac_address, confirmedAsset.serial_number);
+                }
+            } catch (snErr) {
+                log.warn("discovery", `Reverse SN sync failed on confirmDiscovery asset=${result.assetId}: ${snErr.message}`);
             }
         }
 

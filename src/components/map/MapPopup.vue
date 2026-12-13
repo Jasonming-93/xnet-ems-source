@@ -115,6 +115,12 @@
                         <td class="td-label">{{ $t('mac_address') }}</td>
                         <td class="td-value mac-value">{{ macDisplay }}</td>
                     </tr>
+
+                    <!-- Serial Number (SN) -->
+                    <tr v-if="monitor.role === 'pppoe_customer' || monitor.serialNumber">
+                        <td class="td-label">SN</td>
+                        <td class="td-value font-monospace">{{ monitor.serialNumber || '—' }}</td>
+                    </tr>
                 </tbody>
             </table>
         </div>

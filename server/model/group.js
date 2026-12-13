@@ -28,6 +28,19 @@ class Group extends BeanModel {
             for (const row of assetRows) {
                 assetMap.set(row.monitor_id, row);
             }
+            try {
+                const snRows = await R.getAll(
+                    `SELECT current_monitor_id, serial_number FROM inventory_assets WHERE current_monitor_id IN (${placeholders}) AND serial_number IS NOT NULL`,
+                    monitorIds
+                );
+                for (const snRow of snRows) {
+                    if (snRow.current_monitor_id && snRow.serial_number && String(snRow.serial_number).trim()) {
+                        const existing = assetMap.get(snRow.current_monitor_id) || {};
+                        existing.serial_number = String(snRow.serial_number).trim();
+                        assetMap.set(snRow.current_monitor_id, existing);
+                    }
+                }
+            } catch (_) { /* ignore if inventory_assets not migrated yet */ }
         }
 
         for (let bean of monitorBeanList) {

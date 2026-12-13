@@ -107,6 +107,7 @@
                             <option value="tcp">TCP Port</option>
                             <option value="dns">DNS</option>
                             <option value="snmp">SNMP</option>
+                            <option value="push">Push (PPPoE)</option>
                             <option value="manual">{{ $t('Manual') }}</option>
                         </select>
                     </div>
@@ -223,6 +224,7 @@ ref="searchInput" v-model="searchQuery" type="text" class="form-control search-i
                         <th>{{ $t('Intranet IP') }}/{{ $t('Role') }}</th>
                         <th>{{ $t('Extranet IP') }}</th>
                         <th>MAC</th>
+                        <th>SN</th>
                         <th>{{ $t('Region') }}</th>
                         <th>{{ $t('Tags') }}</th>
                         <th>{{ $t('Device Status') }}</th>
@@ -270,6 +272,11 @@ v-if="getHostname(asset)"
                         <!-- Name / MAC -->
                         <td class="text-muted small">
                             {{ asset.mac_address || _parseConfig(asset).pppoe_caller_id || '—' }}
+                        </td>
+
+                        <!-- Serial Number (SN) -->
+                        <td class="text-muted small font-monospace">
+                            {{ asset.serial_number || '—' }}
                         </td>
 
                         <!-- Region / Site -->
@@ -359,7 +366,7 @@ class="btn btn-outline-danger btn-sm"
                     </tr>
 
                     <tr v-if="filteredAssets.length === 0">
-                        <td colspan="8" class="text-center py-5 text-muted small">
+                        <td colspan="9" class="text-center py-5 text-muted small">
                             {{ $t('No assets matching the criteria.') }}
                         </td>
                     </tr>
@@ -386,6 +393,7 @@ class="btn btn-outline-danger btn-sm"
                             <option value="tcp">TCP Port</option>
                             <option value="dns">DNS</option>
                             <option value="snmp">SNMP</option>
+                            <option value="push">Push (PPPoE)</option>
                             <option value="manual">{{ $t('Manual') }}</option>
                         </select>
                     </div>
@@ -404,6 +412,10 @@ v-model="editModal.data.friendly_name"
                     <div v-if="editModal.data.monitor_type !== 'manual'" class="col-md-6">
                         <label class="form-label form-label-sm">{{ $t('mac_address') }}</label>
                         <input v-model="editModal.data.mac_address" type="text" class="form-control form-control-sm font-monospace" :placeholder="$t('mac_placeholder')" maxlength="17" @input="formatMac($event, 'editModal')">
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label form-label-sm">SN</label>
+                        <input v-model="editModal.data.serial_number" type="text" class="form-control form-control-sm font-monospace" placeholder="HWTC12345678" maxlength="128">
                     </div>
                     <div class="col-md-6">
                         <label class="form-label form-label-sm">{{ $t('device_role') }}</label>
@@ -549,6 +561,7 @@ export default {
                     device_role: "",
                     hostname: "http://",
                     mac_address: "",
+                    serial_number: "",
                     group: null,
                     tag: null,
                     notes: "",
@@ -586,6 +599,8 @@ export default {
                     return (
                         (a.asset_code || "").toLowerCase().includes(q) ||
                         (a.mac_address || "").toLowerCase().includes(q) ||
+                        (cfg.pppoe_caller_id || "").toLowerCase().includes(q) ||
+                        (a.serial_number || "").toLowerCase().includes(q) ||
                         (a.device_type || "").toLowerCase().includes(q) ||
                         (this.getAssetRegion(a) || "").toLowerCase().includes(q) ||
                         (cfg.monitor_type || "").toLowerCase().includes(q) ||
@@ -1151,7 +1166,8 @@ export default {
                 friendly_name: asset.asset_code || "",
                 monitor_type: cfg.monitor_type || "http",
                 hostname: cfg.hostname || (cfg.monitor_type === "ping" ? "" : "http://"),
-                mac_address: asset.mac_address || "",
+                mac_address: asset.mac_address || cfg.pppoe_caller_id || "",
+                serial_number: asset.serial_number || "",
                 device_role: asset.device_type || "",
                 group: selectedGroup,
                 tag: selectedTag,
@@ -1204,6 +1220,7 @@ export default {
                 asset_code: this.editModal.data.friendly_name.trim(),
                 device_type: this.editModal.data.device_role,
                 mac_address: this.editModal.data.monitor_type === 'manual' ? '' : this.editModal.data.mac_address,
+                serial_number: (this.editModal.data.serial_number || "").trim() || null,
                 warehouse_location: resolvedRegion,
                 latitude: lat,
                 longitude: lng,
@@ -1211,6 +1228,12 @@ export default {
                     ...prevCfg,
                     monitor_type: this.editModal.data.monitor_type,
                     hostname: this.editModal.data.monitor_type === 'manual' ? '' : this.editModal.data.hostname,
+                    ...(this.editModal.data.device_role === 'pppoe_customer'
+                        ? {
+                            pppoe_caller_id: this.editModal.data.mac_address || null,
+                            pppoe_sn: (this.editModal.data.serial_number || "").trim() || null,
+                        }
+                        : {}),
                     group_id: this.editModal.data.group ? this.editModal.data.group.id : null,
                     region: resolvedRegion,
                     tag_ids: nextTagIds,

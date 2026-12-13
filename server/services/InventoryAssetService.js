@@ -104,6 +104,13 @@ class InventoryAssetService {
         } catch (tagErr) {
             log.warn("inventory", `Auto region tag on create failed for asset ${bean.id}: ${tagErr.message}`);
         }
+        if (bean.device_type !== "pppoe_customer" && bean.mac_address && bean.serial_number) {
+            try {
+                await InventoryAssetService.syncOnuSnToMatchingPppoeCustomers(bean.mac_address, bean.serial_number);
+            } catch (snErr) {
+                log.warn("inventory", `Auto SN sync to PPPoE customers failed on create asset ${bean.id}: ${snErr?.message || snErr}`);
+            }
+        }
         return bean;
     }
 
@@ -116,10 +123,19 @@ class InventoryAssetService {
 
         if (data.asset_code !== undefined) bean.asset_code = data.asset_code;
         if (data.serial_number !== undefined) bean.serial_number = data.serial_number;
-        if (data.mac_address !== undefined) bean.mac_address = normalizeMac(data.mac_address);
+        if (data.device_type !== undefined) bean.device_type = data.device_type;
+        if (data.mac_address !== undefined) {
+            const normMac = normalizeMac(data.mac_address);
+            if (bean.device_type === "pppoe_customer") {
+                // Keep inventory_assets.mac_address = null for pppoe_customer so physical ONUs
+                // never hit UNIQUE(mac_address); caller-id MAC lives in custom_json.pppoe_caller_id.
+                bean.mac_address = null;
+            } else {
+                bean.mac_address = normMac;
+            }
+        }
         if (data.device_model !== undefined) bean.device_model = data.device_model;
         if (data.vendor !== undefined) bean.vendor = data.vendor;
-        if (data.device_type !== undefined) bean.device_type = data.device_type;
         if (data.zone_id !== undefined) bean.zone_id = data.zone_id;
         if (data.warehouse_location !== undefined) bean.warehouse_location = data.warehouse_location;
         if (data.latitude !== undefined) bean.latitude = parseOptionalCoord(data.latitude, "lat");
@@ -146,6 +162,13 @@ class InventoryAssetService {
             await RegionTagService.syncAssetRegionTag(bean.id, { oldRegion });
         } catch (tagErr) {
             log.warn("inventory", `Auto region tag on update failed for asset ${bean.id}: ${tagErr.message}`);
+        }
+        if (bean.device_type !== "pppoe_customer" && bean.mac_address && bean.serial_number) {
+            try {
+                await InventoryAssetService.syncOnuSnToMatchingPppoeCustomers(bean.mac_address, bean.serial_number);
+            } catch (snErr) {
+                log.warn("inventory", `Auto SN sync to PPPoE customers failed on update asset ${bean.id}: ${snErr?.message || snErr}`);
+            }
         }
         return bean;
     }
@@ -344,6 +367,97 @@ class InventoryAssetService {
             log.error("inventory", `syncFromMonitor failed for monitor ${monitorId}: ${e.message}`);
             return null;
         }
+    }
+
+    /**
+     * Reverse MAC -> SN sync: when an ONU asset (non-pppoe_customer) gains or updates
+     * its `serial_number`, propagate that SN to all `pppoe_customer` assets whose
+     * normalized MAC (`mac_address` or `custom_json.pppoe_caller_id`) matches.
+     *
+     * @param {string|null|undefined} macAddress
+     * @param {string|null|undefined} serialNumber
+     * @returns {Promise<{ updated: number, assetIds: number[], monitorIds: number[] }>}
+     */
+    static async syncOnuSnToMatchingPppoeCustomers(macAddress, serialNumber) {
+        const normMac = normalizeMac(macAddress);
+        const trimmedSn = serialNumber ? String(serialNumber).trim().slice(0, 128) : "";
+        if (!normMac || !trimmedSn) {
+            return { updated: 0, assetIds: [], monitorIds: [] };
+        }
+
+        const pppoeRows = await R.getAll(
+            "SELECT id, mac_address, serial_number, current_monitor_id, custom_json FROM inventory_assets WHERE device_type = ?",
+            ["pppoe_customer"]
+        );
+
+        const now = R.isoDateTime();
+        const assetIds = [];
+        const monitorIds = [];
+        let updated = 0;
+
+        for (const row of pppoeRows) {
+            let cfg = {};
+            try {
+                cfg = row.custom_json ? JSON.parse(row.custom_json) : {};
+                if (!cfg || typeof cfg !== "object") cfg = {};
+            } catch {
+                cfg = {};
+            }
+            const rowMac = normalizeMac(row.mac_address) || normalizeMac(cfg.pppoe_caller_id);
+            if (rowMac !== normMac) {
+                continue;
+            }
+
+            if (String(row.serial_number || "").trim() !== trimmedSn || String(cfg.pppoe_sn || "").trim() !== trimmedSn) {
+                cfg.pppoe_sn = trimmedSn;
+                await R.exec(
+                    "UPDATE inventory_assets SET serial_number = ?, custom_json = ?, updated_at = ? WHERE id = ?",
+                    [trimmedSn, JSON.stringify(cfg), now, row.id]
+                );
+                updated++;
+                assetIds.push(Number(row.id));
+                if (row.current_monitor_id) {
+                    monitorIds.push(Number(row.current_monitor_id));
+                }
+            }
+        }
+
+        if (updated > 0) {
+            log.info("inventory", `Synced ONU SN '${trimmedSn}' (MAC ${normMac}) to ${updated} PPPoE customer asset(s)`);
+        }
+
+        return { updated, assetIds, monitorIds };
+    }
+
+    /**
+     * Find deployed monitor IDs of `pppoe_customer` assets matching a normalized MAC.
+     *
+     * @param {string|null|undefined} macAddress
+     * @returns {Promise<number[]>}
+     */
+    static async getMatchingPppoeMonitorIdsByMac(macAddress) {
+        const normMac = normalizeMac(macAddress);
+        if (!normMac) {
+            return [];
+        }
+        const rows = await R.getAll(
+            "SELECT mac_address, current_monitor_id, custom_json FROM inventory_assets WHERE device_type = ? AND current_monitor_id IS NOT NULL",
+            ["pppoe_customer"]
+        );
+        const ids = [];
+        for (const row of rows) {
+            let cfg = {};
+            try {
+                cfg = row.custom_json ? JSON.parse(row.custom_json) : {};
+            } catch {
+                cfg = {};
+            }
+            const rowMac = normalizeMac(row.mac_address) || normalizeMac(cfg?.pppoe_caller_id);
+            if (rowMac === normMac) {
+                ids.push(Number(row.current_monitor_id));
+            }
+        }
+        return ids;
     }
 
     /**

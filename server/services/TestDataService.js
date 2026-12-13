@@ -157,6 +157,7 @@ const TEST_PPPOE_FIXTURES = Object.freeze([
     {
         region: "Brookside",
         username: "test-brookside-01",
+        sn: "TESTSN-BROOKSIDE-01",
         ip: "192.168.185.11",
         mac: "AA:BB:CC:B1:01:01",
         profile: "20Mbps",
@@ -168,6 +169,7 @@ const TEST_PPPOE_FIXTURES = Object.freeze([
     {
         region: "Brookside",
         username: "test-brookside-02",
+        sn: "TESTSN-BROOKSIDE-02",
         ip: "192.168.185.12",
         mac: "AA:BB:CC:B1:01:02",
         profile: "50Mbps",
@@ -179,6 +181,7 @@ const TEST_PPPOE_FIXTURES = Object.freeze([
     {
         region: "Brookside",
         username: "test-brookside-03",
+        sn: "TESTSN-BROOKSIDE-03",
         ip: "192.168.185.13",
         mac: "AA:BB:CC:B1:01:03",
         profile: "100Mbps",
@@ -191,6 +194,7 @@ const TEST_PPPOE_FIXTURES = Object.freeze([
     {
         region: "ATHI RIVER",
         username: "test-athi-river-01",
+        sn: "TESTSN-ATHI-RIVER-01",
         ip: "192.168.185.41",
         mac: "AA:BB:CC:B2:01:01",
         profile: "20Mbps",
@@ -202,6 +206,7 @@ const TEST_PPPOE_FIXTURES = Object.freeze([
     {
         region: "ATHI RIVER",
         username: "test-athi-river-02",
+        sn: "TESTSN-ATHI-RIVER-02",
         ip: "192.168.185.42",
         mac: "AA:BB:CC:B2:01:02",
         profile: "30Mbps",
@@ -213,6 +218,7 @@ const TEST_PPPOE_FIXTURES = Object.freeze([
     {
         region: "ATHI RIVER",
         username: "test-athi-river-03",
+        sn: "TESTSN-ATHI-RIVER-03",
         ip: "192.168.185.43",
         mac: "AA:BB:CC:B2:01:03",
         profile: "50Mbps",
@@ -225,6 +231,7 @@ const TEST_PPPOE_FIXTURES = Object.freeze([
     {
         region: "KAWANGWARE",
         username: "test-kawangware-01",
+        sn: "TESTSN-KAWANGWARE-01",
         ip: "192.168.185.71",
         mac: "AA:BB:CC:B3:01:01",
         profile: "15Mbps",
@@ -236,6 +243,7 @@ const TEST_PPPOE_FIXTURES = Object.freeze([
     {
         region: "KAWANGWARE",
         username: "test-kawangware-02",
+        sn: "TESTSN-KAWANGWARE-02",
         ip: "192.168.185.72",
         mac: "AA:BB:CC:B3:01:02",
         profile: "20Mbps",
@@ -247,6 +255,7 @@ const TEST_PPPOE_FIXTURES = Object.freeze([
     {
         region: "KAWANGWARE",
         username: "test-kawangware-03",
+        sn: "TESTSN-KAWANGWARE-03",
         ip: "192.168.185.73",
         mac: "AA:BB:CC:B3:01:03",
         profile: "50Mbps",
@@ -259,6 +268,7 @@ const TEST_PPPOE_FIXTURES = Object.freeze([
     {
         region: "TEST-NORTH",
         username: "test-north-01",
+        sn: "TESTSN-NORTH-01",
         ip: "192.168.185.101",
         mac: "AA:BB:CC:B4:01:01",
         profile: "20Mbps",
@@ -270,6 +280,7 @@ const TEST_PPPOE_FIXTURES = Object.freeze([
     {
         region: "TEST-NORTH",
         username: "test-north-02",
+        sn: "TESTSN-NORTH-02",
         ip: "192.168.185.102",
         mac: "AA:BB:CC:B4:01:02",
         profile: "50Mbps",
@@ -281,6 +292,7 @@ const TEST_PPPOE_FIXTURES = Object.freeze([
     {
         region: "TEST-NORTH",
         username: "test-north-03",
+        sn: "TESTSN-NORTH-03",
         ip: "192.168.185.103",
         mac: "AA:BB:CC:B4:01:03",
         profile: "100Mbps",
@@ -293,6 +305,7 @@ const TEST_PPPOE_FIXTURES = Object.freeze([
     {
         region: "TEST-SOUTH",
         username: "test-south-01",
+        sn: "TESTSN-SOUTH-01",
         ip: "192.168.185.131",
         mac: "AA:BB:CC:B5:01:01",
         profile: "20Mbps",
@@ -304,6 +317,7 @@ const TEST_PPPOE_FIXTURES = Object.freeze([
     {
         region: "TEST-SOUTH",
         username: "test-south-02",
+        sn: "TESTSN-SOUTH-02",
         ip: "192.168.185.132",
         mac: "AA:BB:CC:B5:01:02",
         profile: "30Mbps",
@@ -315,6 +329,7 @@ const TEST_PPPOE_FIXTURES = Object.freeze([
     {
         region: "TEST-SOUTH",
         username: "test-south-03",
+        sn: "TESTSN-SOUTH-03",
         ip: "192.168.185.133",
         mac: "AA:BB:CC:B5:01:03",
         profile: "50Mbps",
@@ -606,6 +621,7 @@ class TestDataService {
                 {
                     region: pSpec.region,
                     username: pSpec.username,
+                    sn: pSpec.sn,
                     ip: pSpec.ip,
                     mac: pSpec.mac,
                     profile: pSpec.profile,

@@ -33,6 +33,7 @@ export function toStandardDevice(rawMonitor, currentStatus, lastSeen, uptime, re
         cablePath: resolvedPath || [],
         hostname:  rawMonitor.hostname || rawMonitor.url || "",
         mac:       rawMonitor.mac || rawMonitor.macAddress || rawMonitor.mac_address || "",
+        serialNumber: rawMonitor.serialNumber || rawMonitor.serial_number || null,
         pppoeUser: rawMonitor.pppoe_username || null,
         district:  rawMonitor.district || null,
         tags:      rawMonitor.tags || [],

@@ -90,6 +90,35 @@ function normalizeText(val, maxLen = 128) {
     return trimmed.slice(0, maxLen);
 }
 
+function normalizeSn(val) {
+    return normalizeText(val, 128);
+}
+
+/**
+ * Look up a non-PPPoE ONU asset in `inventory_assets` by normalized MAC address
+ * and return its `serial_number` if populated.
+ *
+ * @param {string|null|undefined} mac
+ * @returns {Promise<string|null>}
+ */
+async function lookupOnuSnByMac(mac) {
+    const normMac = normalizeMac(mac);
+    if (!normMac) {
+        return null;
+    }
+    const row = await R.getRow(
+        `SELECT serial_number
+         FROM inventory_assets
+         WHERE UPPER(REPLACE(TRIM(mac_address), '-', ':')) = ?
+           AND (device_type IS NULL OR device_type != ?)
+           AND serial_number IS NOT NULL
+           AND TRIM(serial_number) != ''
+         ORDER BY id ASC`,
+        [normMac, PPPOE_DEVICE_TYPE]
+    );
+    return row ? normalizeSn(row.serial_number) : null;
+}
+
 function parseOptionalCoord(val, type) {
     if (val === null || val === undefined || val === "") {
         return null;
@@ -299,6 +328,7 @@ class PppoeCustomerService {
         const region = rawRegion;
         const ip = normalizeIp(entry.ip ?? entry.address);
         const mac = normalizeMac(entry.mac ?? entry.caller_id ?? entry["caller-id"]);
+        const explicitSn = normalizeSn(entry.sn ?? entry.serial_number ?? entry.serialNumber);
         const profile = normalizeText(entry.profile ?? entry.plan, 128);
         const service = normalizeText(entry.service, 128);
         const uptime = normalizeText(entry.uptime, 64);
@@ -326,6 +356,19 @@ class PppoeCustomerService {
         const prevCfg = safeParseJson(existing?.custom_json, {});
         const prevTags = safeParseJson(existing?.tags_json, []);
 
+        // SN resolution priority:
+        //   1. Explicit sn / serial_number from report (e.g. TR-069 or test fixture)
+        //   2. Auto-matched ONU asset serial_number by normalized MAC (caller-id)
+        //   3. Existing serial_number on update (or null if unmatched new customer)
+        const effectiveMacForSn = mac || normalizeMac(prevCfg.pppoe_caller_id) || normalizeMac(existing?.mac_address);
+        let resolvedSn = explicitSn;
+        if (!resolvedSn && effectiveMacForSn) {
+            resolvedSn = await lookupOnuSnByMac(effectiveMacForSn);
+        }
+        if (!resolvedSn && existing?.serial_number) {
+            resolvedSn = normalizeSn(existing.serial_number);
+        }
+
         const mergedTagIds = Array.isArray(prevCfg.tag_ids)
             ? prevCfg.tag_ids.map(Number).filter((id) => Number.isFinite(id) && id > 0)
             : [];
@@ -350,6 +393,7 @@ class PppoeCustomerService {
             hostname: ip || prevCfg.hostname || "",
             last_known_ip: ip || prevCfg.last_known_ip || "",
             pppoe_caller_id: mac || prevCfg.pppoe_caller_id || null,
+            pppoe_sn: resolvedSn || null,
             pppoe_profile: profile !== null ? profile : (prevCfg.pppoe_profile ?? null),
             pppoe_service: service !== null ? service : (prevCfg.pppoe_service ?? null),
             pppoe_uptime: online ? (uptime || prevCfg.pppoe_uptime || null) : null,
@@ -379,11 +423,13 @@ class PppoeCustomerService {
         delete nextCfg.pppoe_password;
 
         if (!existing) {
-            const safeMac = (mac && await isMacAvailableForAsset(mac, null)) ? mac : null;
+            // Keep inventory_assets.mac_address = null for pppoe_customer rows so physical ONUs
+            // owning the same MAC never hit the UNIQUE(mac_address) constraint; caller-id MAC is
+            // stored in custom_json.pppoe_caller_id and monitor_assets.mac_address.
             const bean = R.dispense("inventory_assets");
             bean.asset_code = username;
-            bean.serial_number = null;
-            bean.mac_address = safeMac;
+            bean.serial_number = resolvedSn || null;
+            bean.mac_address = null;
             bean.device_model = profile ? `PPPoE (${profile})` : (service ? `PPPoE (${service})` : "PPPoE");
             bean.vendor = options.vendor || "PPPoE";
             bean.device_type = PPPOE_DEVICE_TYPE;
@@ -408,13 +454,10 @@ class PppoeCustomerService {
             if (finalLng === null && existing.longitude != null) {
                 finalLng = Number(existing.longitude);
             }
-            const safeMac = (mac && await isMacAvailableForAsset(mac, assetId))
-                ? mac
-                : existing.mac_address;
-
             const updatePayload = {
                 asset_code: username,
-                mac_address: safeMac || null,
+                serial_number: resolvedSn || null,
+                mac_address: null,
                 device_model: profile ? `PPPoE (${profile})` : (existing.device_model || "PPPoE"),
                 warehouse_location: region !== "default" ? region : existing.warehouse_location,
                 latitude: finalLat,
@@ -614,6 +657,7 @@ class PppoeCustomerService {
                 username,
                 ip: item.address ?? item.ip ?? null,
                 mac: item["caller-id"] ?? item.caller_id ?? item.mac ?? null,
+                sn: item.sn ?? item.serial_number ?? item.serialNumber ?? null,
                 profile: item.profile ?? item.plan ?? null,
                 service: item.service ?? null,
                 uptime: item.uptime ?? null,
@@ -724,5 +768,6 @@ PppoeCustomerService.PPPOE_TAG_COLOR = PPPOE_TAG_COLOR;
 PppoeCustomerService.PPPOE_MONITOR_INTERVAL = PPPOE_MONITOR_INTERVAL;
 PppoeCustomerService.ensurePppoeTag = ensurePppoeTag;
 PppoeCustomerService.recordPassiveHeartbeat = recordPassiveHeartbeat;
+PppoeCustomerService.lookupOnuSnByMac = lookupOnuSnByMac;
 
 module.exports = PppoeCustomerService;

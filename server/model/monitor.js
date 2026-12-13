@@ -136,6 +136,8 @@ class Monitor extends BeanModel {
             url:               this.url ?? null,
             // MAC 地址（存储在 monitor_assets.mac_address）
             mac_address:       assetBean?.mac_address ?? null,
+            // 序列号（来自 inventory_assets.serial_number）
+            serial_number:     assetBean?.serial_number ?? null,
         };
 
         if (this.sendUrl) {
@@ -287,6 +289,7 @@ class Monitor extends BeanModel {
         data.upstream_power_id = cables.upstream_power_id ?? null;
         data.power_cable_type = cables.power_cable_type ?? null;
         data.pppoe_username = assetBean?.pppoe_username ?? null;
+        data.serialNumber = preloadData.serialNumbers ? (preloadData.serialNumbers.get(this.id) ?? null) : null;
         data.cablePath = safeParseLinePath(assetBean?.line_path, cables.path);
 
         if (includeSensitiveData) {
@@ -1975,22 +1978,31 @@ class Monitor extends BeanModel {
         const forceInactiveMap = new Map();
         const pathsMap = new Map();
         const assetsMap = new Map();
+        const serialNumbersMap = new Map();
 
         if (monitorData.length > 0) {
             const monitorIDs = monitorData.map((monitor) => monitor.id);
             const monitorIDsStr = monitorIDs.join(",");
 
             // Batch fetch essential relations
-            const [notifications, tags, monitorMaintenances, assets, allMonitors] = await Promise.all([
+            const [notifications, tags, monitorMaintenances, assets, allMonitors, inventorySerialRows] = await Promise.all([
                 Monitor.getMonitorNotification(monitorIDs),
                 Monitor.getMonitorTag(monitorIDs),
                 R.getAll(`SELECT monitor_id, maintenance_id FROM monitor_maintenance WHERE monitor_id IN (${monitorIDsStr})`),
                 R.find("monitor_assets", ` monitor_id IN (${monitorIDsStr})`),
-                R.findAll("monitor", " ORDER BY id ") // Fetch all to build hierarchy in memory
+                R.findAll("monitor", " ORDER BY id "), // Fetch all to build hierarchy in memory
+                R.getAll(`SELECT current_monitor_id, serial_number FROM inventory_assets WHERE current_monitor_id IN (${monitorIDsStr}) AND serial_number IS NOT NULL`).catch(() => [])
             ]);
 
             // Map assets
             Object.values(assets).forEach(asset => assetsMap.set(asset.monitor_id, asset));
+            if (Array.isArray(inventorySerialRows)) {
+                inventorySerialRows.forEach(row => {
+                    if (row.current_monitor_id && row.serial_number && String(row.serial_number).trim()) {
+                        serialNumbersMap.set(Number(row.current_monitor_id), String(row.serial_number).trim());
+                    }
+                });
+            }
 
             // Build hierarchy maps for memory processing
             const monitorMap = new Map(allMonitors.map(m => [m.id, m]));
@@ -2085,6 +2097,7 @@ class Monitor extends BeanModel {
             forceInactive: forceInactiveMap,
             paths: pathsMap,
             assets: assetsMap,
+            serialNumbers: serialNumbersMap,
         };
     }
 

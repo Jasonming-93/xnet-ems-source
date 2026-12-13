@@ -643,13 +643,22 @@ class InventoryCsvImporter {
             }
         });
 
-        // Auto-apply region tags to all newly imported assets that carry a region
+        // Auto-apply region tags to all newly imported assets that carry a region,
+        // and reverse-sync ONU SN to any existing same-MAC PPPoE customers.
+        const InventoryAssetService = require("./InventoryAssetService");
         for (const item of imported) {
             if (item.id) {
                 try {
                     await RegionTagService.syncAssetRegionTag(item.id);
                 } catch (tagErr) {
                     log.warn("inventory", `[CSV Import] Auto region tag failed for asset ${item.id}: ${tagErr.message}`);
+                }
+                if (item.mac_address && item.serial_number) {
+                    try {
+                        await InventoryAssetService.syncOnuSnToMatchingPppoeCustomers(item.mac_address, item.serial_number);
+                    } catch (snErr) {
+                        log.warn("inventory", `[CSV Import] Reverse SN sync failed for asset ${item.id}: ${snErr.message}`);
+                    }
                 }
             }
         }
