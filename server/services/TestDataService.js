@@ -359,6 +359,7 @@ class TestDataService {
             }
 
             if (existingMonitorId) {
+                await R.exec("UPDATE monitor SET name = ? WHERE id = ? AND name != ?", [spec.ip, existingMonitorId, spec.ip]);
                 await attachMonitorTag(tag.id, existingMonitorId);
                 if (regionTag) {
                     await attachMonitorTag(regionTag.id, existingMonitorId);

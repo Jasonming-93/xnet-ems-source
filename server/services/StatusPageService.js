@@ -28,6 +28,19 @@ const AUTO_GEN_TAG_COLOR = "#2563EB";
 const DEFAULT_STATUS_PAGE_SLUG  = "xnet";
 const DEFAULT_STATUS_PAGE_TITLE = "X NET";
 const DEFAULT_FALLBACK_REGION   = "Default";
+const IPV4_EXACT_REGEX = /^(25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)(\.(25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)){3}$/;
+const IPV4_EMBEDDED_REGEX = /\b((?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)(?:\.(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)){3})\b/;
+
+function extractIpv4(value) {
+    if (!value || typeof value !== "string") return "";
+    const trimmed = value.trim();
+    if (!trimmed) return "";
+    if (IPV4_EXACT_REGEX.test(trimmed)) return trimmed;
+    const noScheme = trimmed.replace(/^https?:\/\//i, "").replace(/\/.*$/, "").replace(/:\d{1,5}$/, "");
+    if (IPV4_EXACT_REGEX.test(noScheme)) return noScheme;
+    const match = trimmed.match(IPV4_EMBEDDED_REGEX);
+    return match ? match[1] : "";
+}
 
 // 防止并发首次访问 / 启动同步产生重复分组
 let _defaultSyncInFlight = null;
@@ -590,6 +603,65 @@ class StatusPageService {
         } finally {
             _defaultSyncInFlight = null;
         }
+    }
+
+    /**
+     * 存量回填：将所有已部署且关联到库存资产（inventory_assets.current_monitor_id）的监控名
+     * 规范化为纯 IP（如 "Brookside 172.16.11.41" -> "172.16.11.41"）。
+     * 严格只处理库存关联监控，绝不修改用户手动创建的非库存监控名。
+     *
+     * @returns {Promise<{ scanned: number, renamed: number }>}
+     */
+    static async normalizeDeployedInventoryMonitorNames() {
+        const rows = await R.getAll(
+            `SELECT ia.id AS asset_id, ia.asset_code, ia.warehouse_location, ia.custom_json,
+                    m.id AS monitor_id, m.name AS monitor_name, m.hostname AS monitor_hostname, m.url AS monitor_url
+             FROM inventory_assets ia
+             JOIN monitor m ON m.id = ia.current_monitor_id
+             WHERE ia.current_monitor_id IS NOT NULL
+               AND m.type != 'group'
+             ORDER BY m.id ASC`
+        );
+
+        let renamed = 0;
+        for (const row of rows) {
+            const cfg = parseCustomJsonSafe(row.custom_json);
+            const candidates = [
+                row.monitor_hostname,
+                cfg.last_known_ip,
+                row.asset_code,
+                cfg.hostname,
+                row.monitor_url,
+                row.monitor_name,
+            ];
+            let bareIp = "";
+            for (const c of candidates) {
+                const extracted = extractIpv4(c);
+                if (extracted) {
+                    bareIp = extracted;
+                    break;
+                }
+            }
+            if (!bareIp) continue;
+
+            if (String(row.monitor_name || "").trim() !== bareIp) {
+                await R.exec("UPDATE monitor SET name = ? WHERE id = ?", [bareIp, row.monitor_id]);
+                renamed++;
+            }
+
+            // 若 asset_code 曾被 syncFromMonitor 覆盖为 "<区域> <IP>"，同步清理冗余前缀为纯 IP
+            const codeTrimmed = String(row.asset_code || "").trim();
+            if (codeTrimmed && codeTrimmed !== bareIp && codeTrimmed.endsWith(" " + bareIp)) {
+                await R.exec("UPDATE inventory_assets SET asset_code = ? WHERE id = ?", [bareIp, row.asset_id]);
+            }
+        }
+
+        if (renamed > 0) {
+            apicache.clear();
+            log.info("StatusPageService", `Normalized ${renamed} inventory-linked monitor name(s) to IP-only`);
+        }
+
+        return { scanned: rows.length, renamed };
     }
 }
 

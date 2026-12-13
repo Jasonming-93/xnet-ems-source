@@ -276,6 +276,11 @@ let needSetup = false;
     }
     try {
         const StatusPageService = require("./services/StatusPageService");
+        const nameRes = await StatusPageService.normalizeDeployedInventoryMonitorNames();
+        log.info(
+            "server",
+            `Inventory monitor IP-only names synced (scanned=${nameRes.scanned}, renamed=${nameRes.renamed})`
+        );
         const syncRes = await StatusPageService.ensureDefaultStatusPageAndSyncDeployed();
         log.info(
             "server",

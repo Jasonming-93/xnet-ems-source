@@ -156,6 +156,25 @@ describe("Region Auto-Tags, Single Status Page (X NET), & Test Data Generate/Cle
         assert.ok(backfill.updated >= 1);
         assert.deepStrictEqual(await getMonitorTagNames(realMonitorId), ["Brookside"]);
 
+        // Seed a manually created non-inventory monitor (must NOT be renamed by inventory backfill)
+        const manualMon = R.dispense("monitor");
+        manualMon.user_id = userId;
+        manualMon.type = "ping";
+        manualMon.name = "Google DNS";
+        manualMon.hostname = "8.8.8.8";
+        manualMon.interval = 60;
+        manualMon.active = 1;
+        await R.store(manualMon);
+
+        // Startup IP-name backfill renames inventory-linked real .41 from "Brookside 172.16.11.41" -> "172.16.11.41"
+        // while keeping manually created non-inventory "Google DNS" completely untouched
+        const nameRes = await StatusPageService.normalizeDeployedInventoryMonitorNames();
+        assert.strictEqual(nameRes.renamed, 1);
+        assert.strictEqual(await R.getCell("SELECT name FROM monitor WHERE id = ?", [realMonitorId]), "172.16.11.41");
+        assert.strictEqual(await R.getCell("SELECT name FROM monitor WHERE id = ?", [manualMon.id]), "Google DNS");
+        // Clean up temporary manual monitor so test #3 counts stay focused
+        await R.exec("DELETE FROM monitor WHERE id = ?", [manualMon.id]);
+
         const assetAfterBackfill = await InventoryAssetService.getAsset(realAssetId);
         const cfgAfter = JSON.parse(assetAfterBackfill.custom_json);
         assert.strictEqual(cfgAfter.auto_region_tag_name, "Brookside");
@@ -219,6 +238,7 @@ describe("Region Auto-Tags, Single Status Page (X NET), & Test Data Generate/Cle
         assert.strictEqual(testMonitors.length, 12);
         for (let i = 0; i < testMonitors.length; i++) {
             const m = testMonitors[i];
+            assert.strictEqual(m.name, m.hostname, `Expected IP-only monitor name '${m.hostname}', got '${m.name}'`);
             const tagNames = await getMonitorTagNames(m.id);
             assert.ok(tagNames.includes("TEST-DATA"), `Expected TEST-DATA tag on ${m.name}, got ${tagNames}`);
             assert.ok(tagNames.includes(m.district), `Expected region tag '${m.district}' on ${m.name}, got ${tagNames}`);
@@ -275,10 +295,11 @@ describe("Region Auto-Tags, Single Status Page (X NET), & Test Data Generate/Cle
         // Only X NET status page remains (test-north / test-south are gone)
         assert.deepStrictEqual(await R.getCol("SELECT slug FROM status_page ORDER BY slug ASC"), ["xnet"]);
 
-        // Only real Brookside .41 remains with its Brookside tag intact
+        // Only real Brookside .41 remains with IP-only name '172.16.11.41' and its Brookside tag intact
         const remainingAssets = await R.getAll("SELECT * FROM inventory_assets");
         assert.strictEqual(remainingAssets.length, 1);
         assert.strictEqual(remainingAssets[0].id, realAssetId);
+        assert.strictEqual(await R.getCell("SELECT name FROM monitor WHERE id = ?", [realMonitorId]), "172.16.11.41");
         assert.deepStrictEqual(await getMonitorTagNames(realMonitorId), ["Brookside"]);
 
         // Status page `xnet` has ONLY Brookside group with real .41 monitor

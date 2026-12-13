@@ -3,7 +3,7 @@ import assert from "node:assert";
 import { buildInventoryDeployPreset } from "../../src/services/InventoryDeployPreset.js";
 
 describe("InventoryDeployPreset — /add?inventoryAssetId= auto-fill", () => {
-    test("generates '<Region> <IP>', http://<IP>, type='ping', hostname='<IP>' when region is present", () => {
+    test("generates IP-only name '<IP>', http://<IP>, type='ping', hostname='<IP>' even when region is present", () => {
         const asset = {
             id: 7,
             asset_code: "172.16.11.41",
@@ -22,7 +22,7 @@ describe("InventoryDeployPreset — /add?inventoryAssetId= auto-fill", () => {
 
         const preset = buildInventoryDeployPreset(asset, [{ id: 12, name: "Brookside" }]);
         assert.strictEqual(preset.type, "ping");
-        assert.strictEqual(preset.name, "Brookside 172.16.11.41");
+        assert.strictEqual(preset.name, "172.16.11.41");
         assert.strictEqual(preset.hostname, "172.16.11.41");
         assert.strictEqual(preset.url, "http://172.16.11.41");
         assert.strictEqual(preset.district, "Brookside");
@@ -62,7 +62,7 @@ describe("InventoryDeployPreset — /add?inventoryAssetId= auto-fill", () => {
         assert.strictEqual(preset.resendInterval, 0);
     });
 
-    test("avoids duplicate region prefix when asset_code already starts with region", () => {
+    test("extracts IP-only name when legacy asset_code has region prefix", () => {
         const asset = {
             id: 9,
             asset_code: "Brookside 172.16.11.42",
@@ -71,7 +71,7 @@ describe("InventoryDeployPreset — /add?inventoryAssetId= auto-fill", () => {
         };
 
         const preset = buildInventoryDeployPreset(asset, []);
-        assert.strictEqual(preset.name, "Brookside 172.16.11.42");
+        assert.strictEqual(preset.name, "172.16.11.42");
         assert.strictEqual(preset.hostname, "172.16.11.42");
         assert.strictEqual(preset.url, "http://172.16.11.42");
         assert.strictEqual(preset.interval, 60);

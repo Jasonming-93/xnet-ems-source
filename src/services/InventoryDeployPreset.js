@@ -5,7 +5,7 @@
  *
  * Computes default monitor form fields when deploying an inventory asset
  * via `/add?inventoryAssetId=<id>` or selecting an asset in InventoryPickerPanel:
- *   1. name           = "<region> <intranetIp>" (or "<intranetIp>" when region is empty)
+ *   1. name           = "<intranetIp>" (IP only; region is conveyed by group & region tag)
  *   2. url            = "http://<intranetIp>"
  *   3. type           = "ping" (placeholder until management tunnel is reachable; user can override)
  *   4. hostname       = "<intranetIp>"
@@ -138,6 +138,12 @@ function resolveIntranetIp(asset, preConfig) {
         return hostFromConfig;
     }
 
+    // Extract embedded IPv4 from legacy "<Region> <IP>" asset_code if present
+    const embeddedIpMatch = assetCode.match(/\b((?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)(?:\.(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)){3})\b/);
+    if (embeddedIpMatch) {
+        return embeddedIpMatch[1];
+    }
+
     if (assetCode && !/\s/.test(assetCode)) {
         return extractBareHost(assetCode);
     }
@@ -198,15 +204,7 @@ export function buildInventoryDeployPreset(asset, groupList = []) {
     const { region, groupId } = resolveRegion(normalizedAsset, preConfig, groupList);
     const intranetIp = resolveIntranetIp(normalizedAsset, preConfig);
     const fallbackLabel = (normalizedAsset.asset_code || normalizedAsset.mac_address || "").trim();
-    const targetLabel = intranetIp || fallbackLabel;
-
-    let name = targetLabel;
-    if (region && targetLabel) {
-        const alreadyPrefixed = targetLabel.toLowerCase().startsWith(region.toLowerCase() + " ");
-        name = alreadyPrefixed ? targetLabel : `${region} ${targetLabel}`;
-    } else if (region && !targetLabel) {
-        name = region;
-    }
+    const name = intranetIp || fallbackLabel;
 
     let url = "";
     if (intranetIp) {
