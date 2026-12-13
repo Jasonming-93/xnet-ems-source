@@ -266,7 +266,19 @@ let needSetup = false;
     server.entryPage = await Settings.get("entryPage");
     await StatusPage.loadDomainMappingList();
 
-    // Ensure default X-NET status page ('xnet') exists, backfill deployed inventory monitors, and backfill region auto-tags
+    // Ensure default X-NET status page ('xnet') exists, backfill pending discoveries, deployed inventory monitors, and region auto-tags
+    try {
+        const DiscoveryService = require("./services/DiscoveryService");
+        const autoRes = await DiscoveryService.autoLedgerPendingNewDevices();
+        if (autoRes.scanned > 0) {
+            log.info(
+                "server",
+                `Pending discovery auto-ledger backfill (scanned=${autoRes.scanned}, autoCreated=${autoRes.autoCreated}, skippedConflict=${autoRes.skippedConflict})`
+            );
+        }
+    } catch (e) {
+        log.error("server", `Failed to auto-ledger pending discoveries: ${e.message}`);
+    }
     try {
         const RegionTagService = require("./services/RegionTagService");
         const tagRes = await RegionTagService.syncAllExistingAssetRegionTags();

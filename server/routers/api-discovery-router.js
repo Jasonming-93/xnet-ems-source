@@ -67,6 +67,7 @@ router.post("/api/xnet/discovery/report", express.json({ limit: "2mb" }), async 
                         region: result.region,
                         matched: result.matched,
                         newDevices: result.newDevices,
+                        autoCreated: result.autoCreated || 0,
                         macChanged: result.macChanged,
                         heartbeatsUpdated: result.heartbeatsUpdated || 0,
                         pppoe: result.pppoe ? {

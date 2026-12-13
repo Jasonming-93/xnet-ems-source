@@ -6,10 +6,11 @@
  * Receives host scan reports (IP + MAC + Region) from MikroTik RouterOS scripts:
  *   1. Verifies shared secret (XNET_DISCOVERY_SECRET env or DB setting xnetDiscoverySecret).
  *   2. Matches against inventory_assets:
- *      - Known MAC -> updates last_seen_at & discovery_online in custom_json.
- *      - Unknown MAC on an IP already owned by an existing asset -> flags `mac_changed` (换机提醒) in discovered_assets.
- *      - Unknown MAC on a new IP -> queues `new_device` as `pending` in discovered_assets (never auto-inserts into formal inventory).
- *   3. Provides admin review actions: confirm (create new asset or replace MAC on existing asset), ignore, restore.
+ *      - Known MAC + matching IP -> updates last_seen_at & discovery_online; pushes UP heartbeat if deployed.
+ *      - Conflict: same IP different MAC OR same MAC different IP -> flags `mac_changed` (换机提醒) in discovered_assets for manual review (never auto-overwrites).
+ *      - Ignored device (`status='ignored'`) -> stays ignored, never auto-ledgers.
+ *      - Conflict-free new Hotspot ONU (neither IP nor MAC owned) -> auto-creates inventory_assets record (`lifecycle_state='inventory'`, region, IP, MAC, region tag, online/last_seen_at), WITHOUT auto-creating a monitor (deployment remains manual).
+ *   3. Provides startup backfill (`autoLedgerPendingNewDevices`) for pre-existing pending new_device rows, plus admin review actions for conflicts/ignored items.
  */
 
 const crypto = require("crypto");
@@ -335,6 +336,7 @@ class DiscoveryService {
             received: rawHosts.length,
             matched: 0,
             newDevices: 0,
+            autoCreated: 0,
             macChanged: 0,
             ignored: 0,
             invalid: invalidDetails.length,
@@ -345,6 +347,7 @@ class DiscoveryService {
         };
 
         const matchedDeployedOnus = [];
+        const autoCreatedAssetIds = [];
 
         await R.knex.transaction(async (trx) => {
             const allAssets = await trx("inventory_assets").select(
@@ -415,8 +418,66 @@ class DiscoveryService {
                 const metaJson = Object.keys(meta).length > 0 ? JSON.stringify(meta) : null;
 
                 if (matchedAsset) {
-                    // Existing inventory asset: update last_seen_at & online status in custom_json
                     const cfg = safeParseJson(matchedAsset.custom_json);
+                    const existingIps = [
+                        extractIpv4(matchedAsset.asset_code),
+                        extractIpv4(cfg.last_known_ip),
+                        extractIpv4(cfg.hostname),
+                    ].filter(Boolean);
+
+                    // Conflict check:
+                    //   (a) Known MAC appeared on an IP owned by a DIFFERENT asset, OR
+                    //   (b) Known MAC already has recorded IP(s) and appeared on a DIFFERENT IP (同 MAC 不同 IP)
+                    const conflictWithOtherIpOwner = Boolean(ipOwner && ipOwner.id !== matchedAsset.id);
+                    const sameMacDifferentIp = Boolean(
+                        matchedAsset.mac_address && existingIps.length > 0 && !existingIps.includes(ip)
+                    );
+
+                    if (conflictWithOtherIpOwner || sameMacDifferentIp) {
+                        const conflictAsset = conflictWithOtherIpOwner ? ipOwner : matchedAsset;
+                        const keepIgnored = existingDisc
+                            && existingDisc.status === "ignored"
+                            && existingDisc.change_type === "mac_changed"
+                            && existingDisc.ip_address === ip
+                            && existingDisc.previous_asset_id === conflictAsset.id;
+
+                        if (existingDisc) {
+                            await trx("discovered_assets").where("id", existingDisc.id).update({
+                                ip_address: ip,
+                                region,
+                                status: keepIgnored ? "ignored" : "pending",
+                                change_type: "mac_changed",
+                                previous_asset_id: conflictAsset.id,
+                                previous_mac: normalizeMac(conflictAsset.mac_address),
+                                last_seen_at: now,
+                                seen_count: Number(existingDisc.seen_count || 0) + 1,
+                                raw_meta_json: metaJson,
+                            });
+                        } else {
+                            await trx("discovered_assets").insert({
+                                mac_address: mac,
+                                ip_address: ip,
+                                region,
+                                status: "pending",
+                                change_type: "mac_changed",
+                                previous_asset_id: conflictAsset.id,
+                                previous_mac: normalizeMac(conflictAsset.mac_address),
+                                confirmed_asset_id: null,
+                                first_seen_at: now,
+                                last_seen_at: now,
+                                seen_count: 1,
+                                raw_meta_json: metaJson,
+                            });
+                        }
+                        if (keepIgnored) {
+                            stats.ignored++;
+                        } else {
+                            stats.macChanged++;
+                        }
+                        continue;
+                    }
+
+                    // Existing inventory asset (no conflict): update last_seen_at & online status in custom_json
                     cfg.last_seen_at = now;
                     cfg.discovery_online = true;
                     cfg.discovery_region = region;
@@ -439,48 +500,7 @@ class DiscoveryService {
                         matchedDeployedOnus.push({ asset: matchedAsset, ip, mac, region });
                     }
 
-                    // Edge case: this known MAC appeared on an IP currently owned by a DIFFERENT asset -> flag swap!
-                    if (ipOwner && ipOwner.id !== matchedAsset.id) {
-                        const keepIgnored = existingDisc
-                            && existingDisc.status === "ignored"
-                            && existingDisc.change_type === "mac_changed"
-                            && existingDisc.ip_address === ip
-                            && existingDisc.previous_asset_id === ipOwner.id;
-
-                        if (existingDisc) {
-                            await trx("discovered_assets").where("id", existingDisc.id).update({
-                                ip_address: ip,
-                                region,
-                                status: keepIgnored ? "ignored" : "pending",
-                                change_type: "mac_changed",
-                                previous_asset_id: ipOwner.id,
-                                previous_mac: normalizeMac(ipOwner.mac_address),
-                                last_seen_at: now,
-                                seen_count: Number(existingDisc.seen_count || 0) + 1,
-                                raw_meta_json: metaJson,
-                            });
-                        } else {
-                            await trx("discovered_assets").insert({
-                                mac_address: mac,
-                                ip_address: ip,
-                                region,
-                                status: "pending",
-                                change_type: "mac_changed",
-                                previous_asset_id: ipOwner.id,
-                                previous_mac: normalizeMac(ipOwner.mac_address),
-                                confirmed_asset_id: null,
-                                first_seen_at: now,
-                                last_seen_at: now,
-                                seen_count: 1,
-                                raw_meta_json: metaJson,
-                            });
-                        }
-                        if (keepIgnored) {
-                            stats.ignored++;
-                        } else {
-                            stats.macChanged++;
-                        }
-                    } else if (existingDisc && existingDisc.status === "pending") {
+                    if (existingDisc && existingDisc.status === "pending") {
                         // Already in formal inventory — auto-close stale pending item
                         await trx("discovered_assets").where("id", existingDisc.id).update({
                             ip_address: ip,
@@ -540,45 +560,115 @@ class DiscoveryService {
                     continue;
                 }
 
-                // Brand-new MAC on an unowned IP -> queue as pending new_device
-                if (existingDisc) {
-                    const isIgnored = existingDisc.status === "ignored";
-                    // If previously confirmed but asset was later deleted, reopen as pending
-                    const nextStatus = isIgnored ? "ignored" : "pending";
+                // Brand-new MAC on an unowned IP:
+                //   - If previously ignored -> keep ignored, never auto-ledger.
+                //   - Otherwise (no conflict) -> auto-ledger into inventory_assets as in-stock (`inventory`),
+                //     WITHOUT auto-creating a monitor (monitor deployment remains manual).
+                if (existingDisc && existingDisc.status === "ignored") {
                     await trx("discovered_assets").where("id", existingDisc.id).update({
                         ip_address: ip,
                         region,
-                        status: nextStatus,
+                        status: "ignored",
                         change_type: "new_device",
                         previous_asset_id: null,
                         previous_mac: null,
-                        confirmed_asset_id: isIgnored ? existingDisc.confirmed_asset_id : null,
                         last_seen_at: now,
                         seen_count: Number(existingDisc.seen_count || 0) + 1,
                         raw_meta_json: metaJson,
                     });
-                    if (isIgnored) {
-                        stats.ignored++;
-                    } else {
-                        stats.newDevices++;
-                    }
+                    stats.ignored++;
+                    continue;
+                }
+
+                const resolvedRegion = await resolveRegionLinks(trx, region);
+                const customObj = {
+                    monitor_type: "ping",
+                    hostname: ip,
+                    last_known_ip: ip,
+                    region: resolvedRegion.region,
+                    discovery_region: resolvedRegion.region || region,
+                    group_id: resolvedRegion.groupId,
+                    tag_ids: resolvedRegion.tagId ? [resolvedRegion.tagId] : [],
+                    last_seen_at: now,
+                    discovery_online: true,
+                    auto_ledger: true,
+                    notes: "",
+                };
+
+                const insertPayload = {
+                    asset_code: ip,
+                    serial_number: null,
+                    mac_address: mac,
+                    device_model: null,
+                    vendor: null,
+                    device_type: "standard",
+                    lifecycle_state: "inventory",
+                    zone_id: resolvedRegion.groupId,
+                    warehouse_location: resolvedRegion.region,
+                    current_monitor_id: null,
+                    purchase_date: null,
+                    warranty_expiry: null,
+                    notes: null,
+                    tags_json: null,
+                    custom_json: JSON.stringify(customObj),
+                    created_at: now,
+                    updated_at: now,
+                };
+
+                const insertedIds = await trx("inventory_assets").insert(insertPayload);
+                const rawId = Array.isArray(insertedIds) ? insertedIds[0] : insertedIds;
+                const newAssetId = typeof rawId === "object" && rawId !== null ? rawId.id : Number(rawId);
+
+                await trx("inventory_asset_audit_log").insert({
+                    inventory_asset_id: newAssetId,
+                    action: "discovery_auto_ledger",
+                    before: null,
+                    after: JSON.stringify({ id: newAssetId, ...insertPayload }),
+                    operator: "system",
+                    ip: sourceIp || null,
+                });
+
+                if (existingDisc) {
+                    await trx("discovered_assets").where("id", existingDisc.id).update({
+                        ip_address: ip,
+                        region,
+                        status: "confirmed",
+                        change_type: "new_device",
+                        previous_asset_id: null,
+                        previous_mac: null,
+                        confirmed_asset_id: newAssetId,
+                        reviewed_by: "auto-ledger",
+                        reviewed_at: now,
+                        last_seen_at: now,
+                        seen_count: Number(existingDisc.seen_count || 0) + 1,
+                        raw_meta_json: metaJson,
+                    });
                 } else {
                     await trx("discovered_assets").insert({
                         mac_address: mac,
                         ip_address: ip,
                         region,
-                        status: "pending",
+                        status: "confirmed",
                         change_type: "new_device",
                         previous_asset_id: null,
                         previous_mac: null,
-                        confirmed_asset_id: null,
+                        confirmed_asset_id: newAssetId,
+                        reviewed_by: "auto-ledger",
+                        reviewed_at: now,
                         first_seen_at: now,
                         last_seen_at: now,
                         seen_count: 1,
                         raw_meta_json: metaJson,
                     });
-                    stats.newDevices++;
                 }
+
+                // Update in-memory maps so any duplicate IP in the same report is caught as a conflict
+                const createdRow = { id: newAssetId, ...insertPayload };
+                assetByMac.set(mac, createdRow);
+                assetByIp.set(ip, createdRow);
+                autoCreatedAssetIds.push(newAssetId);
+                stats.autoCreated++;
+                stats.newDevices++;
             }
 
             // Optional: if MikroTik signals this is a full region snapshot, mark unseen assets in the same region offline
@@ -599,6 +689,15 @@ class DiscoveryService {
                 }
             }
         });
+
+        // Ensure auto-ledgered ONU assets receive their region auto-tag (creating the region tag if needed)
+        for (const assetId of autoCreatedAssetIds) {
+            try {
+                await RegionTagService.syncAssetRegionTag(assetId);
+            } catch (tagErr) {
+                log.warn("discovery", `Auto region tag failed on auto-ledger asset=${assetId}: ${tagErr.message}`);
+            }
+        }
 
         // Push UP heartbeats for all matched deployed Hotspot ONU monitors (converts legacy ping -> push)
         // Note: ONU offline is NEVER driven by single-batch absence; staleness (>11m last_seen_at) handles DOWN.
@@ -971,6 +1070,148 @@ class DiscoveryService {
             reviewed_at: R.isoDateTime(),
         });
         return { ok: true, id: discoveryId };
+    }
+
+    /**
+     * Startup backfill: auto-ledger any pre-existing conflict-free `pending`
+     * `new_device` records in `discovered_assets` into `inventory_assets`
+     * (`lifecycle_state = 'inventory'`, no monitor auto-created).
+     *
+     * Never touches `ignored` rows or `mac_changed` conflicts, and skips any row
+     * whose MAC or IP is already owned by an existing inventory asset.
+     *
+     * @returns {Promise<{ scanned: number, autoCreated: number, skippedConflict: number }>}
+     */
+    static async autoLedgerPendingNewDevices() {
+        const pendingRows = await R.knex("discovered_assets")
+            .where({ status: "pending", change_type: "new_device" })
+            .orderBy("id", "asc");
+
+        if (pendingRows.length === 0) {
+            return { scanned: 0, autoCreated: 0, skippedConflict: 0 };
+        }
+
+        const now = R.isoDateTime();
+        const createdAssetIds = [];
+        let skippedConflict = 0;
+
+        await R.knex.transaction(async (trx) => {
+            const allAssets = await trx("inventory_assets").select(
+                "id",
+                "asset_code",
+                "mac_address",
+                "device_type",
+                "lifecycle_state",
+                "custom_json"
+            );
+            const onuAssets = allAssets.filter((a) => a.device_type !== PppoeCustomerService.PPPOE_DEVICE_TYPE);
+            const usedMacs = new Set();
+            const usedIps = new Set();
+
+            for (const asset of onuAssets) {
+                const m = normalizeMac(asset.mac_address);
+                if (m) usedMacs.add(m);
+                if (asset.lifecycle_state !== "retired") {
+                    const cfg = safeParseJson(asset.custom_json);
+                    for (const cip of [
+                        extractIpv4(asset.asset_code),
+                        extractIpv4(cfg.last_known_ip),
+                        extractIpv4(cfg.hostname),
+                    ].filter(Boolean)) {
+                        usedIps.add(cip);
+                    }
+                }
+            }
+
+            for (const disc of pendingRows) {
+                const mac = normalizeMac(disc.mac_address);
+                const ip = normalizeIp(disc.ip_address);
+                if (!mac || !ip || usedMacs.has(mac) || usedIps.has(ip)) {
+                    skippedConflict++;
+                    continue;
+                }
+
+                const resolvedRegion = await resolveRegionLinks(trx, disc.region);
+                const customObj = {
+                    monitor_type: "ping",
+                    hostname: ip,
+                    last_known_ip: ip,
+                    region: resolvedRegion.region,
+                    discovery_region: resolvedRegion.region || disc.region || "default",
+                    group_id: resolvedRegion.groupId,
+                    tag_ids: resolvedRegion.tagId ? [resolvedRegion.tagId] : [],
+                    last_seen_at: disc.last_seen_at || now,
+                    discovery_online: true,
+                    auto_ledger: true,
+                    notes: "",
+                };
+
+                const insertPayload = {
+                    asset_code: ip,
+                    serial_number: null,
+                    mac_address: mac,
+                    device_model: null,
+                    vendor: null,
+                    device_type: "standard",
+                    lifecycle_state: "inventory",
+                    zone_id: resolvedRegion.groupId,
+                    warehouse_location: resolvedRegion.region,
+                    current_monitor_id: null,
+                    purchase_date: null,
+                    warranty_expiry: null,
+                    notes: null,
+                    tags_json: null,
+                    custom_json: JSON.stringify(customObj),
+                    created_at: now,
+                    updated_at: now,
+                };
+
+                const insertedIds = await trx("inventory_assets").insert(insertPayload);
+                const rawId = Array.isArray(insertedIds) ? insertedIds[0] : insertedIds;
+                const newAssetId = typeof rawId === "object" && rawId !== null ? rawId.id : Number(rawId);
+
+                await trx("inventory_asset_audit_log").insert({
+                    inventory_asset_id: newAssetId,
+                    action: "discovery_auto_ledger",
+                    before: null,
+                    after: JSON.stringify({ id: newAssetId, ...insertPayload, discovery_id: disc.id }),
+                    operator: "system",
+                    ip: null,
+                });
+
+                await trx("discovered_assets").where("id", disc.id).update({
+                    status: "confirmed",
+                    confirmed_asset_id: newAssetId,
+                    reviewed_by: "auto-ledger",
+                    reviewed_at: now,
+                });
+
+                usedMacs.add(mac);
+                usedIps.add(ip);
+                createdAssetIds.push(newAssetId);
+            }
+        });
+
+        for (const assetId of createdAssetIds) {
+            try {
+                await RegionTagService.syncAssetRegionTag(assetId);
+            } catch (tagErr) {
+                log.warn("discovery", `Auto region tag failed on pending backfill asset=${assetId}: ${tagErr.message}`);
+            }
+        }
+
+        if (createdAssetIds.length > 0) {
+            log.info(
+                "discovery",
+                `[Discovery] Startup pending auto-ledger: scanned=${pendingRows.length} autoCreated=${createdAssetIds.length} skippedConflict=${skippedConflict}`
+            );
+        }
+
+        return {
+            scanned: pendingRows.length,
+            autoCreated: createdAssetIds.length,
+            skippedConflict,
+        };
     }
 }
 

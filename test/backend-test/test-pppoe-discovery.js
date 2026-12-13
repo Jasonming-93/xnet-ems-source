@@ -58,11 +58,11 @@ describe("PPPoE Customer Discovery Ingestion & Passive Monitor Status", () => {
             region: "Brookside",
             source: "mikrotik-ros7",
             hosts: [
-                { ip: "172.16.11.41", mac: "00:11:22:33:44:41", interface: "bridge-hotspot" },
+                { ip: "172.16.11.99", mac: "00:11:22:33:44:99", interface: "bridge-hotspot" },
             ],
         });
 
-        assert.strictEqual(res.newDevices, 1);
+        assert.strictEqual(res.autoCreated, 1);
         assert.strictEqual(res.pppoe, undefined);
 
         const pppoeCount = Number(await R.getCell(
