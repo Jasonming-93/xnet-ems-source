@@ -3,14 +3,17 @@
  * ============================================================
  * X-NET EMS — One-Click Test Data Generator & Cleaner
  *
- * Generates 8 idempotent demo assets across 3 Nairobi-area regions
- * (Brookside, ATHI RIVER, KAWANGWARE), tagged with `TEST-DATA`, and
+ * Generates 12 idempotent demo assets across 5 Nairobi-area regions
+ * (Brookside, ATHI RIVER, KAWANGWARE, TEST-NORTH, TEST-SOUTH), tagged with
+ * `TEST-DATA`, with distinct non-overlapping coordinates per device, and
  * auto-deploys them as Ping monitors using the existing InventoryDeployPreset
  * rules so GeoMap multi-markers and Status Page multi-region groups are
  * immediately visible.
  *
- * Clearing deletes ONLY assets and monitors tagged with `TEST-DATA` plus
- * any resulting empty status-page groups, leaving all real assets untouched.
+ * Also manages test-only Group Monitors for TEST-NORTH and TEST-SOUTH (tagged
+ * with `TEST-DATA`), and deletes them along with all `TEST-DATA` assets,
+ * monitors, and empty status-page groups on clear — leaving all real assets
+ * and real region groups untouched.
  */
 
 const { R } = require("redbean-node");
@@ -26,9 +29,10 @@ const {
 
 const TEST_DATA_TAG = "TEST-DATA";
 const TEST_DATA_TAG_COLOR = "#F59E0B";
+const TEST_ONLY_REGIONS = Object.freeze(["TEST-NORTH", "TEST-SOUTH"]);
 
 const TEST_FIXTURES = Object.freeze([
-    // Brookside (Westlands / Brookside Drive, Nairobi) — intentionally avoids .41 real device
+    // Brookside (Westlands / Brookside Drive, Nairobi) — intentionally avoids .41 real device; spaced ~400-600m apart
     {
         region: "Brookside",
         ip: "172.16.11.37",
@@ -42,8 +46,8 @@ const TEST_FIXTURES = Object.freeze([
         region: "Brookside",
         ip: "172.16.11.42",
         mac: "AA:BB:CC:11:00:42",
-        latitude: -1.2634,
-        longitude: 36.8011,
+        latitude: -1.2646,
+        longitude: 36.8035,
         device_type: "standard",
         device_model: "HG8310M-TEST",
     },
@@ -51,12 +55,12 @@ const TEST_FIXTURES = Object.freeze([
         region: "Brookside",
         ip: "172.16.11.100",
         mac: "AA:BB:CC:11:01:00",
-        latitude: -1.2597,
-        longitude: 36.7955,
+        latitude: -1.2585,
+        longitude: 36.7931,
         device_type: "standard",
         device_model: "HG8310M-TEST",
     },
-    // ATHI RIVER (Mavoko / Athi River, SE of Nairobi)
+    // ATHI RIVER (Mavoko / Athi River, SE of Nairobi) — spaced ~500-700m apart
     {
         region: "ATHI RIVER",
         ip: "172.16.10.3",
@@ -70,8 +74,8 @@ const TEST_FIXTURES = Object.freeze([
         region: "ATHI RIVER",
         ip: "172.16.10.4",
         mac: "AA:BB:CC:10:00:04",
-        latitude: -1.4531,
-        longitude: 36.9825,
+        latitude: -1.4518,
+        longitude: 36.9841,
         device_type: "standard",
         device_model: "HG8310M-TEST",
     },
@@ -79,12 +83,12 @@ const TEST_FIXTURES = Object.freeze([
         region: "ATHI RIVER",
         ip: "172.16.10.5",
         mac: "AA:BB:CC:10:00:05",
-        latitude: -1.4602,
-        longitude: 36.9746,
+        latitude: -1.4615,
+        longitude: 36.9729,
         device_type: "standard",
         device_model: "HG8310M-TEST",
     },
-    // KAWANGWARE (Western Nairobi)
+    // KAWANGWARE (Western Nairobi) — spaced ~700m apart
     {
         region: "KAWANGWARE",
         ip: "172.16.12.10",
@@ -98,8 +102,46 @@ const TEST_FIXTURES = Object.freeze([
         region: "KAWANGWARE",
         ip: "172.16.12.11",
         mac: "AA:BB:CC:12:00:11",
-        latitude: -1.2867,
-        longitude: 36.7469,
+        latitude: -1.2882,
+        longitude: 36.7484,
+        device_type: "standard",
+        device_model: "HG8310M-TEST",
+    },
+    // TEST-NORTH (Northern Nairobi — Kasarani / Roysambu / Kiambu Rd area, spaced ~900m apart)
+    {
+        region: "TEST-NORTH",
+        ip: "172.16.21.10",
+        mac: "AA:BB:CC:21:00:10",
+        latitude: -1.2045,
+        longitude: 36.8420,
+        device_type: "standard",
+        device_model: "HG8310M-TEST",
+    },
+    {
+        region: "TEST-NORTH",
+        ip: "172.16.21.11",
+        mac: "AA:BB:CC:21:00:11",
+        latitude: -1.1988,
+        longitude: 36.8495,
+        device_type: "standard",
+        device_model: "HG8310M-TEST",
+    },
+    // TEST-SOUTH (Southern Nairobi — Lang'ata / Ongata Rongai area, spaced ~1km apart)
+    {
+        region: "TEST-SOUTH",
+        ip: "172.16.22.10",
+        mac: "AA:BB:CC:22:00:10",
+        latitude: -1.3642,
+        longitude: 36.7765,
+        device_type: "standard",
+        device_model: "HG8310M-TEST",
+    },
+    {
+        region: "TEST-SOUTH",
+        ip: "172.16.22.11",
+        mac: "AA:BB:CC:22:00:11",
+        latitude: -1.3708,
+        longitude: 36.7838,
         device_type: "standard",
         device_model: "HG8310M-TEST",
     },
@@ -161,11 +203,39 @@ async function attachMonitorTag(tagId, monitorId) {
     }
 }
 
+async function ensureTestRegionGroups(userId, tagId) {
+    let createdGroups = 0;
+    for (const regionName of TEST_ONLY_REGIONS) {
+        let groupBean = await R.findOne(
+            "monitor",
+            " type = 'group' AND user_id = ? AND name = ? ",
+            [userId, regionName]
+        );
+        if (!groupBean) {
+            groupBean = R.dispense("monitor");
+            groupBean.user_id = userId;
+            groupBean.type = "group";
+            groupBean.name = regionName;
+            groupBean.interval = 60;
+            groupBean.retryInterval = 60;
+            groupBean.maxretries = 0;
+            groupBean.resendInterval = 0;
+            groupBean.accepted_statuscodes_json = JSON.stringify(["200-299"]);
+            groupBean.active = 1;
+            await R.store(groupBean);
+            await attachMonitorTag(tagId, groupBean.id);
+            createdGroups++;
+        }
+    }
+    return createdGroups;
+}
+
 class TestDataService {
     /**
-     * Idempotently generate 8 test assets across 3 regions (Brookside, ATHI RIVER, KAWANGWARE),
-     * tag them with TEST-DATA, and auto-deploy them via InventoryDeployPreset so GeoMap and
-     * Status Page (`xnet`) immediately display multi-point / multi-region data.
+     * Idempotently generate 12 test assets across 5 regions (Brookside, ATHI RIVER,
+     * KAWANGWARE, TEST-NORTH, TEST-SOUTH), tag them with TEST-DATA, and auto-deploy
+     * them via InventoryDeployPreset so GeoMap and Status Page (`xnet`) immediately
+     * display multi-point / 5-region data.
      *
      * @param {number} userId
      * @param {{ startMonitor?: Function }} [options]
@@ -178,6 +248,7 @@ class TestDataService {
 
         const { buildInventoryDeployPreset } = await import("../../src/services/InventoryDeployPreset.js");
         const tag = await ensureTestDataTag();
+        const createdGroups = await ensureTestRegionGroups(userId, tag.id);
         const groupList = await R.getAll(
             "SELECT id, name FROM monitor WHERE type = 'group' AND user_id = ?",
             [userId]
@@ -344,6 +415,7 @@ class TestDataService {
             tagId: tag.id,
             totalFixtures: TEST_FIXTURES.length,
             createdAssets,
+            createdGroups,
             deployedMonitors,
             skippedCount,
             assetIds,
@@ -400,21 +472,40 @@ class TestDataService {
             deletedAssets++;
         }
 
-        // 2. Delete linked & TEST-DATA-tagged monitors through MonitorOrchestrator
-        //    (stops monitors, deletes monitor_assets, removes from xnet status page & prunes empty groups)
-        const deletedMonitorIds = [];
+        // 2. Delete linked & TEST-DATA-tagged monitors through MonitorOrchestrator:
+        //    Delete leaf monitors first, then TEST-DATA-tagged region group monitors (TEST-NORTH / TEST-SOUTH).
+        const leafMonitorIds = [];
+        const groupMonitorIds = [];
         for (const monitorId of monitorIdSet) {
-            const exists = await R.getCell(
-                "SELECT id FROM monitor WHERE id = ? AND user_id = ?",
+            const monRow = await R.getRow(
+                "SELECT id, type FROM monitor WHERE id = ? AND user_id = ?",
                 [monitorId, userId]
             );
-            if (!exists) continue;
+            if (!monRow) continue;
+            if (monRow.type === "group") {
+                groupMonitorIds.push(Number(monRow.id));
+            } else {
+                leafMonitorIds.push(Number(monRow.id));
+            }
+        }
 
+        const deletedMonitorIds = [];
+        let deletedTestGroups = 0;
+        for (const monitorId of leafMonitorIds) {
             try {
                 await MonitorOrchestrator.deleteMonitorOrchestrated(monitorId, userId, { deleteChildren: false });
                 deletedMonitorIds.push(monitorId);
             } catch (err) {
                 log.warn("test-data", `Failed to delete test monitor ${monitorId}: ${err.message}`);
+            }
+        }
+        for (const groupId of groupMonitorIds) {
+            try {
+                await MonitorOrchestrator.deleteMonitorOrchestrated(groupId, userId, { deleteChildren: false });
+                deletedMonitorIds.push(groupId);
+                deletedTestGroups++;
+            } catch (err) {
+                log.warn("test-data", `Failed to delete test region group ${groupId}: ${err.message}`);
             }
         }
 
@@ -445,7 +536,8 @@ class TestDataService {
 
         return {
             deletedAssets,
-            deletedMonitors: deletedMonitorIds.length,
+            deletedMonitors: leafMonitorIds.filter((id) => deletedMonitorIds.includes(id)).length,
+            deletedTestGroups,
             deletedMonitorIds,
             deletedEmptyGroups,
         };
@@ -453,6 +545,7 @@ class TestDataService {
 }
 
 TestDataService.TEST_DATA_TAG = TEST_DATA_TAG;
+TestDataService.TEST_ONLY_REGIONS = TEST_ONLY_REGIONS;
 TestDataService.TEST_FIXTURES = TEST_FIXTURES;
 TestDataService.isTestDataAsset = isTestDataAsset;
 
