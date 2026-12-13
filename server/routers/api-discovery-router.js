@@ -47,18 +47,20 @@ router.post("/api/xnet/discovery/report", express.json({ limit: "2mb" }), async 
         const server = UptimeKumaServer.instance;
         const result = await DiscoveryService.ingestReport(req.body, req.ip || null, {
             io: server?.io || null,
+            server: server || null,
         });
 
         // Notify authenticated online UI clients so pending badge, monitor list & status page refresh automatically
         try {
             if (server && server.io) {
                 const userIds = await R.getCol("SELECT id FROM user WHERE active = 1");
-                const hasPppoeChanges = Boolean(
-                    result.pppoe && (
+                const hasMonitorListChanges = Boolean(
+                    result.convertedMonitors > 0 ||
+                    (result.pppoe && (
                         result.pppoe.created > 0 ||
                         result.pppoe.updated > 0 ||
                         result.pppoe.markedOffline > 0
-                    )
+                    ))
                 );
                 for (const uid of userIds) {
                     server.io.to(uid).emit("inventoryDiscoveryUpdated", {
@@ -66,6 +68,7 @@ router.post("/api/xnet/discovery/report", express.json({ limit: "2mb" }), async 
                         matched: result.matched,
                         newDevices: result.newDevices,
                         macChanged: result.macChanged,
+                        heartbeatsUpdated: result.heartbeatsUpdated || 0,
                         pppoe: result.pppoe ? {
                             online: result.pppoe.online,
                             created: result.pppoe.created,
@@ -73,7 +76,7 @@ router.post("/api/xnet/discovery/report", express.json({ limit: "2mb" }), async 
                             markedOffline: result.pppoe.markedOffline,
                         } : null,
                     });
-                    if (hasPppoeChanges && typeof server.getMonitorJSONList === "function") {
+                    if (hasMonitorListChanges && typeof server.getMonitorJSONList === "function") {
                         const list = await server.getMonitorJSONList(uid);
                         server.io.to(uid).emit("monitorList", list);
                     }

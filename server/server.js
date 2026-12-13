@@ -289,6 +289,16 @@ let needSetup = false;
     } catch (e) {
         log.error("server", `Failed to ensure default X-NET status page: ${e.message}`);
     }
+    try {
+        const DiscoveryHeartbeatService = require("./services/DiscoveryHeartbeatService");
+        const hbBackfill = await DiscoveryHeartbeatService.backfillDiscoveryDrivenMonitors();
+        log.info(
+            "server",
+            `Discovery push-heartbeat backfill synced (scanned=${hbBackfill.scanned}, converted=${hbBackfill.converted}, alignedPppoe=${hbBackfill.alignedPppoe})`
+        );
+    } catch (e) {
+        log.error("server", `Failed to backfill discovery push monitors: ${e.message}`);
+    }
 
     log.debug("server", "Initializing Prometheus");
     await Prometheus.init();
@@ -861,6 +871,14 @@ let needSetup = false;
         // Put this here. Start background jobs after the db and server is ready to prevent clear up during db migration.
         await initBackgroundJobs();
 
+        // Start discovery heartbeat 11-minute staleness watchdog
+        try {
+            const DiscoveryHeartbeatService = require("./services/DiscoveryHeartbeatService");
+            DiscoveryHeartbeatService.startWatchdog({ io });
+        } catch (e) {
+            log.error("server", `Failed to start DiscoveryHeartbeatService watchdog: ${e.message}`);
+        }
+
         // [STRICT BOOT ORDER CONSTRAINT]
         // 1. Database connect (already connected in IIFE)
         // 2. socket.io init (ready via server.io)
@@ -1115,6 +1133,14 @@ async function shutdownFunction(signal) {
     }
 
     stopBackgroundJobs();
+
+    // Stop DiscoveryHeartbeatService watchdog
+    try {
+        const DiscoveryHeartbeatService = require("./services/DiscoveryHeartbeatService");
+        DiscoveryHeartbeatService.stopWatchdog();
+    } catch (e) {
+        log.error("server", `Failed to stop DiscoveryHeartbeatService watchdog: ${e.message}`);
+    }
 
     // Stop Outbox Worker
     try {

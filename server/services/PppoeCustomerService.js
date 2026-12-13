@@ -26,12 +26,13 @@ const Monitor = require("../model/monitor");
 const { UptimeCalculator } = require("../uptime-calculator");
 const RegionTagService = require("./RegionTagService");
 const StatusPageService = require("./StatusPageService");
+const DiscoveryHeartbeatService = require("./DiscoveryHeartbeatService");
 const { extractPhysicalAssetData, insertMonitorAsset } = require("../service/MonitorAssetsService");
 
 const PPPOE_DEVICE_TYPE = "pppoe_customer";
 const PPPOE_TAG_NAME = "PPPoE";
 const PPPOE_TAG_COLOR = "#7C3AED";
-const PPPOE_MONITOR_INTERVAL = 600; // 10 minutes (2x 5-minute MikroTik report cycle)
+const PPPOE_MONITOR_INTERVAL = DiscoveryHeartbeatService.STALE_THRESHOLD_SECONDS; // 660s (11 minutes)
 const MAX_PPPOE_PER_REPORT = 2000;
 const MAC_REGEX = /^([0-9A-F]{2}:){5}[0-9A-F]{2}$/;
 const IPV4_REGEX = /^(25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)(\.(25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)){3}$/;
@@ -231,53 +232,9 @@ async function isMacAvailableForAsset(mac, excludeAssetId = null) {
  * @param {object|null} [io=null] Socket.IO server instance
  * @returns {Promise<object|null>} Saved heartbeat bean
  */
-async function recordPassiveHeartbeat(monitorBean, isOnline, msg, io = null) {
-    if (!monitorBean || !monitorBean.id) {
-        return null;
-    }
-
-    const previousHeartbeat = await Monitor.getPreviousHeartbeat(monitorBean.id);
-    const isFirstBeat = !previousHeartbeat;
-
-    const bean = R.dispense("heartbeat");
-    bean.time = R.isoDateTimeMillis(dayjs.utc());
-    bean.monitor_id = monitorBean.id;
-    bean.ping = null;
-    bean.msg = msg || (isOnline ? "PPPoE Online" : "PPPoE Offline");
-    bean.downCount = previousHeartbeat?.downCount || 0;
-
-    if (previousHeartbeat) {
-        bean.duration = Math.max(0, dayjs(bean.time).diff(dayjs(previousHeartbeat.time), "second"));
-    }
-
-    if (await Monitor.isUnderMaintenance(monitorBean.id)) {
-        bean.msg = "Monitor under maintenance";
-        bean.status = MAINTENANCE;
-    } else {
-        bean.status = isOnline ? UP : DOWN;
-    }
-
-    try {
-        const uptimeCalculator = await UptimeCalculator.getUptimeCalculator(monitorBean.id);
-        const endTimeDayjs = await uptimeCalculator.update(bean.status, null);
-        bean.end_time = R.isoDateTimeMillis(endTimeDayjs);
-    } catch (calcErr) {
-        log.debug("pppoe", `UptimeCalculator update skipped for monitor ${monitorBean.id}: ${calcErr.message}`);
-    }
-
-    bean.important = Monitor.isImportantBeat(isFirstBeat, previousHeartbeat?.status, bean.status);
-    await R.store(bean);
-
-    if (io && monitorBean.user_id) {
-        try {
-            io.to(monitorBean.user_id).emit("heartbeat", bean.toJSON());
-            Monitor.sendStats(io, monitorBean.id, monitorBean.user_id);
-        } catch (emitErr) {
-            log.debug("pppoe", `Socket heartbeat emit skipped for monitor ${monitorBean.id}: ${emitErr.message}`);
-        }
-    }
-
-    return bean;
+async function recordPassiveHeartbeat(monitorBean, isOnline, msg, io = null, now = null) {
+    const res = await DiscoveryHeartbeatService.recordPushHeartbeat(monitorBean, isOnline, msg, { io, now });
+    return res ? res.beat : null;
 }
 
 class PppoeCustomerService {
@@ -602,7 +559,7 @@ class PppoeCustomerService {
                 profile: nextCfg.pppoe_profile,
                 service: nextCfg.pppoe_service,
             });
-            await recordPassiveHeartbeat(monitorBean, online, beatMsg, options.io || null);
+            await recordPassiveHeartbeat(monitorBean, online, beatMsg, options.io || null, options.now || null);
         }
 
         return {
@@ -635,7 +592,7 @@ class PppoeCustomerService {
 
         const normalizedRegion = normalizeText(region, 128) || "default";
         const fullSnapshot = options.fullSnapshot !== false;
-        const now = R.isoDateTime();
+        const now = options.now || R.isoDateTime();
 
         const dedupByUser = new Map();
         const invalidDetails = [];
@@ -740,7 +697,8 @@ class PppoeCustomerService {
                                 monitorBean,
                                 false,
                                 buildStatusMessage(false),
-                                options.io || null
+                                options.io || null,
+                                now
                             );
                         }
                         stats.monitorIds.push(Number(monitorBean.id));

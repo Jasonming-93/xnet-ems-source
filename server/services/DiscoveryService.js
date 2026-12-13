@@ -18,6 +18,7 @@ const { Settings } = require("../settings");
 const { log } = require("../../src/util");
 const RegionTagService = require("./RegionTagService");
 const PppoeCustomerService = require("./PppoeCustomerService");
+const DiscoveryHeartbeatService = require("./DiscoveryHeartbeatService");
 
 const SETTING_SECRET_KEY = "xnetDiscoverySecret";
 const MAX_HOSTS_PER_REPORT = 2000;
@@ -328,7 +329,7 @@ class DiscoveryService {
             dedupByMac.set(mac, { ip, mac, meta });
         }
 
-        const now = R.isoDateTime();
+        const now = options.now ? String(options.now) : R.isoDateTime();
         const stats = {
             region,
             received: rawHosts.length,
@@ -338,7 +339,12 @@ class DiscoveryService {
             ignored: 0,
             invalid: invalidDetails.length,
             invalidDetails: invalidDetails.slice(0, 50),
+            heartbeatsUpdated: 0,
+            convertedMonitors: 0,
+            updatedMonitorIds: [],
         };
+
+        const matchedDeployedOnus = [];
 
         await R.knex.transaction(async (trx) => {
             const allAssets = await trx("inventory_assets").select(
@@ -348,6 +354,7 @@ class DiscoveryService {
                 "device_type",
                 "lifecycle_state",
                 "warehouse_location",
+                "current_monitor_id",
                 "custom_json"
             );
 
@@ -356,6 +363,7 @@ class DiscoveryService {
 
             const assetByMac = new Map();
             const assetByIp = new Map();
+            const assetByRegionAndIp = new Map();
 
             for (const asset of onuAssets) {
                 const normMac = normalizeMac(asset.mac_address);
@@ -372,9 +380,17 @@ class DiscoveryService {
                         extractIpv4(cfg.hostname),
                     ].filter(Boolean);
 
+                    const assetRegion = String(asset.warehouse_location || cfg.region || cfg.discovery_region || "").trim().toLowerCase();
+
                     for (const cip of candidateIps) {
                         if (!assetByIp.has(cip)) {
                             assetByIp.set(cip, asset);
+                        }
+                        if (!normMac && assetRegion) {
+                            const key = `${assetRegion}|${cip}`;
+                            if (!assetByRegionAndIp.has(key)) {
+                                assetByRegionAndIp.set(key, asset);
+                            }
                         }
                     }
                 }
@@ -386,8 +402,14 @@ class DiscoveryService {
                 : [];
             const discByMac = new Map(existingDiscRows.map((row) => [row.mac_address, row]));
 
+            const regionLower = region.toLowerCase();
+
             for (const { ip, mac, meta } of dedupByMac.values()) {
-                const matchedAsset = assetByMac.get(mac);
+                let matchedAsset = assetByMac.get(mac);
+                // Fallback: match by (region + management IP) ONLY for ONU assets that have no MAC recorded yet
+                if (!matchedAsset && regionLower !== "default") {
+                    matchedAsset = assetByRegionAndIp.get(`${regionLower}|${ip}`) || null;
+                }
                 const ipOwner = assetByIp.get(ip);
                 const existingDisc = discByMac.get(mac);
                 const metaJson = Object.keys(meta).length > 0 ? JSON.stringify(meta) : null;
@@ -412,6 +434,10 @@ class DiscoveryService {
                     }
                     await trx("inventory_assets").where("id", matchedAsset.id).update(updateFields);
                     stats.matched++;
+
+                    if (matchedAsset.lifecycle_state === "deployed" && matchedAsset.current_monitor_id) {
+                        matchedDeployedOnus.push({ asset: matchedAsset, ip, mac, region });
+                    }
 
                     // Edge case: this known MAC appeared on an IP currently owned by a DIFFERENT asset -> flag swap!
                     if (ipOwner && ipOwner.id !== matchedAsset.id) {
@@ -574,6 +600,33 @@ class DiscoveryService {
             }
         });
 
+        // Push UP heartbeats for all matched deployed Hotspot ONU monitors (converts legacy ping -> push)
+        // Note: ONU offline is NEVER driven by single-batch absence; staleness (>11m last_seen_at) handles DOWN.
+        for (const item of matchedDeployedOnus) {
+            try {
+                const hbRes = await DiscoveryHeartbeatService.recordOnuDiscoveryOnline(
+                    item.asset,
+                    { ip: item.ip, mac: item.mac, region: item.region },
+                    {
+                        io: options.io || null,
+                        server: options.server || null,
+                        now: options.now || null,
+                    }
+                );
+                if (hbRes.updated) {
+                    stats.heartbeatsUpdated++;
+                    if (hbRes.monitorId) {
+                        stats.updatedMonitorIds.push(hbRes.monitorId);
+                    }
+                }
+                if (hbRes.converted) {
+                    stats.convertedMonitors++;
+                }
+            } catch (hbErr) {
+                log.warn("discovery", `ONU push heartbeat failed for asset=${item.asset.id}: ${hbErr.message}`);
+            }
+        }
+
         // Optional: ingest PPPoE active sessions when payload includes `pppoe` array
         if (hasPppoe) {
             const pppoeFullSnapshot = payload.pppoe_full_snapshot !== false && payload.pppoeFullSnapshot !== false;
@@ -584,12 +637,13 @@ class DiscoveryService {
                 io: options.io || null,
                 userId: options.userId || null,
                 startMonitor: options.startMonitor || null,
+                now: options.now || null,
             });
         }
 
         log.info(
             "discovery",
-            `[Discovery] region=${region} received=${stats.received} matched=${stats.matched} new=${stats.newDevices} macChanged=${stats.macChanged} ignored=${stats.ignored} invalid=${stats.invalid}`
+            `[Discovery] region=${region} received=${stats.received} matched=${stats.matched} hbUpdated=${stats.heartbeatsUpdated} converted=${stats.convertedMonitors} new=${stats.newDevices} macChanged=${stats.macChanged} ignored=${stats.ignored} invalid=${stats.invalid}`
         );
 
         return stats;
