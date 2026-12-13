@@ -54,6 +54,7 @@ export function buildStandardDeviceList({
     uptimeList = {},
     coordsResolver = null,
     pathResolver = null,
+    includeMikrotikRoots = false,
 } = {}) {
     const seen = new Set();
     const result = [];
@@ -91,6 +92,40 @@ export function buildStandardDeviceList({
                 : (fullData.cablePath || []);
 
             const device = toStandardDevice(fullData, currentStatus, lastSeen, uptime, resolvedCoords, resolvedPath);
+            if (device) {
+                result.push(device);
+            }
+        }
+    }
+
+    // 管理员视角合并区域 MikroTik 根节点（不在 publicGroupList 中，避免公开状态页 JSON 泄露远程入口）
+    if (includeMikrotikRoots && monitorList && typeof monitorList === "object") {
+        for (const m of Object.values(monitorList)) {
+            if (!m || !m.isMikrotikRoot || seen.has(m.id)) continue;
+            seen.add(m.id);
+
+            let currentStatus = m.status ?? 1;
+            let lastSeen = null;
+            if (lastHeartbeatList[m.id]) {
+                currentStatus = lastHeartbeatList[m.id].status;
+                lastSeen = lastHeartbeatList[m.id].time || null;
+            } else if (publicLastHeartbeatList[m.id]) {
+                currentStatus = publicLastHeartbeatList[m.id].status;
+                lastSeen = publicLastHeartbeatList[m.id].time || null;
+            }
+
+            const uptimeKey = `${m.id}_24`;
+            const uptime = uptimeList[uptimeKey] != null ? Number(uptimeList[uptimeKey]) : null;
+
+            const resolvedCoords = coordsResolver
+                ? coordsResolver(m.id, m.latitude, m.longitude)
+                : null;
+
+            const resolvedPath = pathResolver
+                ? pathResolver(m.id, m.cablePath)
+                : (m.cablePath || []);
+
+            const device = toStandardDevice(m, currentStatus, lastSeen, uptime, resolvedCoords, resolvedPath);
             if (device) {
                 result.push(device);
             }

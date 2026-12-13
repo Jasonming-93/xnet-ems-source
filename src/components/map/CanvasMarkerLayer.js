@@ -367,16 +367,27 @@ export const CanvasMarkerLayer = window.L.Layer.extend({
         window.L.setOptions(this, options);
         this.spatialIndex = new SpatialIndex();
         this.onClickCb = null;
+        this.onDragStartCb = null;
+        this.onDragCb = null;
+        this.onDragEndCb = null;
+        this.onDragCancelCb = null;
         this._markers = new Map();
         this._dirty = false;
         this._animationFrameId = null;
+        this._draggingMarker = null;
+        this._isDragging = false;
+        this._activeTouchId = null;
+        this._touchStartPoint = null;
+        this._disabledMapDragging = false;
+        this._lastDragEndAt = 0;
     },
 
     onAdd: function (map) {
         this._map = map;
         this._canvas = window.L.DomUtil.create('canvas', 'leaflet-canvas-marker-layer leaflet-zoom-animated');
         this._ctx = this._canvas.getContext('2d', { alpha: true });
-        map.getPanes().overlayPane.appendChild(this._canvas);
+        this._overlayPane = map.getPanes().overlayPane;
+        this._overlayPane.appendChild(this._canvas);
         
         map.on('moveend', this._onMoveEnd, this);
         map.on('resize', this._resize, this);
@@ -385,16 +396,20 @@ export const CanvasMarkerLayer = window.L.Layer.extend({
         }
         
         window.L.DomEvent.on(this._canvas, 'click', this._onCanvasClick, this);
-        window.L.DomEvent.on(this._canvas, 'mousedown', this._onMouseDown, this);
         window.L.DomEvent.on(this._canvas, 'mousemove', this._onCanvasMouseMove, this);
+
+        // Capture phase on overlayPane so touching/clicking a marker overlapped by a topology SVG line
+        // still starts marker drag cleanly, while controls/popups/vertex handles remain untouched.
+        this._onMouseDownCaptureBound = this._onMouseDown.bind(this);
+        this._onTouchStartBound = this._onTouchStart.bind(this);
+        this._overlayPane.addEventListener('mousedown', this._onMouseDownCaptureBound, { capture: true });
+        this._overlayPane.addEventListener('touchstart', this._onTouchStartBound, { capture: true, passive: false });
         
         this._resize();
         this._onMoveEnd();
     },
 
-    onRemove: function (map) {
-        // [FIX-Medium-MemLeak] 如果组件在拖拽过程中被卸载（如路由切换、告警弹框跳页），
-        // 必须清除 window 上的全局事件监听器，否则整个 Layer 实例将被 Closure 捕获而无法 GC
+    _cleanupGlobalDragListeners: function () {
         if (this._onMouseMoveBound) {
             window.removeEventListener('mousemove', this._onMouseMoveBound);
             this._onMouseMoveBound = null;
@@ -403,12 +418,63 @@ export const CanvasMarkerLayer = window.L.Layer.extend({
             window.removeEventListener('mouseup', this._onMouseUpBound);
             this._onMouseUpBound = null;
         }
+        if (this._onTouchMoveBound) {
+            window.removeEventListener('touchmove', this._onTouchMoveBound, { passive: false });
+            this._onTouchMoveBound = null;
+        }
+        if (this._onTouchEndBound) {
+            window.removeEventListener('touchend', this._onTouchEndBound);
+            this._onTouchEndBound = null;
+        }
+        if (this._onTouchCancelBound) {
+            window.removeEventListener('touchcancel', this._onTouchCancelBound);
+            this._onTouchCancelBound = null;
+        }
+        this._restoreMapDraggingAfterDrag();
         this._draggingMarker = null;
         this._isDragging = false;
+        this._activeTouchId = null;
+        this._touchStartPoint = null;
+    },
+
+    _disableMapDraggingForDrag: function () {
+        if (this._map && this._map.dragging && this._map.dragging.enabled()) {
+            this._map.dragging.disable();
+            this._disabledMapDragging = true;
+        }
+    },
+
+    _restoreMapDraggingAfterDrag: function () {
+        if (this._disabledMapDragging && this._map && this._map.dragging) {
+            this._map.dragging.enable();
+        }
+        this._disabledMapDragging = false;
+    },
+
+    _clientPointToLatLng: function (clientX, clientY) {
+        const rect = this._map.getContainer().getBoundingClientRect();
+        const containerPoint = window.L.point(clientX - rect.left, clientY - rect.top);
+        return this._map.containerPointToLatLng(containerPoint);
+    },
+
+    onRemove: function (map) {
+        // [FIX-Medium-MemLeak] 如果组件在拖拽过程中被卸载（如路由切换、告警弹框跳页），
+        // 必须清除 window 上的全局事件监听器并恢复地图拖拽，否则整个 Layer 实例将被 Closure 捕获而无法 GC
+        this._cleanupGlobalDragListeners();
 
         if (this._animationFrameId) cancelAnimationFrame(this._animationFrameId);
+        if (this._overlayPane) {
+            if (this._onMouseDownCaptureBound) {
+                this._overlayPane.removeEventListener('mousedown', this._onMouseDownCaptureBound, { capture: true });
+                this._onMouseDownCaptureBound = null;
+            }
+            if (this._onTouchStartBound) {
+                this._overlayPane.removeEventListener('touchstart', this._onTouchStartBound, { capture: true });
+                this._onTouchStartBound = null;
+            }
+            this._overlayPane = null;
+        }
         window.L.DomEvent.off(this._canvas, 'click', this._onCanvasClick, this);
-        window.L.DomEvent.off(this._canvas, 'mousedown', this._onMouseDown, this);
         window.L.DomEvent.off(this._canvas, 'mousemove', this._onCanvasMouseMove, this);
         window.L.DomUtil.remove(this._canvas);
         
@@ -423,21 +489,26 @@ export const CanvasMarkerLayer = window.L.Layer.extend({
         this.onClickCb = cb;
     },
 
-    onDragStart: function (cb) { this.onDragStartCb = cb; },
-    onDrag:      function (cb) { this.onDragCb = cb; },
-    onDragEnd:   function (cb) { this.onDragEndCb = cb; },
+    onDragStart:  function (cb) { this.onDragStartCb = cb; },
+    onDrag:       function (cb) { this.onDragCb = cb; },
+    onDragEnd:    function (cb) { this.onDragEndCb = cb; },
+    onDragCancel: function (cb) { this.onDragCancelCb = cb; },
 
     _onMouseDown: function (e) {
         // [FIX] 使用 _editModeEnabled flag 控制拖拽，而非 onDragStartCb（后者会被覆盖）
         if (!this._map || !this._editModeEnabled) return;
+        if (e.button !== undefined && e.button !== 0) return;
         
-        const clickLatLng = this._map.mouseEventToLatLng(e);
-        const marker = this._findMarkerAt(clickLatLng);
+        const clickLatLng = this._clientPointToLatLng(e.clientX, e.clientY);
+        const marker = this._findMarkerAt(clickLatLng, 18);
         
         if (marker) {
             this._draggingMarker = marker;
             this._isDragging = false;
             
+            this._disableMapDraggingForDrag();
+            e.preventDefault();
+            e.stopPropagation();
             window.L.DomEvent.stopPropagation(e);
             
             this._onMouseMoveBound = this._onMouseMove.bind(this);
@@ -456,7 +527,7 @@ export const CanvasMarkerLayer = window.L.Layer.extend({
             if (this.onDragStartCb) this.onDragStartCb(this._draggingMarker);
         }
         
-        const newLatLng = this._map.mouseEventToLatLng(e);
+        const newLatLng = this._clientPointToLatLng(e.clientX, e.clientY);
         this._draggingMarker.lat = newLatLng.lat;
         this._draggingMarker.lng = newLatLng.lng;
         
@@ -467,25 +538,122 @@ export const CanvasMarkerLayer = window.L.Layer.extend({
     },
 
     _onMouseUp: function (e) {
-        window.removeEventListener('mousemove', this._onMouseMoveBound);
-        window.removeEventListener('mouseup', this._onMouseUpBound);
+        const marker = this._draggingMarker;
+        const wasDragging = this._isDragging;
+        this._cleanupGlobalDragListeners();
         
-        if (this._draggingMarker && this._isDragging) {
-            if (this.onDragEndCb) this.onDragEndCb(this._draggingMarker);
+        if (marker && wasDragging) {
+            this._lastDragEndAt = Date.now();
+            if (this.onDragEndCb) this.onDragEndCb(marker);
         }
-        
-        this._draggingMarker = null;
-        this._isDragging = false;
     },
 
-    _findMarkerAt: function (latlng) {
+    _onTouchStart: function (e) {
+        if (!this._map || !this._editModeEnabled) return;
+        // Let multi-touch gestures (pinch zoom) pass through to Leaflet untouched
+        if (!e.touches || e.touches.length !== 1) return;
+
+        const touch = e.touches[0];
+        const touchLatLng = this._clientPointToLatLng(touch.clientX, touch.clientY);
+        // Finger-friendly 30px hit radius on touch screens
+        const marker = this._findMarkerAt(touchLatLng, 30);
+
+        if (!marker) {
+            return;
+        }
+
+        this._draggingMarker = marker;
+        this._isDragging = false;
+        this._activeTouchId = touch.identifier;
+        this._touchStartPoint = { x: touch.clientX, y: touch.clientY };
+
+        // Prevent Leaflet map pan and page scroll from stealing the touch gesture
+        this._disableMapDraggingForDrag();
+        e.preventDefault();
+        e.stopPropagation();
+
+        this._onTouchMoveBound = this._onTouchMove.bind(this);
+        this._onTouchEndBound = this._onTouchEnd.bind(this);
+        this._onTouchCancelBound = this._onTouchCancel.bind(this);
+
+        window.addEventListener('touchmove', this._onTouchMoveBound, { passive: false });
+        window.addEventListener('touchend', this._onTouchEndBound);
+        window.addEventListener('touchcancel', this._onTouchCancelBound);
+    },
+
+    _findActiveTouch: function (touchList) {
+        if (!touchList || touchList.length === 0) return null;
+        if (this._activeTouchId != null) {
+            for (let i = 0; i < touchList.length; i++) {
+                if (touchList[i].identifier === this._activeTouchId) {
+                    return touchList[i];
+                }
+            }
+        }
+        return touchList[0];
+    },
+
+    _onTouchMove: function (e) {
+        if (!this._draggingMarker) return;
+        const touch = this._findActiveTouch(e.touches);
+        if (!touch) return;
+
+        e.preventDefault();
+        e.stopPropagation();
+
+        if (!this._isDragging && this._touchStartPoint) {
+            const dx = touch.clientX - this._touchStartPoint.x;
+            const dy = touch.clientY - this._touchStartPoint.y;
+            if (Math.hypot(dx, dy) < 4) {
+                return;
+            }
+            this._isDragging = true;
+            if (this.onDragStartCb) this.onDragStartCb(this._draggingMarker);
+        }
+
+        const newLatLng = this._clientPointToLatLng(touch.clientX, touch.clientY);
+        this._draggingMarker.lat = newLatLng.lat;
+        this._draggingMarker.lng = newLatLng.lng;
+
+        this.spatialIndex.updateMarker(this._draggingMarker);
+        this.requestRedraw();
+
+        if (this.onDragCb) this.onDragCb(this._draggingMarker);
+    },
+
+    _onTouchEnd: function (e) {
+        const marker = this._draggingMarker;
+        const wasDragging = this._isDragging;
+        this._cleanupGlobalDragListeners();
+
+        if (marker && wasDragging) {
+            this._lastDragEndAt = Date.now();
+            if (this.onDragEndCb) this.onDragEndCb(marker);
+        } else if (marker && !wasDragging && this.onClickCb) {
+            // Since touchstart called preventDefault() to stop map pan, fire click callback for short taps
+            this._lastDragEndAt = Date.now();
+            this.onClickCb(marker, { latlng: window.L.latLng(marker.lat, marker.lng) });
+        }
+    },
+
+    _onTouchCancel: function () {
+        const marker = this._draggingMarker;
+        const wasDragging = this._isDragging;
+        this._cleanupGlobalDragListeners();
+
+        if (marker && wasDragging) {
+            this._lastDragEndAt = Date.now();
+            if (this.onDragCancelCb) this.onDragCancelCb(marker);
+        }
+    },
+
+    _findMarkerAt: function (latlng, hitRadiusPx = 18) {
         const mapSize  = this._map.getSize();
         const bounds   = this._map.getBounds();
         const latSpan  = bounds.getNorth() - bounds.getSouth();
         const lngSpan  = bounds.getEast()  - bounds.getWest();
 
         const pinOffsetPx = 12;
-        const hitRadiusPx = 18;
 
         const latPerPx  = latSpan / mapSize.y;
         const lngPerPx  = lngSpan / mapSize.x;
@@ -555,6 +723,7 @@ export const CanvasMarkerLayer = window.L.Layer.extend({
 
     _onCanvasClick: function (e) {
         if (!this.onClickCb || !this._map) return;
+        if (this._lastDragEndAt && (Date.now() - this._lastDragEndAt) < 400) return;
         const clickLatLng = this._map.mouseEventToLatLng(e);
 
         // 15x20 图标，针尖在底部中心。点击范围向上偏移约 12px 才是圆心。
@@ -599,17 +768,8 @@ export const CanvasMarkerLayer = window.L.Layer.extend({
     },
 
     destroy: function () {
-        // [FIX-Medium-MemLeak] 防止 window 全局监听器象山堆积
-        if (this._onMouseMoveBound) {
-            window.removeEventListener('mousemove', this._onMouseMoveBound);
-            this._onMouseMoveBound = null;
-        }
-        if (this._onMouseUpBound) {
-            window.removeEventListener('mouseup', this._onMouseUpBound);
-            this._onMouseUpBound = null;
-        }
-        this._draggingMarker = null;
-        this._isDragging = false;
+        // [FIX-Medium-MemLeak] 防止 window 全局监听器泄漏并恢复地图拖拽
+        this._cleanupGlobalDragListeners();
 
         if (this._map) {
             this._map.removeLayer(this);
@@ -620,5 +780,6 @@ export const CanvasMarkerLayer = window.L.Layer.extend({
         this.onDragStartCb = null;
         this.onDragCb = null;
         this.onDragEndCb = null;
+        this.onDragCancelCb = null;
     }
 });

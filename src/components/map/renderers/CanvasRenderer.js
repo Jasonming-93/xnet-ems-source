@@ -50,6 +50,28 @@ export class CanvasRenderer extends BaseRenderer {
             this._dragOrigLng = m.lng;
         });
 
+        this.canvasLayer.onDrag((m) => {
+            // 拖拽过程中实时同步拓扑连线端点
+            if (this.vue?.lineSystem && this._lastMonitors) {
+                this.vue.lineSystem.renderAllLines(this._lastMonitors, this.editMode);
+            }
+            if (this._leafletPopup && this._leafletPopup.isOpen() && String(m.id) === this._activePopupMonitorId) {
+                this._leafletPopup.setLatLng([m.lat, m.lng]);
+            }
+        });
+
+        this.canvasLayer.onDragCancel((m) => {
+            if (this._dragOrigLat !== null && this._dragOrigLng !== null) {
+                m.lat = this._dragOrigLat;
+                m.lng = this._dragOrigLng;
+                this.canvasLayer.spatialIndex.updateMarker(m);
+                this.canvasLayer.requestRedraw();
+                if (this.vue?.lineSystem && this._lastMonitors) {
+                    this.vue.lineSystem.renderAllLines(this._lastMonitors, this.editMode);
+                }
+            }
+        });
+
         this.canvasLayer.onDragEnd(async (m) => {
             const newLat = parseFloat(m.lat.toFixed(6));
             const newLng = parseFloat(m.lng.toFixed(6));
@@ -72,6 +94,9 @@ export class CanvasRenderer extends BaseRenderer {
                     m.lng = origLng;
                     this.canvasLayer.spatialIndex.updateMarker(m);
                     this.canvasLayer.requestRedraw();
+                    if (this.vue?.lineSystem && this._lastMonitors) {
+                        this.vue.lineSystem.renderAllLines(this._lastMonitors, this.editMode);
+                    }
                 }
                 // 通知 Vue 层显示错误 toast
                 this.vue?.$root?.toastError?.(`坐标保存失败: ${err.message}`);

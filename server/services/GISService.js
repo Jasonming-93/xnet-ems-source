@@ -60,6 +60,24 @@ class GISService {
         // ── 写入坐标 ──────────────────────────────────────────────
         await GISRepository.updateCoordinates(monitorId, parsedLat, parsedLng);
 
+        // 同步更新关联的区域 MikroTik 根节点及库存资产坐标（如存在）
+        try {
+            await R.exec(
+                "UPDATE regional_mikrotik_roots SET latitude = ?, longitude = ?, updated_at = CURRENT_TIMESTAMP WHERE monitor_id = ?",
+                [parsedLat, parsedLng, monitorId]
+            );
+        } catch (_) {
+            // Optional table in minimal test DBs
+        }
+        try {
+            await R.exec(
+                "UPDATE inventory_assets SET latitude = ?, longitude = ?, updated_at = CURRENT_TIMESTAMP WHERE monitor_id = ?",
+                [parsedLat, parsedLng, monitorId]
+            );
+        } catch (_) {
+            // Optional table in minimal test DBs
+        }
+
         log.info("GISService", `updateCoords: monitor=${monitorId} lat=${parsedLat} lng=${parsedLng}`);
 
         return { lat: parsedLat, lng: parsedLng };

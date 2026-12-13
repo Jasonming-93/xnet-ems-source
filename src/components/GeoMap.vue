@@ -1,6 +1,6 @@
 <template>
   <div class="position-relative w-100">
-    <div id="leaflet-map" class="w-100" style="height: 500px;"></div>
+    <div id="leaflet-map" class="w-100" :class="{ 'xnet-map-edit-mode': editMode }" style="height: 500px;"></div>
     
     <!-- Radar Navigation Panel -->
     <div class="geomap-panel shadow" style="border-radius: 8px; overflow: hidden; background: #2b2b36; border: 1px solid rgba(255,255,255,0.1);">
@@ -146,8 +146,22 @@ export default {
       deep: false,
       handler(newList) {
         const fingerprint = (newList || [])
-          .map((m) => `${m.id}:${m.status}:${m.lat}:${m.lng}`)
-          .join('|');
+          .map((m) => [
+            m.id,
+            m.status,
+            m.lat,
+            m.lng,
+            m.role || "",
+            m.upstream?.dataId || "",
+            m.upstream?.powerId || "",
+            m.links?.data || "",
+            m.links?.power || "",
+            m.isMikrotikRoot ? 1 : 0,
+            m.mikrotikWinbox || "",
+            m.mikrotikWebfig || "",
+            m.lastSeen || "",
+          ].join(":"))
+          .join("|");
         if (fingerprint === this._lastMonitorFingerprint) {
           return;
         }
@@ -417,8 +431,10 @@ export default {
             // 直接更新 monitorList 中的坐标（单向数据流：DB→前端状态→渲染）
             this.$root.monitorList[idStr].lat = lat;
             this.$root.monitorList[idStr].lng = lng;
+            this.$root.monitorList[idStr].latitude = lat;
+            this.$root.monitorList[idStr].longitude = lng;
         }
-        // 触发地图重渲染（不重新 fitBounds，仅更新 marker 位置）
+        // 触发地图重渲染（不重新 fitBounds，仅更新 marker 位置与拓扑连线）
         this.updateMarkers(false);
     },
     _onPathUpdated({ monitorId, cablePath }) {
@@ -885,6 +901,12 @@ export default {
   background-color: #e8e8e8;
   display: block !important;
   visibility: visible !important;
+}
+
+#leaflet-map.xnet-map-edit-mode {
+  outline: 2px solid #009ef7;
+  outline-offset: -2px;
+  touch-action: none;
 }
 
 /* ════════════════════════════════════════

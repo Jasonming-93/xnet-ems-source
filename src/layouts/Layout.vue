@@ -46,12 +46,6 @@
                     </router-link>
                 </li>
                 <li v-if="$root.loggedIn" class="nav-item me-2">
-                    <router-link to="/topology" class="nav-link">
-                        <font-awesome-icon icon="map-marked-alt" />
-                        {{ $t('Map') }}
-                    </router-link>
-                </li>
-                <li v-if="$root.loggedIn" class="nav-item me-2">
                     <router-link to="/inventory" class="nav-link d-inline-flex align-items-center gap-1">
                         <font-awesome-icon icon="box" />
                         <span>{{ $t('Inventory') }}</span>

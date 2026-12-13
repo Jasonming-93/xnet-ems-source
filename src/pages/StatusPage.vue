@@ -742,6 +742,23 @@ export default {
          * 通过下方的 watch 节流驱动，避免每次心跳都触发全量重建。
          * 对外接口不变，GeoMap 仍消费 allMonitors。
          */
+        /**
+         * Lightweight revision key over $root.monitorList (mutated in-place by socket.js)
+         * so StatusPage map immediately reflects MikroTik roots, topology links, and coord updates.
+         * @returns {string}
+         */
+        monitorListRevision() {
+            const ml = this.$root.monitorList || {};
+            const keys = Object.keys(ml);
+            if (keys.length === 0) {
+                return "";
+            }
+            return keys.map((id) => {
+                const m = ml[id];
+                return `${id}:${m?.latitude ?? ""}:${m?.longitude ?? ""}:${m?.upstream_data_id ?? ""}:${m?.upstream_power_id ?? ""}:${m?.data_cable_type ?? ""}:${m?.power_cable_type ?? ""}:${m?.isMikrotikRoot ? 1 : 0}:${m?.mikrotikWinbox ?? ""}:${m?.mikrotikWebfig ?? ""}`;
+            }).join("|");
+        },
+
         logoURL() {
             if (!this.imgDataUrl) {
                 return "/icon.svg";
@@ -954,13 +971,15 @@ export default {
             deep: false,
             handler() { this._scheduleMonitorsRebuild(); },
         },
-        "$root.monitorList": {
-            deep: false,
-            handler() { this._scheduleMonitorsRebuild(); },
-        },
         "$root.publicGroupList": {
             deep: false,
             handler() { this._scheduleMonitorsRebuild(); },
+        },
+        "$root.monitorListLoaded"() {
+            this._scheduleMonitorsRebuild();
+        },
+        monitorListRevision() {
+            this._scheduleMonitorsRebuild();
         },
         /**
          * If connected to the socket and logged in, request private data of this statusPage
@@ -968,6 +987,7 @@ export default {
          * @returns {void}
          */
         "$root.loggedIn"(loggedIn) {
+            this._scheduleMonitorsRebuild();
             if (loggedIn) {
                 this.$root.getSocket().emit("getStatusPage", this.slug, (res) => {
                     if (res.ok) {
@@ -1025,6 +1045,9 @@ export default {
                 }
             }
 
+            // 合并拓扑地图：monitorList 到达后重建地图设备列表（包含 MikroTik 根节点与拓扑关系）
+            this._scheduleMonitorsRebuild();
+
             // Auto-add monitors to matching groups by tag when in edit mode
             if (this.editMode && count > 0) {
                 this.autoAddMonitorsByTags({ silent: true });
@@ -1069,15 +1092,28 @@ export default {
             window.removeEventListener("beforeunload", this._beforeUnloadHandler);
             this._beforeUnloadHandler = null;
         }
+        if (this._onWindowMapUpdated) {
+            window.removeEventListener("xnet:coords-updated", this._onWindowMapUpdated);
+            window.removeEventListener("xnet:path-updated", this._onWindowMapUpdated);
+            this._onWindowMapUpdated = null;
+        }
     },
     async mounted() {
         this.slug = this.overrideSlug || this.$route.params.slug;
 
+        // 管理员状态页地图合并：检测到登录 token 时静默连接 Socket，拉取完整拓扑/MikroTik 根节点与远程入口
+        if (this.hasToken && !this.$root.socket.initedSocketIO) {
+            this.$root.initSocketIO(true);
+        }
+
+        // 监听地图拖拽坐标/线缆路径保存事件，立即刷新 allMonitors 与拓扑连线
+        this._onWindowMapUpdated = () => {
+            this._rebuildMonitors();
+        };
+        window.addEventListener("xnet:coords-updated", this._onWindowMapUpdated);
+        window.addEventListener("xnet:path-updated", this._onWindowMapUpdated);
+
         // [P0] 首次进入时立即构建一次设备列表（无需等心跳）
-        // NOTE(P5): xnet:deviceSnapshot is reserved for future backend wiring.
-        // socket.js intentionally skips socket init on /status* pages, so
-        // getSocket() returns undefined here. Until backend emits the event,
-        // the legacy heartbeat pipeline below is the ONLY data path.
         this._rebuildMonitors();
 
         if (!this.slug) {
@@ -1141,6 +1177,7 @@ export default {
                 publicLastHeartbeatList: this.$root.publicLastHeartbeatList,
                 lastHeartbeatList:       this.$root.lastHeartbeatList,
                 uptimeList:              this.$root.uptimeList,
+                includeMikrotikRoots:    Boolean(this.$root.loggedIn),
                 // 坐标和连线决策唯一入口：View 层不做判断，全部委托 Resolver
                 coordsResolver: (id, rawLat, rawLng) => resolveCoords(id, rawLat, rawLng),
                 pathResolver:   (id, rawPath) => resolveLinePath(id, rawPath),

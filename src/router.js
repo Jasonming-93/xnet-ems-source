@@ -16,7 +16,6 @@ const InventoryCenter = () => import("./pages/InventoryCenter.vue");
 import ManageStatusPage from "./pages/ManageStatusPage.vue";
 import AddStatusPage from "./pages/AddStatusPage.vue";
 import NotFound from "./pages/NotFound.vue";
-import GeoMapPage from "./pages/GeoMapPage.vue";
 import DockerHosts from "./components/settings/Docker.vue";
 import ManageMaintenance from "./pages/ManageMaintenance.vue";
 import APIKeys from "./components/settings/APIKeys.vue";
@@ -181,7 +180,7 @@ const routes = [
     },
     {
         path: "/topology",
-        component: GeoMapPage,
+        redirect: "/status/xnet",
     },
     {
         path: "/status-page",

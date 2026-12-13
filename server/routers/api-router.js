@@ -695,6 +695,24 @@ router.post("/api/monitor/:id/coords", async (request, response) => {
             );
         }
 
+        // 同步更新关联的区域 MikroTik 根节点或库存资产坐标，避免重开弹窗/重启后坐标回漂
+        try {
+            await R.exec(
+                "UPDATE regional_mikrotik_roots SET latitude = ?, longitude = ?, updated_at = CURRENT_TIMESTAMP WHERE monitor_id = ?",
+                [lat, lng, monitorID]
+            );
+        } catch (_) {
+            // regional_mikrotik_roots table may not exist in older minimal test DBs
+        }
+        try {
+            await R.exec(
+                "UPDATE inventory_assets SET latitude = ?, longitude = ?, updated_at = CURRENT_TIMESTAMP WHERE monitor_id = ?",
+                [lat, lng, monitorID]
+            );
+        } catch (_) {
+            // inventory_assets table may not exist in older minimal test DBs
+        }
+
         // 【关键修复】清空页面缓存！状态页使用 apicache 缓存了 HTML（内含旧坐标数据的 window.preloadData）。
         // 如果不清缓存，用户立刻刷新页面时，拿到的还是 5 分钟内的旧 HTML 和旧坐标。
         apicache.clear();

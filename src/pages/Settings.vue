@@ -1,10 +1,6 @@
 <template>
     <div>
         <div v-if="$root.isMobile" class="shadow-box mb-3 mobile-quick-links">
-            <router-link to="/topology" class="nav-link mobile-quick-link">
-                <font-awesome-icon icon="map-marked-alt" fixed-width />
-                <span>{{ $t("Map") }}</span>
-            </router-link>
             <router-link to="/manage-status-page" class="nav-link mobile-quick-link">
                 <font-awesome-icon icon="stream" fixed-width />
                 <span>{{ $t("Status Pages") }}</span>
