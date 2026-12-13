@@ -4,13 +4,14 @@ const InventoryAssetService = require("../services/InventoryAssetService");
 const DiscoveryService = require("../services/DiscoveryService");
 const StatusPageService = require("../services/StatusPageService");
 const GISService = require("../services/GISService");
+const TestDataService = require("../services/TestDataService");
 const StatusPage = require("../model/status_page");
 
 /**
  * Inventory Socket Handler (Phase 2)
  * Read-only queries + create / bind / unbind / lifecycle mutations
  */
-function inventorySocketHandler(socket, server, io, { checkLogin }) {
+function inventorySocketHandler(socket, server, io, { checkLogin, startMonitor } = {}) {
 
     // ── READ ────────────────────────────────────────────────────────────────
     socket.on("listInventoryAssets", async (filters, callback) => {
@@ -375,6 +376,47 @@ function inventorySocketHandler(socket, server, io, { checkLogin }) {
             respond({ ok: true, data: info });
         } catch (e) {
             log.error("discovery", e);
+            respond({ ok: false, msg: e.message });
+        }
+    });
+
+    // ── ONE-CLICK TEST DATA GENERATE / CLEAR (TEST-DATA tag isolated) ───────
+    socket.on("generateTestData", async (callback) => {
+        const respond = typeof callback === "function" ? callback : () => {};
+        try {
+            checkLogin(socket);
+            const result = await TestDataService.generateTestData(socket.userID, { startMonitor });
+            if (typeof server.sendMonitorList === "function") {
+                await server.sendMonitorList(socket);
+            } else {
+                for (const mId of result.monitorIds) {
+                    await server.sendUpdateMonitorIntoList(socket, mId);
+                }
+            }
+            await StatusPage.sendStatusPageList(io, socket);
+            respond({ ok: true, data: result });
+        } catch (e) {
+            log.error("test-data", e);
+            respond({ ok: false, msg: e.message });
+        }
+    });
+
+    socket.on("clearTestData", async (callback) => {
+        const respond = typeof callback === "function" ? callback : () => {};
+        try {
+            checkLogin(socket);
+            const result = await TestDataService.clearTestData(socket.userID);
+            if (typeof server.sendMonitorList === "function") {
+                await server.sendMonitorList(socket);
+            } else {
+                for (const mId of result.deletedMonitorIds) {
+                    await server.sendDeleteMonitorFromList(socket, mId);
+                }
+            }
+            await StatusPage.sendStatusPageList(io, socket);
+            respond({ ok: true, data: result });
+        } catch (e) {
+            log.error("test-data", e);
             respond({ ok: false, msg: e.message });
         }
     });

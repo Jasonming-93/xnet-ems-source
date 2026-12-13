@@ -789,7 +789,7 @@ let needSetup = false;
         assetSocketHandler(socket, { checkLogin, server });
 
         // ─── Inventory 资产管理 (Phase 1只读接口) ───
-        inventorySocketHandler(socket, server, io, { checkLogin });
+        inventorySocketHandler(socket, server, io, { checkLogin, startMonitor });
 
         // ─── Heartbeat 心跳查询与统计清空（已解耦至独立 Handler）───
         heartbeatSocketHandler(socket, { checkLogin, server, restartMonitor });

@@ -29,6 +29,26 @@
                 <button type="button" class="btn btn-outline-primary btn-sm" @click="showCsvImport = true">
                     <font-awesome-icon icon="upload" /> {{ $t('inv_csv_import_btn') }}
                 </button>
+                <button
+                    id="btn-generate-test-data"
+                    type="button"
+                    class="btn btn-outline-info btn-sm"
+                    :disabled="generatingTestData || clearingTestData"
+                    @click="generateTestData"
+                >
+                    <font-awesome-icon :icon="generatingTestData ? 'spinner' : 'plus-circle'" :spin="generatingTestData" />
+                    {{ $t('inv_test_data_generate_btn') }}
+                </button>
+                <button
+                    id="btn-clear-test-data"
+                    type="button"
+                    class="btn btn-outline-danger btn-sm"
+                    :disabled="generatingTestData || clearingTestData"
+                    @click="clearTestData"
+                >
+                    <font-awesome-icon :icon="clearingTestData ? 'spinner' : 'trash'" :spin="clearingTestData" />
+                    {{ $t('inv_test_data_clear_btn') }}
+                </button>
                 <button type="button" class="btn btn-primary btn-sm" @click="openQuickAdd">
                     <font-awesome-icon icon="plus" /> {{ $t('Register Device') }}
                 </button>
@@ -486,6 +506,8 @@ export default {
                 macChanged: 0,
             },
             adding: false,
+            generatingTestData: false,
+            clearingTestData: false,
             lastAddedName: null,
             justDeployedId: null,
             quickAddDeletedPrefix: false,
@@ -702,6 +724,56 @@ export default {
             if (reloadInventory) {
                 this.loadAssets();
             }
+        },
+
+        // ── One-Click Test Data Generate / Clear ──────────────────────────────
+        generateTestData() {
+            if (this.generatingTestData || this.clearingTestData) {return;}
+            this.generatingTestData = true;
+            this.$root.getSocket().emit("generateTestData", (res) => {
+                this.generatingTestData = false;
+                if (res && res.ok) {
+                    const d = res.data || {};
+                    this.loadGroupsAndTags();
+                    this.loadAssets();
+                    if (this.$root.toastSuccess) {
+                        this.$root.toastSuccess(
+                            this.$t("inv_test_data_generate_ok", {
+                                created: d.createdAssets ?? 0,
+                                deployed: d.deployedMonitors ?? 0,
+                                skipped: d.skippedCount ?? 0,
+                            })
+                        );
+                    }
+                } else {
+                    this.$root.toastError((res && res.msg) || "Failed to generate test data");
+                }
+            });
+        },
+        clearTestData() {
+            if (this.generatingTestData || this.clearingTestData) {return;}
+            if (!confirm(this.$t("inv_test_data_clear_confirm"))) {
+                return;
+            }
+            this.clearingTestData = true;
+            this.$root.getSocket().emit("clearTestData", (res) => {
+                this.clearingTestData = false;
+                if (res && res.ok) {
+                    const d = res.data || {};
+                    this.loadGroupsAndTags();
+                    this.loadAssets();
+                    if (this.$root.toastSuccess) {
+                        this.$root.toastSuccess(
+                            this.$t("inv_test_data_clear_ok", {
+                                assets: d.deletedAssets ?? 0,
+                                monitors: d.deletedMonitors ?? 0,
+                            })
+                        );
+                    }
+                } else {
+                    this.$root.toastError((res && res.msg) || "Failed to clear test data");
+                }
+            });
         },
 
         // ── Quick Register ────────────────────────────────────────────────────
