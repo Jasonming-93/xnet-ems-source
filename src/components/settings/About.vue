@@ -13,25 +13,18 @@
 
 
 
-            <div class="mt-1">
-                <div class="form-check">
-                    <label>
-                        <input v-model="settings.checkUpdate" type="checkbox" @change="saveSettings()" />
-                        {{ $t("Show update if available") }}
-                    </label>
+            <div class="mt-3 text-center">
+                <div class="fw-semibold mb-1">
+                    X-NET EMS v{{ $root.info.version }}
                 </div>
-
-                <div class="form-check">
-                    <label>
-                        <input
-                            v-model="settings.checkBeta"
-                            type="checkbox"
-                            :disabled="!settings.checkUpdate"
-                            @change="saveSettings()"
-                        />
-                        {{ $t("Also check beta release") }}
-                    </label>
-                </div>
+                <a
+                    href="https://github.com/Jasonming-93/xnet-ems-source"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    class="btn btn-outline-primary btn-sm"
+                >
+                    {{ $t("xnet_ems_repo_label") }}
+                </a>
             </div>
             <div class="mt-5">
                 <p>

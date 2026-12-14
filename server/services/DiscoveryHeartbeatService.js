@@ -40,16 +40,117 @@ const Monitor = require("../model/monitor");
 const { UptimeCalculator } = require("../uptime-calculator");
 const { Prometheus } = require("../prometheus");
 const { UptimeKumaServer } = require("../uptime-kuma-server");
+const { Settings } = require("../settings");
 
 dayjs.extend(utc);
 
-const STALE_THRESHOLD_SECONDS = 660; // 11 minutes (2x 5m report interval + 1m grace)
+const STALE_THRESHOLD_SECONDS = 660; // Default 11 minutes for regions on 2m-5m reporting
 const STALE_THRESHOLD_MS = STALE_THRESHOLD_SECONDS * 1000;
-const WATCHDOG_INTERVAL_MS = 60 * 1000; // Sweep every 60 seconds
+const SETTING_KEY_DEFAULT_SECONDS = "xnetStaleDefaultSeconds";
+const SETTING_KEY_REGION_OVERRIDES = "xnetStaleRegionOverrides";
+const MIN_STALE_THRESHOLD_SECONDS = 30;
+const MAX_STALE_THRESHOLD_SECONDS = 86400;
+const DEFAULT_REGION_STALE_OVERRIDES = Object.freeze({
+    Brookside: 90, // Brookside MikroTik reports every 30s -> 90s default threshold
+});
+const REGION_STALE_THRESHOLDS_SECONDS = Object.freeze({
+    brookside: 90,
+});
+const WATCHDOG_INTERVAL_MS = 15 * 1000; // Sweep every 15s (<= 30s) so 90s stale regions trigger promptly
 const PPPOE_DEVICE_TYPE = "pppoe_customer";
 
 let _watchdogTimer = null;
 let _sweepInFlight = false;
+
+function normalizeRegionKey(region) {
+    if (region === null || region === undefined) return "";
+    const trimmed = String(region).trim().toLowerCase();
+    return (!trimmed || trimmed === "default") ? "" : trimmed;
+}
+
+function sanitizeThresholdSeconds(value, fallback = STALE_THRESHOLD_SECONDS) {
+    const num = Math.round(Number(value));
+    if (!Number.isFinite(num) || num < MIN_STALE_THRESHOLD_SECONDS) {
+        return fallback;
+    }
+    return Math.min(MAX_STALE_THRESHOLD_SECONDS, num);
+}
+
+function sanitizeRegionOverrides(raw) {
+    if (raw === null || raw === undefined) {
+        return { ...DEFAULT_REGION_STALE_OVERRIDES };
+    }
+    let obj = raw;
+    if (typeof raw === "string") {
+        try {
+            obj = JSON.parse(raw);
+        } catch {
+            return { ...DEFAULT_REGION_STALE_OVERRIDES };
+        }
+    }
+    if (!obj || typeof obj !== "object" || Array.isArray(obj)) {
+        return { ...DEFAULT_REGION_STALE_OVERRIDES };
+    }
+    const clean = {};
+    for (const [k, v] of Object.entries(obj)) {
+        const name = String(k || "").trim();
+        if (!name || name.toLowerCase() === "default") continue;
+        const sec = Math.round(Number(v));
+        if (Number.isFinite(sec) && sec >= MIN_STALE_THRESHOLD_SECONDS && sec <= MAX_STALE_THRESHOLD_SECONDS) {
+            clean[name] = sec;
+        }
+    }
+    return clean;
+}
+
+function buildConfigFromRaw(rawDefault, rawOverrides) {
+    const defaultSeconds = (rawDefault === null || rawDefault === undefined || rawDefault === "")
+        ? STALE_THRESHOLD_SECONDS
+        : sanitizeThresholdSeconds(rawDefault, STALE_THRESHOLD_SECONDS);
+    const regionOverrides = sanitizeRegionOverrides(rawOverrides);
+    const overridesLower = {};
+    for (const [k, v] of Object.entries(regionOverrides)) {
+        overridesLower[k.toLowerCase()] = v;
+    }
+    return {
+        defaultSeconds,
+        regionOverrides,
+        overridesLower,
+    };
+}
+
+function resolveAssetRegion(asset, cfg = null) {
+    const parsedCfg = cfg || safeParseJson(asset?.custom_json, {});
+    const candidates = [
+        asset?.warehouse_location,
+        parsedCfg?.region,
+        parsedCfg?.discovery_region,
+    ];
+    for (const c of candidates) {
+        if (c !== null && c !== undefined) {
+            const trimmed = String(c).trim();
+            if (trimmed && trimmed.toLowerCase() !== "default") {
+                return trimmed;
+            }
+        }
+    }
+    return "";
+}
+
+function resolveStaleThresholdSecondsFromConfig(region, config = null) {
+    const effective = config || buildConfigFromRaw(null, null);
+    const key = normalizeRegionKey(region);
+    if (key && effective.overridesLower && Object.prototype.hasOwnProperty.call(effective.overridesLower, key)) {
+        return effective.overridesLower[key];
+    }
+    return effective.defaultSeconds;
+}
+
+function hasCustomRegionOverrideInConfig(region, config = null) {
+    const effective = config || buildConfigFromRaw(null, null);
+    const key = normalizeRegionKey(region);
+    return Boolean(key && effective.overridesLower && Object.prototype.hasOwnProperty.call(effective.overridesLower, key));
+}
 
 function safeParseJson(raw, fallback = {}) {
     if (!raw) return fallback;
@@ -97,6 +198,33 @@ function parseUtcTimestampMs(value) {
 }
 
 class DiscoveryHeartbeatService {
+    /**
+     * Load live X-NET stale threshold configuration from Uptime Kuma native Settings.
+     * Falls back to defaultSeconds=660 and regionOverrides={ Brookside: 90 } when unset.
+     * Takes effect immediately on save with no restart required.
+     *
+     * @returns {Promise<{ defaultSeconds: number, regionOverrides: Record<string, number>, overridesLower: Record<string, number> }>}
+     */
+    static async getStaleThresholdConfig() {
+        try {
+            const [rawDefault, rawOverrides] = await Promise.all([
+                Settings.get(SETTING_KEY_DEFAULT_SECONDS),
+                Settings.get(SETTING_KEY_REGION_OVERRIDES),
+            ]);
+            return buildConfigFromRaw(rawDefault, rawOverrides);
+        } catch {
+            return buildConfigFromRaw(null, null);
+        }
+    }
+
+    static async getRegionStaleThresholdSeconds(region, config = null) {
+        const effective = config || await DiscoveryHeartbeatService.getStaleThresholdConfig();
+        return resolveStaleThresholdSecondsFromConfig(region, effective);
+    }
+
+    static async getRegionStaleThresholdMs(region, config = null) {
+        return (await DiscoveryHeartbeatService.getRegionStaleThresholdSeconds(region, config)) * 1000;
+    }
     /**
      * Record a passive UP or DOWN heartbeat for a push-driven monitor, invoking
      * Uptime Kuma's exact UptimeCalculator, importance detection, normal
@@ -225,22 +353,39 @@ class DiscoveryHeartbeatService {
             return { monitorBean: null, converted: false };
         }
 
+        let regionName = options.region || "";
+        if (!regionName && options.asset) {
+            regionName = resolveAssetRegion(options.asset);
+        }
+        if (!regionName && options.assetId) {
+            try {
+                const assetMeta = await R.getRow(
+                    "SELECT warehouse_location, custom_json FROM inventory_assets WHERE id = ?",
+                    [options.assetId]
+                );
+                if (assetMeta) {
+                    regionName = resolveAssetRegion(assetMeta);
+                }
+            } catch { /* ignore */ }
+        }
+        const staleConfig = options.staleConfig || await DiscoveryHeartbeatService.getStaleThresholdConfig();
+        const targetIntervalSeconds = resolveStaleThresholdSecondsFromConfig(regionName, staleConfig);
+
         let converted = false;
-        let updatedInterval = false;
 
         if (monitorBean.type === "ping") {
             monitorBean.type = "push";
             if (!monitorBean.push_token) {
                 monitorBean.push_token = crypto.randomBytes(10).toString("hex");
             }
-            monitorBean.interval = STALE_THRESHOLD_SECONDS;
-            monitorBean.retryInterval = STALE_THRESHOLD_SECONDS;
+            monitorBean.interval = targetIntervalSeconds;
+            monitorBean.retryInterval = targetIntervalSeconds;
             monitorBean.maxretries = 0;
             await R.store(monitorBean);
             converted = true;
             log.info(
                 "discovery-hb",
-                `Converted discovery-driven ONU monitor #${monitorBean.id} ('${monitorBean.name}') from ping -> push (interval=${STALE_THRESHOLD_SECONDS}s)`
+                `Converted discovery-driven ONU monitor #${monitorBean.id} ('${monitorBean.name}') from ping -> push (region=${regionName || "default"}, interval=${targetIntervalSeconds}s)`
             );
 
             // Sync custom_json.monitor_type metadata on linked inventory asset if known
@@ -261,14 +406,11 @@ class DiscoveryHeartbeatService {
                     log.debug("discovery-hb", `Asset monitor_type metadata sync skipped: ${metaErr.message}`);
                 }
             }
-        } else if (monitorBean.type === "push" && Number(monitorBean.interval) < STALE_THRESHOLD_SECONDS) {
-            monitorBean.interval = STALE_THRESHOLD_SECONDS;
-            monitorBean.retryInterval = STALE_THRESHOLD_SECONDS;
-            await R.store(monitorBean);
-            updatedInterval = true;
         }
+        // Note: if monitorBean.type === "push" already, NEVER overwrite monitorBean.interval here —
+        // respect user edits made on the Edit Monitor page.
 
-        if (converted || updatedInterval) {
+        if (converted) {
             const server = options.server ?? UptimeKumaServer.instance ?? null;
             const io = options.io ?? server?.io ?? null;
             if (server && server.monitorList) {
@@ -311,12 +453,18 @@ class DiscoveryHeartbeatService {
             return { updated: false, converted: false, monitorId: null };
         }
 
+        const resolvedRegion = (info?.region && info.region !== "default")
+            ? info.region
+            : resolveAssetRegion(asset);
+
         const { monitorBean, converted } = await DiscoveryHeartbeatService.ensureMonitorPushDriven(
             asset.current_monitor_id,
             {
                 io: options.io,
                 server: options.server,
                 assetId: asset.id,
+                asset,
+                region: resolvedRegion,
             }
         );
 
@@ -356,7 +504,7 @@ class DiscoveryHeartbeatService {
      */
     static async backfillDiscoveryDrivenMonitors() {
         const rows = await R.getAll(
-            `SELECT ia.id AS asset_id, ia.device_type, ia.tags_json, ia.custom_json,
+            `SELECT ia.id AS asset_id, ia.device_type, ia.warehouse_location, ia.tags_json, ia.custom_json,
                     m.id AS monitor_id, m.type AS monitor_type, m.interval AS monitor_interval
              FROM inventory_assets ia
              JOIN monitor m ON m.id = ia.current_monitor_id
@@ -366,8 +514,10 @@ class DiscoveryHeartbeatService {
              ORDER BY m.id ASC`
         );
 
+        const staleConfig = await DiscoveryHeartbeatService.getStaleThresholdConfig();
         let converted = 0;
         let alignedPppoe = 0;
+        let alignedIntervals = 0;
 
         for (const row of rows) {
             const cfg = safeParseJson(row.custom_json, {});
@@ -375,11 +525,18 @@ class DiscoveryHeartbeatService {
                 continue;
             }
 
+            const region = resolveAssetRegion(row, cfg);
+            const targetInterval = resolveStaleThresholdSecondsFromConfig(region, staleConfig);
+            const hasOverride = hasCustomRegionOverrideInConfig(region, staleConfig);
+            const currentInterval = Number(row.monitor_interval);
+
             if (row.device_type === PPPOE_DEVICE_TYPE) {
-                if (row.monitor_type === "push" && Number(row.monitor_interval) < STALE_THRESHOLD_SECONDS) {
+                // Only migrate legacy default (660s) for regions with an explicit override (e.g. Brookside -> 90s);
+                // never overwrite user-customized intervals or lower non-override regions.
+                if (row.monitor_type === "push" && hasOverride && currentInterval === STALE_THRESHOLD_SECONDS && targetInterval !== currentInterval) {
                     await R.exec(
                         "UPDATE monitor SET interval = ?, retry_interval = ? WHERE id = ?",
-                        [STALE_THRESHOLD_SECONDS, STALE_THRESHOLD_SECONDS, row.monitor_id]
+                        [targetInterval, targetInterval, row.monitor_id]
                     );
                     alignedPppoe++;
                 }
@@ -390,23 +547,39 @@ class DiscoveryHeartbeatService {
             if (row.monitor_type === "ping" && (cfg.last_seen_at || cfg.discovery_region)) {
                 const res = await DiscoveryHeartbeatService.ensureMonitorPushDriven(row.monitor_id, {
                     assetId: row.asset_id,
+                    asset: row,
+                    region,
+                    staleConfig,
                     startPushTimer: false, // server.js calls startMonitors() right after startup backfill
                 });
                 if (res.converted) {
                     converted++;
                 }
+            } else if (
+                row.monitor_type === "push" &&
+                hasOverride &&
+                currentInterval === STALE_THRESHOLD_SECONDS &&
+                targetInterval !== currentInterval
+            ) {
+                // Migrate legacy 660s Brookside push monitors to the configured regional default (e.g. 90s)
+                // without touching other regions or user-customized intervals.
+                await R.exec(
+                    "UPDATE monitor SET interval = ?, retry_interval = ? WHERE id = ?",
+                    [targetInterval, targetInterval, row.monitor_id]
+                );
+                alignedIntervals++;
             }
         }
 
-        if (converted > 0 || alignedPppoe > 0) {
+        if (converted > 0 || alignedPppoe > 0 || alignedIntervals > 0) {
             apicache.clear();
             log.info(
                 "discovery-hb",
-                `Startup backfill completed: converted=${converted} ONU ping->push, alignedPppoe=${alignedPppoe}`
+                `Startup backfill completed: converted=${converted} ONU ping->push, alignedPppoe=${alignedPppoe}, alignedIntervals=${alignedIntervals}`
             );
         }
 
-        return { scanned: rows.length, converted, alignedPppoe };
+        return { scanned: rows.length, converted, alignedPppoe, alignedIntervals };
     }
 
     /**
@@ -427,14 +600,15 @@ class DiscoveryHeartbeatService {
         const nowDayjs = options.now ? dayjs.utc(options.now) : dayjs.utc();
         const nowMs = nowDayjs.valueOf();
         const nowStr = R.isoDateTime(nowDayjs);
-        const thresholdMs = Number(options.staleThresholdMs) > 0
+        const explicitThresholdMs = Number(options.staleThresholdMs) > 0
             ? Number(options.staleThresholdMs)
-            : STALE_THRESHOLD_MS;
-        const thresholdMins = Math.round(thresholdMs / 60000);
+            : null;
+
+        const staleConfig = await DiscoveryHeartbeatService.getStaleThresholdConfig();
 
         const rows = await R.getAll(
-            `SELECT ia.id AS asset_id, ia.device_type, ia.tags_json, ia.custom_json,
-                    m.id AS monitor_id, m.type AS monitor_type, m.active AS monitor_active
+            `SELECT ia.id AS asset_id, ia.device_type, ia.warehouse_location, ia.tags_json, ia.custom_json,
+                    m.id AS monitor_id, m.type AS monitor_type, m.active AS monitor_active, m.interval AS monitor_interval
              FROM inventory_assets ia
              JOIN monitor m ON m.id = ia.current_monitor_id
              WHERE ia.lifecycle_state = 'deployed'
@@ -467,9 +641,19 @@ class DiscoveryHeartbeatService {
                 continue;
             }
 
+            const region = resolveAssetRegion(row, cfg);
+            const monitorIntervalSec = Number(row.monitor_interval);
+            // Sweep threshold respects the monitor's own configured interval first; falls back to regional setting.
+            const rowThresholdMs = explicitThresholdMs ?? (
+                Number.isFinite(monitorIntervalSec) && monitorIntervalSec > 0
+                    ? monitorIntervalSec * 1000
+                    : resolveStaleThresholdSecondsFromConfig(region, staleConfig) * 1000
+            );
+            const rowThresholdSeconds = Math.round(rowThresholdMs / 1000);
+
             checked++;
             const ageMs = nowMs - lastSeenMs;
-            if (ageMs <= thresholdMs) {
+            if (ageMs <= rowThresholdMs) {
                 continue;
             }
 
@@ -498,13 +682,16 @@ class DiscoveryHeartbeatService {
 
             const prevBeat = await Monitor.getPreviousHeartbeat(monitorBean.id);
             if (prevBeat && prevBeat.status === DOWN) {
-                // Already DOWN; avoid spamming redundant DOWN beats on every 60s sweep
+                // Already DOWN; avoid spamming redundant DOWN beats on every sweep
                 continue;
             }
 
+            const staleSeconds = Math.floor(ageMs / 1000);
             const staleMinutes = Math.floor(ageMs / 60000);
             const label = isPppoe ? "PPPoE" : "ONU";
-            const msg = `${label} Offline: no discovery report for ${staleMinutes}m (> ${thresholdMins}m, last seen ${cfg.last_seen_at})`;
+            const msg = rowThresholdSeconds < 120
+                ? `${label} Offline: no discovery report for ${staleSeconds}s (> ${rowThresholdSeconds}s, last seen ${cfg.last_seen_at})`
+                : `${label} Offline: no discovery report for ${staleMinutes}m (> ${Math.round(rowThresholdSeconds / 60)}m, last seen ${cfg.last_seen_at})`;
 
             const hbRes = await DiscoveryHeartbeatService.recordPushHeartbeat(monitorBean, false, msg, {
                 io: options.io,
@@ -569,7 +756,15 @@ class DiscoveryHeartbeatService {
 
 DiscoveryHeartbeatService.STALE_THRESHOLD_SECONDS = STALE_THRESHOLD_SECONDS;
 DiscoveryHeartbeatService.STALE_THRESHOLD_MS = STALE_THRESHOLD_MS;
+DiscoveryHeartbeatService.SETTING_KEY_DEFAULT_SECONDS = SETTING_KEY_DEFAULT_SECONDS;
+DiscoveryHeartbeatService.SETTING_KEY_REGION_OVERRIDES = SETTING_KEY_REGION_OVERRIDES;
+DiscoveryHeartbeatService.DEFAULT_REGION_STALE_OVERRIDES = DEFAULT_REGION_STALE_OVERRIDES;
+DiscoveryHeartbeatService.REGION_STALE_THRESHOLDS_SECONDS = REGION_STALE_THRESHOLDS_SECONDS;
 DiscoveryHeartbeatService.WATCHDOG_INTERVAL_MS = WATCHDOG_INTERVAL_MS;
+DiscoveryHeartbeatService.sanitizeThresholdSeconds = sanitizeThresholdSeconds;
+DiscoveryHeartbeatService.sanitizeRegionOverrides = sanitizeRegionOverrides;
+DiscoveryHeartbeatService.resolveStaleThresholdSecondsFromConfig = resolveStaleThresholdSecondsFromConfig;
+DiscoveryHeartbeatService.resolveAssetRegion = resolveAssetRegion;
 DiscoveryHeartbeatService.parseUtcTimestampMs = parseUtcTimestampMs;
 
 module.exports = DiscoveryHeartbeatService;

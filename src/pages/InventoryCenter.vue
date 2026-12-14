@@ -688,6 +688,8 @@ import {
     getAssetSortPriority,
     formatRelativeReportTime,
     computeStaleRegionsFromAssets,
+    parseReportTimestampMs,
+    getRegionStaleThresholdMs,
 } from "../utils/monitoringHelpers.js";
 
 export default {
@@ -1300,6 +1302,15 @@ export default {
             if (!ts) {return "";}
             return String(ts).replace("T", " ").replace(/\.\d+Z$/, "");
         },
+        getAssetStaleThresholdMs(asset) {
+            // Respect deployed push monitor's own interval first; fall back to dynamic regional setting
+            const mon = asset?.current_monitor_id ? this.$root.monitorList?.[asset.current_monitor_id] : null;
+            if (mon && mon.type === "push" && Number(mon.interval) > 0) {
+                return Number(mon.interval) * 1000;
+            }
+            const staleConfig = this.$root.xnetMonitoringOverview?.staleConfig || null;
+            return getRegionStaleThresholdMs(this.getAssetRegion(asset), staleConfig);
+        },
         getDiscoveryLastSeenMeta(asset) {
             const cfg = this._parseConfig(asset);
             const hb = asset.current_monitor_id ? this.$root.lastHeartbeatList?.[asset.current_monitor_id] : null;
@@ -1308,7 +1319,8 @@ export default {
                 return null;
             }
             const isZh = String(this.$root.language || "zh-CN").toLowerCase().startsWith("zh");
-            const formatted = formatRelativeReportTime(rawTs, { isZh });
+            const thresholdMs = this.getAssetStaleThresholdMs(asset);
+            const formatted = formatRelativeReportTime(rawTs, { isZh, thresholdMs });
             if (!formatted) {
                 return null;
             }
@@ -1331,7 +1343,20 @@ export default {
             this.filterGroup = found || { id: null, name: String(regionName).trim() };
         },
         isDiscoveryOnline(asset) {
-            return Boolean(this._parseConfig(asset).discovery_online);
+            const cfg = this._parseConfig(asset);
+            if (!cfg.discovery_online) {
+                return false;
+            }
+            if (cfg.last_seen_at) {
+                const lastSeenMs = parseReportTimestampMs(cfg.last_seen_at);
+                if (lastSeenMs != null) {
+                    const thresholdMs = this.getAssetStaleThresholdMs(asset);
+                    if (Date.now() - lastSeenMs > thresholdMs) {
+                        return false;
+                    }
+                }
+            }
+            return true;
         },
 
         // ── Status Dots ───────────────────────────────────────────────────────

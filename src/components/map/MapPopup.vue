@@ -245,8 +245,15 @@ export default {
         },
         lastSeenDisplay() {
             const lang = String(this.$root?.language || this.$i18n?.locale || "zh-CN").toLowerCase();
+            const fullMon = this.monitor?.id ? this.$root?.monitorList?.[this.monitor.id] : null;
+            const thresholdMs = (fullMon && fullMon.type === "push" && Number(fullMon.interval) > 0)
+                ? Number(fullMon.interval) * 1000
+                : null;
             return formatPopupLastSeen(this.monitor?.lastSeen, {
                 status: this.monitor?.status,
+                region: this.monitor?.district || this.monitor?.mikrotikRegion || null,
+                thresholdMs,
+                staleConfig: this.$root?.xnetMonitoringOverview?.staleConfig || null,
                 isZh: lang.startsWith("zh"),
             });
         },

@@ -62,11 +62,11 @@ export function formatPopupCoords(lat, lng, digits = 5) {
  * @param {number} [opts.nowMs]
  * @returns {{ relative: string, raw: string, isAlert: boolean } | null}
  */
-export function formatPopupLastSeen(lastSeen, { status = null, isZh = true, nowMs = Date.now() } = {}) {
+export function formatPopupLastSeen(lastSeen, { status = null, region = null, thresholdMs = null, staleConfig = null, isZh = true, nowMs = Date.now() } = {}) {
     if (!lastSeen) {
         return null;
     }
-    const rel = formatRelativeReportTime(lastSeen, { nowMs, isZh });
+    const rel = formatRelativeReportTime(lastSeen, { nowMs, thresholdMs, region, staleConfig, isZh });
     if (!rel) {
         return null;
     }

@@ -12,6 +12,8 @@ const { sendInfo } = require("../client");
 const { Settings } = require("../settings");
 const { resetChrome } = require("../monitor-types/real-browser-monitor-type");
 const StatusPage = require("../model/status_page");
+const DiscoveryHeartbeatService = require("../services/DiscoveryHeartbeatService");
+const MonitoringOverviewService = require("../services/MonitoringOverviewService");
 
 /**
  * @param {import("socket.io").Socket} socket
@@ -25,6 +27,12 @@ function settingsSocketHandler(socket, { checkLogin, server, getSettings, setSet
             const data = await getSettings("general");
             if (!data.serverTimezone) {
                 data.serverTimezone = await server.getTimezone();
+            }
+            if (data[DiscoveryHeartbeatService.SETTING_KEY_DEFAULT_SECONDS] === undefined) {
+                data[DiscoveryHeartbeatService.SETTING_KEY_DEFAULT_SECONDS] = DiscoveryHeartbeatService.STALE_THRESHOLD_SECONDS;
+            }
+            if (data[DiscoveryHeartbeatService.SETTING_KEY_REGION_OVERRIDES] === undefined) {
+                data[DiscoveryHeartbeatService.SETTING_KEY_REGION_OVERRIDES] = { ...DiscoveryHeartbeatService.DEFAULT_REGION_STALE_OVERRIDES };
             }
             callback({ ok: true, data });
         } catch (e) {
@@ -51,8 +59,28 @@ function settingsSocketHandler(socket, { checkLogin, server, getSettings, setSet
             const previousChromeExecutable = await Settings.get("chromeExecutable");
             const previousNSCDStatus = await Settings.get("nscd");
 
+            // Sanitize X-NET stale threshold settings before persisting
+            if (data[DiscoveryHeartbeatService.SETTING_KEY_DEFAULT_SECONDS] !== undefined) {
+                data[DiscoveryHeartbeatService.SETTING_KEY_DEFAULT_SECONDS] = DiscoveryHeartbeatService.sanitizeThresholdSeconds(
+                    data[DiscoveryHeartbeatService.SETTING_KEY_DEFAULT_SECONDS]
+                );
+            }
+            if (data[DiscoveryHeartbeatService.SETTING_KEY_REGION_OVERRIDES] !== undefined) {
+                data[DiscoveryHeartbeatService.SETTING_KEY_REGION_OVERRIDES] = DiscoveryHeartbeatService.sanitizeRegionOverrides(
+                    data[DiscoveryHeartbeatService.SETTING_KEY_REGION_OVERRIDES]
+                );
+            }
+
             await setSettings("general", data);
             server.entryPage = data.entryPage;
+
+            // Broadcast refreshed overview (including updated staleConfig) immediately — no restart needed
+            try {
+                if (server.io && socket.userID) {
+                    const overview = await MonitoringOverviewService.getOverview();
+                    server.io.to(socket.userID).emit("xnetMonitoringOverview", overview);
+                }
+            } catch { /* non-blocking */ }
 
             if (data.serverTimezone) {
                 await server.setTimezone(data.serverTimezone);

@@ -23,13 +23,14 @@
             </router-link>
 
             <a
-                v-if="hasNewVersion"
+                v-if="$root.info.version"
                 target="_blank"
-                href="https://github.com/louislam/uptime-kuma/releases"
-                class="btn btn-primary me-3"
+                rel="noopener noreferrer"
+                href="https://github.com/Jasonming-93/xnet-ems-source"
+                class="btn btn-outline-secondary btn-sm me-3 d-none d-lg-inline-flex align-items-center"
+                :title="$t('xnet_ems_repo_label')"
             >
-                <font-awesome-icon icon="arrow-alt-circle-up" />
-                {{ $t("New Update") }}
+                X-NET EMS v{{ $root.info.version }}
             </a>
 
             <ul class="nav nav-pills">

@@ -1773,5 +1773,14 @@
     "topo_upstream_region_filter": "上游区域筛选",
     "topo_upstream_search_label": "搜 IP 尾号 / 设备名",
     "topo_upstream_search_placeholder": "输入 IP 尾号（如 .41 / 10.3）或 MikroTik 名称",
-    "topo_group_mikrotik_roots": "区域 MikroTik 根节点"
+    "topo_group_mikrotik_roots": "区域 MikroTik 根节点",
+    "xnet_stale_settings_title": "X-NET ONU 下线判定设置",
+    "xnet_stale_settings_desc": "配置自动发现 ONU/PPPoE 监控的下线判定阈值，保存后立即生效（无需重启）。区域覆盖作为新部署监控的默认心跳间隔，同时尊重用户在单个监控编辑页手动修改的心跳间隔。",
+    "xnet_stale_default_seconds_label": "默认下线判定阈值（秒）",
+    "xnet_stale_default_seconds_help": "未单独配置区域覆盖时使用的默认阈值（默认 660 秒 / 11 分钟）。",
+    "xnet_stale_region_overrides_label": "按区域覆盖阈值",
+    "xnet_stale_region_placeholder": "区域名（如 Brookside）",
+    "xnet_stale_unit_sec": "秒",
+    "xnet_stale_add_region_btn": "新增区域覆盖",
+    "xnet_ems_repo_label": "X-NET EMS 代码仓库 (GitHub)"
 }

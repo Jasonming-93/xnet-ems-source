@@ -1772,5 +1772,14 @@
     "topo_upstream_region_filter": "Filter Upstream by Region",
     "topo_upstream_search_label": "Search IP Suffix / Name",
     "topo_upstream_search_placeholder": "Type IP suffix (e.g. .41 / 10.3) or MikroTik name",
-    "topo_group_mikrotik_roots": "Regional MikroTik Roots"
+    "topo_group_mikrotik_roots": "Regional MikroTik Roots",
+    "xnet_stale_settings_title": "X-NET ONU Offline Threshold",
+    "xnet_stale_settings_desc": "Configure default offline thresholds for discovery-driven ONU/PPPoE monitors. Applies immediately after saving without restart. Regional overrides set the default heartbeat interval for newly deployed monitors while preserving any custom interval edited per monitor.",
+    "xnet_stale_default_seconds_label": "Default Offline Threshold (seconds)",
+    "xnet_stale_default_seconds_help": "Used for regions without a specific override (default: 660s / 11 minutes).",
+    "xnet_stale_region_overrides_label": "Per-Region Overrides",
+    "xnet_stale_region_placeholder": "Region name (e.g. Brookside)",
+    "xnet_stale_unit_sec": "sec",
+    "xnet_stale_add_region_btn": "Add Region Override",
+    "xnet_ems_repo_label": "X-NET EMS Repository (GitHub)"
 }

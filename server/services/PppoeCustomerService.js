@@ -441,6 +441,7 @@ class PppoeCustomerService {
             const effectiveUrl = effectiveIp ? `http://${effectiveIp}` : "https://";
 
             if (!monitorBean) {
+                const regionInterval = await DiscoveryHeartbeatService.getRegionStaleThresholdSeconds(region);
                 monitorBean = R.dispense("monitor");
                 monitorBean.user_id = userId;
                 monitorBean.type = "push";
@@ -448,8 +449,8 @@ class PppoeCustomerService {
                 monitorBean.hostname = effectiveIp;
                 monitorBean.url = effectiveUrl;
                 monitorBean.push_token = crypto.randomBytes(10).toString("hex");
-                monitorBean.interval = PPPOE_MONITOR_INTERVAL;
-                monitorBean.retryInterval = PPPOE_MONITOR_INTERVAL;
+                monitorBean.interval = regionInterval;
+                monitorBean.retryInterval = regionInterval;
                 monitorBean.maxretries = 0;
                 monitorBean.timeout = 10;
                 monitorBean.resendInterval = 0;

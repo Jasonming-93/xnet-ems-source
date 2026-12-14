@@ -211,6 +211,83 @@
                 </div>
             </div>
 
+            <!-- X-NET ONU Offline Threshold Settings -->
+            <hr class="my-4" />
+            <div class="mb-4">
+                <h5 class="mb-2">{{ $t("xnet_stale_settings_title") }}</h5>
+                <div class="form-text mb-3">
+                    {{ $t("xnet_stale_settings_desc") }}
+                </div>
+
+                <div class="mb-3">
+                    <label class="form-label" for="xnetStaleDefaultSeconds">
+                        {{ $t("xnet_stale_default_seconds_label") }}
+                    </label>
+                    <input
+                        id="xnetStaleDefaultSeconds"
+                        v-model.number="settings.xnetStaleDefaultSeconds"
+                        type="number"
+                        class="form-control"
+                        min="30"
+                        max="86400"
+                        step="1"
+                        required
+                    />
+                    <div class="form-text">
+                        {{ $t("xnet_stale_default_seconds_help") }}
+                    </div>
+                </div>
+
+                <div class="mb-2">
+                    <label class="form-label">
+                        {{ $t("xnet_stale_region_overrides_label") }}
+                    </label>
+                    <div
+                        v-for="(row, idx) in regionOverrideRows"
+                        :key="idx"
+                        class="d-flex flex-wrap flex-sm-nowrap gap-2 align-items-center mb-2"
+                    >
+                        <input
+                            v-model="row.region"
+                            type="text"
+                            class="form-control"
+                            :placeholder="$t('xnet_stale_region_placeholder')"
+                            @input="syncRegionOverridesToSettings"
+                        />
+                        <div class="input-group" style="max-width: 180px;">
+                            <input
+                                v-model.number="row.seconds"
+                                type="number"
+                                class="form-control"
+                                min="30"
+                                max="86400"
+                                step="1"
+                                @input="syncRegionOverridesToSettings"
+                            />
+                            <span class="input-group-text">{{ $t("xnet_stale_unit_sec") }}</span>
+                        </div>
+                        <button
+                            type="button"
+                            class="btn btn-outline-danger"
+                            style="min-width: 44px; min-height: 44px;"
+                            :title="$t('Delete')"
+                            @click="removeRegionOverrideRow(idx)"
+                        >
+                            &times;
+                        </button>
+                    </div>
+
+                    <button
+                        type="button"
+                        class="btn btn-outline-primary btn-sm mt-1"
+                        style="min-height: 40px;"
+                        @click="addRegionOverrideRow"
+                    >
+                        + {{ $t("xnet_stale_add_region_btn") }}
+                    </button>
+                </div>
+            </div>
+
             <!-- Save Button -->
             <div>
                 <button class="btn btn-primary" type="submit">
@@ -234,7 +311,19 @@ export default {
     data() {
         return {
             timezoneList: timezoneList(),
+            regionOverrideRows: [],
         };
+    },
+
+    watch: {
+        settingsLoaded: {
+            immediate: true,
+            handler(loaded) {
+                if (loaded) {
+                    this.initRegionOverrideRows();
+                }
+            },
+        },
     },
 
     computed: {
@@ -253,11 +342,44 @@ export default {
     },
 
     methods: {
+        initRegionOverrideRows() {
+            if (this.settings.xnetStaleDefaultSeconds == null) {
+                this.settings.xnetStaleDefaultSeconds = 660;
+            }
+            const raw = this.settings.xnetStaleRegionOverrides;
+            const obj = (raw && typeof raw === "object" && !Array.isArray(raw))
+                ? raw
+                : { Brookside: 90 };
+            this.regionOverrideRows = Object.entries(obj).map(([region, seconds]) => ({
+                region,
+                seconds: Number(seconds) || 90,
+            }));
+            this.syncRegionOverridesToSettings();
+        },
+        addRegionOverrideRow() {
+            this.regionOverrideRows.push({ region: "", seconds: 90 });
+        },
+        removeRegionOverrideRow(idx) {
+            this.regionOverrideRows.splice(idx, 1);
+            this.syncRegionOverridesToSettings();
+        },
+        syncRegionOverridesToSettings() {
+            const next = {};
+            for (const row of this.regionOverrideRows) {
+                const name = String(row.region || "").trim();
+                const sec = Math.round(Number(row.seconds));
+                if (name && Number.isFinite(sec) && sec >= 30 && sec <= 86400) {
+                    next[name] = sec;
+                }
+            }
+            this.settings.xnetStaleRegionOverrides = next;
+        },
         /**
          * Save the settings
          * @returns {void}
          */
         saveGeneral() {
+            this.syncRegionOverridesToSettings();
             localStorage.timezone = this.$root.userTimezone;
             this.saveSettings();
         },

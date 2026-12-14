@@ -58,7 +58,7 @@ function resolveRegionName(asset, cfg) {
  * @param {number} [opts.thresholdMs] staleness threshold ms
  * @returns {Array<object>} stale region summaries sorted by staleness desc
  */
-function computeStaleRegions(assets, { nowMs = Date.now(), thresholdMs = DiscoveryHeartbeatService.STALE_THRESHOLD_MS } = {}) {
+function computeStaleRegions(assets, { nowMs = Date.now(), thresholdMs = null, staleConfig = null } = {}) {
     const byRegion = new Map();
 
     for (const asset of assets || []) {
@@ -97,12 +97,16 @@ function computeStaleRegions(assets, { nowMs = Date.now(), thresholdMs = Discove
 
     const stale = [];
     for (const entry of byRegion.values()) {
+        const regionThresholdMs = thresholdMs ?? (
+            DiscoveryHeartbeatService.resolveStaleThresholdSecondsFromConfig(entry.region, staleConfig) * 1000
+        );
         const ageMs = nowMs - entry.latestSeenMs;
-        if (ageMs >= thresholdMs) {
+        if (ageMs >= regionThresholdMs) {
             stale.push({
                 region: entry.region,
                 latestSeenAt: entry.latestSeenAt,
                 staleMinutes: Math.max(1, Math.floor(ageMs / 60000)),
+                thresholdSeconds: Math.round(regionThresholdMs / 1000),
                 deviceCount: entry.deviceCount,
                 deployedCount: entry.deployedCount,
             });
@@ -124,7 +128,9 @@ class MonitoringOverviewService {
      */
     static async getOverview(opts = {}) {
         const nowMs = opts.nowMs ?? Date.now();
-        const thresholdMs = opts.thresholdMs ?? DiscoveryHeartbeatService.STALE_THRESHOLD_MS;
+        const staleConfig = opts.staleConfig ?? await DiscoveryHeartbeatService.getStaleThresholdConfig();
+        const explicitThresholdMs = opts.thresholdMs ?? null;
+        const defaultThresholdMs = explicitThresholdMs ?? (staleConfig.defaultSeconds * 1000);
 
         let assets = [];
         try {
@@ -152,13 +158,17 @@ class MonitoringOverviewService {
             pendingDiscoveryCount = 0;
         }
 
-        const staleRegions = computeStaleRegions(assets, { nowMs, thresholdMs });
+        const staleRegions = computeStaleRegions(assets, { nowMs, thresholdMs: explicitThresholdMs, staleConfig });
 
         return {
             undeployedCount,
             pendingDiscoveryCount,
             staleRegions,
-            thresholdMinutes: Math.round(thresholdMs / 60000),
+            staleConfig: {
+                defaultSeconds: staleConfig.defaultSeconds,
+                regionOverrides: staleConfig.regionOverrides,
+            },
+            thresholdMinutes: Math.round(defaultThresholdMs / 60000),
             checkedAt: new Date(nowMs).toISOString(),
         };
     }

@@ -98,7 +98,7 @@ describe("Monitoring UX & Overview Service", () => {
 
     it("computes undeployedCount and whole-region stale alerts accurately via service & socket", async () => {
         const now = Date.now();
-        const freshIso = new Date(now - 2 * 60 * 1000).toISOString();
+        const freshIso = new Date(now - 30 * 1000).toISOString();
         const staleIso = new Date(now - 20 * 60 * 1000).toISOString();
 
         // Region A (Brookside): 1 fresh + 1 stale -> region is NOT wholly silent

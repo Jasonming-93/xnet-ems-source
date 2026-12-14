@@ -5,6 +5,37 @@
  */
 
 export const STALE_THRESHOLD_MS = 11 * 60 * 1000;
+export const REGION_STALE_THRESHOLDS_MS = Object.freeze({
+    brookside: 90 * 1000,
+});
+
+export function getRegionStaleThresholdMs(region, staleConfig = null) {
+    const defaultMs = (staleConfig && Number(staleConfig.defaultSeconds) >= 30)
+        ? Number(staleConfig.defaultSeconds) * 1000
+        : STALE_THRESHOLD_MS;
+
+    if (!region) {
+        return defaultMs;
+    }
+    const key = String(region).trim().toLowerCase();
+    if (!key || key === "default") {
+        return defaultMs;
+    }
+
+    if (staleConfig && staleConfig.regionOverrides && typeof staleConfig.regionOverrides === "object") {
+        for (const [k, v] of Object.entries(staleConfig.regionOverrides)) {
+            if (String(k).trim().toLowerCase() === key && Number(v) >= 30) {
+                return Number(v) * 1000;
+            }
+        }
+        return defaultMs;
+    }
+
+    if (Object.prototype.hasOwnProperty.call(REGION_STALE_THRESHOLDS_MS, key)) {
+        return REGION_STALE_THRESHOLDS_MS[key];
+    }
+    return defaultMs;
+}
 
 /**
  * Parse a heartbeat/discovery timestamp string or epoch ms into epoch ms.
@@ -168,15 +199,16 @@ function parseAssetConfig(asset) {
  */
 export function formatRelativeReportTime(
     ts,
-    { nowMs = Date.now(), thresholdMs = STALE_THRESHOLD_MS, isZh = true } = {}
+    { nowMs = Date.now(), thresholdMs = null, region = null, staleConfig = null, isZh = true } = {}
 ) {
     const ms = parseReportTimestampMs(ts);
     if (ms == null) {
         return null;
     }
+    const effectiveThresholdMs = thresholdMs ?? getRegionStaleThresholdMs(region, staleConfig);
     const diffMs = Math.max(0, nowMs - ms);
     const ageMinutes = Math.floor(diffMs / 60000);
-    const stale = diffMs >= thresholdMs;
+    const stale = diffMs >= effectiveThresholdMs;
 
     let label;
     if (diffMs < 60000) {
@@ -202,7 +234,7 @@ export function formatRelativeReportTime(
  */
 export function computeStaleRegionsFromAssets(
     assets,
-    { nowMs = Date.now(), thresholdMs = STALE_THRESHOLD_MS } = {}
+    { nowMs = Date.now(), thresholdMs = null, staleConfig = null } = {}
 ) {
     const byRegion = new Map();
     for (const asset of assets || []) {
@@ -242,8 +274,9 @@ export function computeStaleRegionsFromAssets(
 
     const result = [];
     for (const item of byRegion.values()) {
+        const regionThresholdMs = thresholdMs ?? getRegionStaleThresholdMs(item.region, staleConfig);
         const ageMs = nowMs - item.latestSeenMs;
-        if (ageMs >= thresholdMs) {
+        if (ageMs >= regionThresholdMs) {
             result.push({
                 region: item.region,
                 latestSeenAt: item.latestSeenAt,

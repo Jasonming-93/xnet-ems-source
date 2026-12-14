@@ -164,10 +164,10 @@ describe("Push-Driven Discovery Heartbeats & 11-Minute Staleness Watchdog", () =
         assert.strictEqual(res.convertedMonitors, 1);
         assert.strictEqual(oldPingStopped, true, "Old active ping monitor must be stopped upon conversion");
 
-        // Monitor converted cleanly to native push (interval=660s, maxretries=0, push_token populated)
+        // Monitor converted cleanly to native push (Brookside interval=90s, maxretries=0, push_token populated)
         const monRow = await R.getRow("SELECT type, interval, maxretries, push_token FROM monitor WHERE id = ?", [monitorId]);
         assert.strictEqual(monRow.type, "push");
-        assert.strictEqual(Number(monRow.interval), 660);
+        assert.strictEqual(Number(monRow.interval), 90);
         assert.strictEqual(Number(monRow.maxretries), 0);
         assert.ok(monRow.push_token && monRow.push_token.length >= 16);
 
@@ -229,13 +229,13 @@ describe("Push-Driven Discovery Heartbeats & 11-Minute Staleness Watchdog", () =
         assert.strictEqual((await getLatestHeartbeat(onu41.current_monitor_id)).status, UP);
         assert.strictEqual((await getLatestHeartbeat(onu42.monitorId)).status, UP);
 
-        // Even at 10:20:00 (10m since .41 last_seen < 11m threshold), sweep must NOT mark either offline
-        const sweepAt10m = await DiscoveryHeartbeatService.sweepStaleMonitors({ now: "2026-12-13 10:20:00" });
-        assert.strictEqual(sweepAt10m.markedDown, 0);
+        // At 10:11:20 (80s since .41 last_seen < 90s Brookside threshold), sweep must NOT mark either offline
+        const sweepBeforeStale = await DiscoveryHeartbeatService.sweepStaleMonitors({ now: "2026-12-13 10:11:20" });
+        assert.strictEqual(sweepBeforeStale.markedDown, 0);
         assert.strictEqual((await getLatestHeartbeat(onu41.current_monitor_id)).status, UP);
         assert.strictEqual((await getLatestHeartbeat(onu42.monitorId)).status, UP);
 
-        // At 10:20:30, .42 is reported again, while .41 is NOT reported
+        // At 10:11:30, .42 is reported again, while .41 is NOT reported
         await DiscoveryService.ingestReport(
             {
                 region: "Brookside",
@@ -243,16 +243,16 @@ describe("Push-Driven Discovery Heartbeats & 11-Minute Staleness Watchdog", () =
                 hosts: [{ ip: "172.16.11.42", mac: "00:11:22:33:44:42" }],
             },
             null,
-            { now: "2026-12-13 10:20:30" }
+            { now: "2026-12-13 10:11:30" }
         );
 
-        // At 10:22:00 (12m since .41's last_seen_at > 11m; .42 is only 1.5m old):
+        // At 10:11:40 (100s since .41's last_seen_at > 90s; .42 is only 10s old):
         // ONLY .41 goes DOWN and triggers normal notification; .42 stays UP!
         notifications.length = 0;
-        const sweepAt12m = await DiscoveryHeartbeatService.sweepStaleMonitors({ now: "2026-12-13 10:22:00" });
-        assert.strictEqual(sweepAt12m.markedDown, 1);
-        assert.deepStrictEqual(sweepAt12m.monitorIds, [Number(onu41.current_monitor_id)]);
-        assert.strictEqual(sweepAt12m.notified, 1);
+        const sweepAfterStale = await DiscoveryHeartbeatService.sweepStaleMonitors({ now: "2026-12-13 10:11:40" });
+        assert.strictEqual(sweepAfterStale.markedDown, 1);
+        assert.deepStrictEqual(sweepAfterStale.monitorIds, [Number(onu41.current_monitor_id)]);
+        assert.strictEqual(sweepAfterStale.notified, 1);
 
         const beat41Down = await getLatestHeartbeat(onu41.current_monitor_id);
         assert.strictEqual(beat41Down.status, DOWN);
@@ -264,13 +264,13 @@ describe("Push-Driven Discovery Heartbeats & 11-Minute Staleness Watchdog", () =
         assert.strictEqual(notifications[0].monitorId, Number(onu41.current_monitor_id));
         assert.strictEqual(notifications[0].status, DOWN);
 
-        // Repeat sweep at 10:23:00 does NOT spam duplicate DOWN notifications for already-DOWN .41
+        // Repeat sweep at 10:12:00 does NOT spam duplicate DOWN notifications for already-DOWN .41 (.42 is 30s old)
         notifications.length = 0;
-        const repeatSweep = await DiscoveryHeartbeatService.sweepStaleMonitors({ now: "2026-12-13 10:23:00" });
+        const repeatSweep = await DiscoveryHeartbeatService.sweepStaleMonitors({ now: "2026-12-13 10:12:00" });
         assert.strictEqual(repeatSweep.markedDown, 0);
         assert.strictEqual(notifications.length, 0);
 
-        // When .41 reappears at 10:25:00, it immediately recovers to UP and fires recovery notification
+        // When .41 reappears at 10:12:15, it immediately recovers to UP and fires recovery notification
         await DiscoveryService.ingestReport(
             {
                 region: "Brookside",
@@ -278,7 +278,7 @@ describe("Push-Driven Discovery Heartbeats & 11-Minute Staleness Watchdog", () =
                 hosts: [{ ip: "172.16.11.41", mac: "00:11:22:33:44:41" }],
             },
             null,
-            { now: "2026-12-13 10:25:00" }
+            { now: "2026-12-13 10:12:15" }
         );
         assert.strictEqual((await getLatestHeartbeat(onu41.current_monitor_id)).status, UP);
         assert.strictEqual(notifications.length, 1);
@@ -384,7 +384,7 @@ describe("Push-Driven Discovery Heartbeats & 11-Minute Staleness Watchdog", () =
         const backfill = await DiscoveryHeartbeatService.backfillDiscoveryDrivenMonitors();
         assert.strictEqual(backfill.converted, 1);
         assert.strictEqual(await R.getCell("SELECT type FROM monitor WHERE id = ?", [legacyDiscovered.monitorId]), "push");
-        assert.strictEqual(Number(await R.getCell("SELECT interval FROM monitor WHERE id = ?", [legacyDiscovered.monitorId])), 660);
+        assert.strictEqual(Number(await R.getCell("SELECT interval FROM monitor WHERE id = ?", [legacyDiscovered.monitorId])), 90);
         assert.strictEqual(await R.getCell("SELECT type FROM monitor WHERE id = ?", [testFixture.monitorId]), "ping");
         assert.strictEqual(await R.getCell("SELECT type FROM monitor WHERE id = ?", [manualMon.id]), "ping");
     });
