@@ -825,16 +825,17 @@ export default {
   position: absolute;
   top: 10px;
   right: 10px;
-  width: 250px;
+  left: auto;
+  width: auto;
   max-height: 480px;
-  background-color: rgba(33, 37, 41, 0.85);
+  background-color: rgba(22, 27, 34, 0.9);
   backdrop-filter: blur(4px);
   z-index: 1000;
   border-radius: 8px;
   display: flex;
   flex-direction: column;
   overflow: hidden;
-  box-shadow: 0 4px 6px rgba(0,0,0,0.3);
+  box-shadow: 0 4px 10px rgba(0, 0, 0, 0.35);
 }
 
 .geomap-list {
@@ -937,58 +938,31 @@ export default {
 }
 
 @media (max-width: 768px) {
-  /* 面板贴顶全宽，留左右边距 */
+  /* 手机端固定在地图右上角（紧凑悬浮，不横跨遮挡地图顶部） */
   .geomap-panel {
     top: 10px !important;
     bottom: auto !important;
-    left: 10px !important;
+    left: auto !important;
     right: 10px !important;
     width: auto !important;
-    max-height: 55vh !important;
+    max-width: calc(100% - 20px) !important;
+    max-height: none !important;
     border-radius: 10px !important;
-    box-shadow: 0 6px 20px rgba(0, 0, 0, 0.5) !important;
-    background: #1e1e28 !important;
-    border: 1px solid rgba(255,255,255,0.12) !important;
-    padding: 0 !important; /* 移除外层 padding，子元素自行控制 */
-  }
-
-  /* 移动端标题保留（显示告警数量有用） */
-  .geomap-panel-title {
-    font-size: 13px !important;
-    color: rgba(255,255,255,0.7) !important;
+    box-shadow: 0 4px 14px rgba(0, 0, 0, 0.45) !important;
+    background: rgba(22, 27, 34, 0.92) !important;
+    border: 1px solid rgba(255, 255, 255, 0.14) !important;
+    padding: 0 !important;
   }
 
   #geomap-alert-filter-btn {
-    min-height: 44px !important;
-    padding: 0 12px !important;
+    min-height: 40px !important;
+    padding: 0 10px !important;
     font-size: 12px !important;
   }
 
   #geomap-drag-edit-btn {
     width: 44px !important;
     height: 44px !important;
-  }
-
-  /* 搜索框字号 16px，阻止 iOS Safari 自动缩放页面 */
-  .geomap-panel input[type="text"] {
-    font-size: 16px !important;
-    padding: 10px 14px !important;
-    border-radius: 8px !important;
-  }
-
-  /* 列表项在手机上加高，更好触控 */
-  .geomap-list-item {
-    min-height: 52px;
-    padding: 12px 16px;
-  }
-  .list-item-name {
-    font-size: 14px;
-  }
-  .list-item-sub {
-    font-size: 12px;
-  }
-  .list-item-arrow {
-    font-size: 22px;
   }
 }
 </style>
