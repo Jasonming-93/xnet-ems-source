@@ -590,7 +590,7 @@
 
                 <p v-if="config.showPoweredBy" data-testid="powered-by">
                     {{ $t("Powered by") }}
-                    <span>XㆍN E T  EMS</span>
+                    <a target="_blank" rel="noopener noreferrer" href="https://github.com/Jasonming-93/xnet-ems-source">X-NET EMS</a>
                 </p>
 
                 <div class="refresh-info mb-2">

@@ -5,7 +5,7 @@
                 {{ $root.connectionErrorMsg }}
                 <div v-if="$root.showReverseProxyGuide">
                     {{ $t("Using a Reverse Proxy?") }}
-                    <a href="https://github.com/louislam/uptime-kuma/wiki/Reverse-Proxy" target="_blank">
+                    <a href="https://github.com/Jasonming-93/xnet-ems-source" target="_blank" rel="noopener noreferrer">
                         {{ $t("Check how to config it for WebSocket") }}
                     </a>
                 </div>
@@ -110,9 +110,10 @@
 
                             <li>
                                 <a
-                                    href="https://github.com/louislam/uptime-kuma/wiki"
+                                    href="https://github.com/Jasonming-93/xnet-ems-source"
                                     class="dropdown-item"
                                     target="_blank"
+                                    rel="noopener noreferrer"
                                 >
                                     <font-awesome-icon icon="info-circle" />
                                     {{ $t("Help") }}

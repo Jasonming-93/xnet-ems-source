@@ -1,34 +1,48 @@
-# X-NET EMS (Enterprise Management System)
-![Release](https://img.shields.io/badge/release-v1.0.0--enterprise-brightgreen.svg)
-![Status](https://img.shields.io/badge/status-production--ready-blue.svg)
+<div align="center">
+  <img src="./public/logo-xnet-ems.svg" width="220" alt="X-NET EMS" />
+  <h1>X-NET EMS</h1>
+  <p>ISP Network Monitoring, Physical Asset Inventory &amp; GIS Topology Management System</p>
+</div>
 
-X-NET EMS is a high-performance, real-time GIS network monitoring and asset management platform based on the foundational framework of Uptime Kuma.
+---
 
-## [Screenshot Placeholder]
-*(Include a screenshot of the GIS Interface and Asset Drawer here)*
+## Overview
 
-## Architecture Overview
-The system relies on a non-intrusive 4-layer architecture:
-1. **Core Layer**: Express + SQLite backend handling traditional ping/TCP polling.
-2. **Production Reliability Layer**: Upgraded socket channels with Sequence Tracking, Stale Packet Drop, and Reconnect Isolation.
-3. **Realtime Client Layer**: A heavily optimized Vue.js frontend utilizing O(1) `MarkerRegistry` for zero-flicker incremental rendering.
-4. **Business & Operations Layer**: Fully decoupled `DeviceAssetService` for scalable metadata injection, bulk updates, and CSV operations.
+**X-NET EMS** is a self-hosted network and physical asset monitoring platform built for ISP field operations. It unifies real-time ONU/PPPoE monitoring, MikroTik auto-discovery, physical asset inventory, regional status pages, and interactive GIS topology mapping in a single deployment.
+
+- **Repository**: https://github.com/Jasonming-93/xnet-ems-source
+- **License**: MIT (derived from Uptime Kuma under the MIT License; original copyright preserved in [LICENSE](./LICENSE))
 
 ## Key Features
-- **Real-Time GIS Visualization**: See thousands of network endpoints ping and shift on a Leaflet map simultaneously without browser locks.
-- **Incremental Rendering**: Only updates the precise pixels that changed. Goodbye render storms.
-- **Enterprise Asset Management**: Full lifecycle tracking of assets via independent `device_assets` schema. Includes Auditing and Maintenance logs.
-- **Auto-Recovery & Safeguards**: Recovers from critical errors automatically. Backs up SQLite before major imports.
 
-## Technology Stack
-- **Frontend**: Vue 3, Leaflet.js, Bootstrap 5
-- **Backend**: Node.js, Express.js, Socket.io
-- **Database**: SQLite (managed via Redbean-Node & Knex)
-- **Tooling**: Vite
+- **MikroTik ONU & PPPoE Auto-Discovery**: Push-driven reporting endpoint (`/api/xnet/discovery/report`) with shared-secret authentication, automatic conflict-free ONU ledgering, MAC-change conflict review, PPPoE customer tracking, and MAC-to-SN auto-matching.
+- **Per-Region Configurable Offline Thresholds**: Native Settings UI for default and per-region stale thresholds (e.g. Brookside 90s / default 660s) with immediate effect and per-monitor heartbeat interval respect.
+- **Physical Asset Inventory & CSV Bulk Import**: Lifecycle management (`inventory` / `staging` / `deployed` / `maintenance` / `retired`), dry-run CSV import, one-click deploy with auto-filled presets, orphan monitor reuse, and clean unbind.
+- **Unified Status Page & GIS Topology Map**: Auto-maintained `X NET` status page grouped by region, embedded interactive Leaflet canvas map with mobile touch marker dragging, cable path editing, and admin-only regional MikroTik root nodes (WinBox / WebFig).
 
-## Deployment Methods
-Please refer to the [DEPLOYMENT_GUIDE.md](./DEPLOYMENT_GUIDE.md) for step-by-step instructions. Includes PM2 & Nginx recommendations.
+## Quick Start (Docker Compose)
 
-## GIS & Asset Features Summary
-- **GIS**: Draggable monitors, topology routing, state-driven SVG pins, double-track consistency guards.
-- **Asset**: One-to-one monitor associations, Dry-Run CSV imports, multi-field metadata, rollback protection.
+```bash
+docker compose -f compose.xnet.yaml up -d --build
+```
+
+The web UI listens on port `3001` (`http://localhost:3001`) with persistent SQLite data stored in `./data`.
+
+## Local Development
+
+```bash
+npm ci
+npm run build
+npm start
+```
+
+### Testing
+
+```bash
+node --test --test-force-exit test/backend-test/test-p0-audit-fixes.js test/backend-test/test-regional-stale-threshold.js
+```
+
+## Documentation
+
+- [User Manual (中文)](./docs/USER_MANUAL.md)
+- [MikroTik RouterOS 7 Discovery Script Template](./docs/mikrotik-onu-discovery.rsc)

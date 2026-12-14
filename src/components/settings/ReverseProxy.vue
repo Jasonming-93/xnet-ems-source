@@ -48,10 +48,11 @@
                     {{ $t("Don't know how to get the token? Please read the guide:") }}
                     <br />
                     <a
-                        href="https://github.com/louislam/uptime-kuma/wiki/Reverse-Proxy-with-Cloudflare-Tunnel"
+                        href="https://github.com/Jasonming-93/xnet-ems-source"
                         target="_blank"
+                        rel="noopener noreferrer"
                     >
-                        https://github.com/louislam/uptime-kuma/wiki/Reverse-Proxy-with-Cloudflare-Tunnel
+                        https://github.com/Jasonming-93/xnet-ems-source
                     </a>
                 </div>
             </div>
@@ -101,8 +102,8 @@
             {{ $t("For example: nginx, Apache and Traefik.") }}
             <br />
             {{ $t("Please read") }}
-            <a href="https://github.com/louislam/uptime-kuma/wiki/Reverse-Proxy" target="_blank">
-                https://github.com/louislam/uptime-kuma/wiki/Reverse-Proxy
+            <a href="https://github.com/Jasonming-93/xnet-ems-source" target="_blank" rel="noopener noreferrer">
+                https://github.com/Jasonming-93/xnet-ems-source
             </a>
             .
         </div>

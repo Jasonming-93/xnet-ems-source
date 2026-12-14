@@ -87,7 +87,7 @@
             </div>
 
             <div class="text-center mt-3" style="font-size: 13px">
-                <a href="https://github.com/louislam/uptime-kuma/wiki/Maintenance" target="_blank">
+                <a href="https://github.com/Jasonming-93/xnet-ems-source" target="_blank" rel="noopener noreferrer">
                     {{ $t("Learn More") }}
                 </a>
             </div>
