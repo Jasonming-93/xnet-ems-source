@@ -1842,5 +1842,7 @@
     "kml_stat_error": "异常",
     "kml_import_done": "KML/KMZ 导入完成：新建 {created} 台，更新坐标 {updated} 台。",
     "help_page_title": "X-NET EMS 使用教程与帮助",
-    "help_page_subtitle": "面向管理员、区域运维人员与只读观察员的快速操作指南。"
+    "help_page_subtitle": "面向管理员、区域运维人员与只读观察员的快速操作指南。",
+    "Dev & Testing": "开发测试",
+    "dev_tools_desc": "仅限管理员使用的测试数据工具。一键生成跨 5 个区域的 12 台 TEST-DATA 热点 ONU 测试设备（幂等不重复），或一键清除所有 TEST-DATA 测试数据，绝不影响真实生产资产。"
 }

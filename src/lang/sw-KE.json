@@ -1842,5 +1842,7 @@
     "kml_stat_error": "Hitilafu",
     "kml_import_done": "Kuleta KML/KMZ kumekamilika: zimeundwa {created}, zimesasishwa {updated}.",
     "help_page_title": "Mwongozo na Mafunzo ya X-NET EMS",
-    "help_page_subtitle": "Mwongozo wa haraka kwa wasimamizi, waendeshaji wa maeneo na watazamaji."
+    "help_page_subtitle": "Mwongozo wa haraka kwa wasimamizi, waendeshaji wa maeneo na watazamaji.",
+    "Dev & Testing": "Uendelezaji na Majaribio",
+    "dev_tools_desc": "Zana za data ya majaribio kwa msimamizi pekee. Huunda vifaa 12 vya TEST-DATA katika maeneo 5, au kufuta data yote ya majaribio bila kugusa vifaa halisi."
 }

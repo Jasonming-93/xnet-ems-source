@@ -31,6 +31,7 @@ import Tags from "./components/settings/Tags.vue";
 import MonitorHistory from "./components/settings/MonitorHistory.vue";
 const Security = () => import("./components/settings/Security.vue");
 const Employees = () => import("./components/settings/Employees.vue");
+const DevTools = () => import("./components/settings/DevTools.vue");
 import Proxies from "./components/settings/Proxies.vue";
 import About from "./components/settings/About.vue";
 import RemoteBrowsers from "./components/settings/RemoteBrowsers.vue";
@@ -137,6 +138,10 @@ const routes = [
                             {
                                 path: "api-keys",
                                 component: APIKeys,
+                            },
+                            {
+                                path: "dev-tools",
+                                component: DevTools,
                             },
                             {
                                 path: "proxies",

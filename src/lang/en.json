@@ -1842,5 +1842,7 @@
     "kml_stat_error": "Error",
     "kml_import_done": "KML/KMZ import complete: created {created}, updated {updated}.",
     "help_page_title": "X-NET EMS Guide & Tutorial",
-    "help_page_subtitle": "Quick operational handbook for administrators, regional operators, and viewers."
+    "help_page_subtitle": "Quick operational handbook for administrators, regional operators, and viewers.",
+    "Dev & Testing": "Dev & Testing",
+    "dev_tools_desc": "Admin-only test data tools. Generates 12 idempotent TEST-DATA Hotspot ONUs across 5 regions with Nairobi coordinates, or clears all TEST-DATA records without touching real production assets."
 }

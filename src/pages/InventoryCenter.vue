@@ -41,28 +41,6 @@
                 <button v-if="$root.canWrite" id="btn-kml-import" type="button" class="btn btn-outline-primary btn-sm" @click="showKmlImport = true">
                     <font-awesome-icon icon="globe" /> {{ $t('kml_import_btn') }}
                 </button>
-                <button
-                    v-if="$root.isAdmin"
-                    id="btn-generate-test-data"
-                    type="button"
-                    class="btn btn-outline-info btn-sm"
-                    :disabled="generatingTestData || clearingTestData"
-                    @click="generateTestData"
-                >
-                    <font-awesome-icon :icon="generatingTestData ? 'spinner' : 'plus-circle'" :spin="generatingTestData" />
-                    {{ $t('inv_test_data_generate_btn') }}
-                </button>
-                <button
-                    v-if="$root.isAdmin"
-                    id="btn-clear-test-data"
-                    type="button"
-                    class="btn btn-outline-danger btn-sm"
-                    :disabled="generatingTestData || clearingTestData"
-                    @click="clearTestData"
-                >
-                    <font-awesome-icon :icon="clearingTestData ? 'spinner' : 'trash'" :spin="clearingTestData" />
-                    {{ $t('inv_test_data_clear_btn') }}
-                </button>
                 <button v-if="$root.canWrite" type="button" class="btn btn-primary btn-sm" @click="openQuickAdd">
                     <font-awesome-icon icon="plus" /> {{ $t('Register Device') }}
                 </button>

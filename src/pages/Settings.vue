@@ -133,6 +133,9 @@ export default {
                 "api-keys": {
                     title: this.$t("API Keys"),
                 },
+                "dev-tools": {
+                    title: this.$t("Dev & Testing"),
+                },
                 about: {
                     title: this.$t("About"),
                 },
