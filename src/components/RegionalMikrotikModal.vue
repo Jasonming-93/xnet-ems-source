@@ -145,29 +145,29 @@
                     {{ $t("mikrotik_empty") }}
                 </div>
 
-                <!-- List of Regional MikroTik Roots (Responsive Cards) -->
+                <!-- List of Regional MikroTik Roots (Responsive Collapsible Cards, default collapsed) -->
                 <div v-else class="mk-root-list">
                     <div
                         v-for="item in roots"
                         :key="item.id"
                         class="mk-root-card"
                     >
-                        <div class="d-flex justify-content-between align-items-start gap-2 flex-wrap mb-2">
-                            <div>
-                                <div class="d-flex align-items-center gap-2 flex-wrap">
-                                    <span class="badge bg-primary">{{ item.region }}</span>
-                                    <span class="fw-bold">{{ item.name }}</span>
-                                </div>
-                                <div class="text-muted small font-monospace mt-1">
-                                    <template v-if="item.latitude != null && item.longitude != null">
-                                        📍 {{ Number(item.latitude).toFixed(6) }}, {{ Number(item.longitude).toFixed(6) }}
-                                    </template>
-                                    <template v-else>
-                                        📍 {{ $t("not_configured") }}
-                                    </template>
-                                </div>
+                        <div
+                            class="mk-root-card-header d-flex justify-content-between align-items-center gap-2 flex-wrap"
+                            role="button"
+                            tabindex="0"
+                            @click="toggleRootCard(item.id)"
+                            @keydown.enter.prevent="toggleRootCard(item.id)"
+                        >
+                            <div class="d-flex align-items-center gap-2 flex-wrap min-w-0">
+                                <font-awesome-icon
+                                    :icon="isRootExpanded(item.id) ? 'angle-down' : 'angle-right'"
+                                    class="text-muted flex-shrink-0"
+                                />
+                                <span class="badge bg-primary">{{ item.region }}</span>
+                                <span class="fw-bold text-truncate">{{ item.name }}</span>
                             </div>
-                            <div v-if="$root.canWrite" class="d-flex align-items-center gap-1">
+                            <div v-if="$root.canWrite" class="d-flex align-items-center gap-1 flex-shrink-0" @click.stop>
                                 <button
                                     type="button"
                                     class="btn btn-outline-primary btn-sm"
@@ -187,36 +187,47 @@
                             </div>
                         </div>
 
-                        <div class="mk-remote-grid">
-                            <div v-if="item.winbox_addr" class="mk-remote-row">
-                                <div class="min-w-0">
-                                    <div class="text-muted" style="font-size: 11px;">WinBox</div>
-                                    <code class="mk-code-text">{{ item.winbox_addr }}</code>
-                                </div>
-                                <button
-                                    type="button"
-                                    class="btn btn-outline-success btn-sm mk-copy-btn"
-                                    @click="copyWinbox(item)"
-                                >
-                                    <font-awesome-icon :icon="copiedId === item.id ? 'check' : 'copy'" class="me-1" />
-                                    {{ copiedId === item.id ? $t("inv_disc_copied") : $t("mikrotik_copy_winbox") }}
-                                </button>
+                        <div v-show="isRootExpanded(item.id)" class="mk-root-card-body mt-2 pt-2 border-top">
+                            <div class="text-muted small font-monospace mb-2">
+                                <template v-if="item.latitude != null && item.longitude != null">
+                                    📍 {{ Number(item.latitude).toFixed(6) }}, {{ Number(item.longitude).toFixed(6) }}
+                                </template>
+                                <template v-else>
+                                    📍 {{ $t("not_configured") }}
+                                </template>
                             </div>
 
-                            <div v-if="item.webfig_url" class="mk-remote-row">
-                                <div class="min-w-0">
-                                    <div class="text-muted" style="font-size: 11px;">WebFig</div>
-                                    <code class="mk-code-text">{{ item.webfig_url }}</code>
+                            <div class="mk-remote-grid">
+                                <div v-if="item.winbox_addr" class="mk-remote-row">
+                                    <div class="min-w-0">
+                                        <div class="text-muted" style="font-size: 11px;">WinBox</div>
+                                        <code class="mk-code-text">{{ item.winbox_addr }}</code>
+                                    </div>
+                                    <button
+                                        type="button"
+                                        class="btn btn-outline-success btn-sm mk-copy-btn"
+                                        @click="copyWinbox(item)"
+                                    >
+                                        <font-awesome-icon :icon="copiedId === item.id ? 'check' : 'copy'" class="me-1" />
+                                        {{ copiedId === item.id ? $t("inv_disc_copied") : $t("mikrotik_copy_winbox") }}
+                                    </button>
                                 </div>
-                                <a
-                                    :href="item.webfig_url"
-                                    target="_blank"
-                                    rel="noopener noreferrer"
-                                    class="btn btn-outline-info btn-sm mk-open-btn"
-                                >
-                                    <font-awesome-icon icon="external-link-square-alt" class="me-1" />
-                                    {{ $t("mikrotik_open_webfig") }}
-                                </a>
+
+                                <div v-if="item.webfig_url" class="mk-remote-row">
+                                    <div class="min-w-0">
+                                        <div class="text-muted" style="font-size: 11px;">WebFig</div>
+                                        <code class="mk-code-text">{{ item.webfig_url }}</code>
+                                    </div>
+                                    <a
+                                        :href="item.webfig_url"
+                                        target="_blank"
+                                        rel="noopener noreferrer"
+                                        class="btn btn-outline-info btn-sm mk-open-btn"
+                                    >
+                                        <font-awesome-icon icon="external-link-square-alt" class="me-1" />
+                                        {{ $t("mikrotik_open_webfig") }}
+                                    </a>
+                                </div>
                             </div>
                         </div>
                     </div>
@@ -257,6 +268,7 @@ export default {
             copiedId: null,
             errorMsg: null,
             roots: [],
+            expandedRootIds: {},
             showForm: false,
             form: {
                 id: null,
@@ -290,6 +302,12 @@ export default {
         this.loadRoots();
     },
     methods: {
+        toggleRootCard(id) {
+            this.expandedRootIds[id] = !this.expandedRootIds[id];
+        },
+        isRootExpanded(id) {
+            return Boolean(this.expandedRootIds[id]);
+        },
         loadRoots() {
             this.loading = true;
             this.errorMsg = null;

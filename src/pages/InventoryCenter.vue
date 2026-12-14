@@ -207,7 +207,7 @@ ref="searchInput" v-model="searchQuery" type="text" class="form-control search-i
         </div>
         <div v-else-if="error" class="alert alert-danger py-2 small">{{ error }}</div>
         <template v-else>
-        <!-- Mobile Card List -->
+        <!-- Mobile Card List (Default collapsed: IP + Status; click to expand details) -->
         <div class="d-md-none inv-mobile-cards">
             <div
                 v-for="asset in filteredAssets"
@@ -218,18 +218,22 @@ ref="searchInput" v-model="searchQuery" type="text" class="form-control search-i
                     'is-offline': getStatusDotClass(asset) === 'dot-down',
                 }"
             >
-                <div class="inv-card-header">
+                <div
+                    class="inv-card-header"
+                    role="button"
+                    tabindex="0"
+                    @click="toggleMobileCard(asset.id)"
+                    @keydown.enter.prevent="toggleMobileCard(asset.id)"
+                >
                     <div class="d-flex align-items-center gap-2 min-w-0">
+                        <font-awesome-icon
+                            :icon="isMobileCardExpanded(asset.id) ? 'angle-down' : 'angle-right'"
+                            class="text-muted flex-shrink-0"
+                        />
                         <span class="status-dot flex-shrink-0" :class="getStatusDotClass(asset)"></span>
-                        <div class="min-w-0">
-                            <div class="fw-bold text-truncate">{{ getFriendlyName(asset) || '—' }}</div>
-                            <div class="text-muted small text-truncate">
-                                {{ getPhysicalRole(asset) || '—' }}
-                                <span v-if="getPppoeMetaLine(asset)"> · {{ getPppoeMetaLine(asset) }}</span>
-                            </div>
-                        </div>
+                        <div class="fw-bold text-truncate min-w-0">{{ getFriendlyName(asset) || '—' }}</div>
                     </div>
-                    <div class="flex-shrink-0">
+                    <div class="flex-shrink-0" @click.stop>
                         <router-link
                             v-if="asset.lifecycle_state === 'deployed' && asset.current_monitor_id"
                             :to="`/dashboard/${asset.current_monitor_id}`"
@@ -246,81 +250,87 @@ ref="searchInput" v-model="searchQuery" type="text" class="form-control search-i
                     </div>
                 </div>
 
-                <div class="inv-card-meta">
-                    <div v-if="getAssetRegion(asset)" class="inv-card-row">
-                        <span class="inv-card-label">{{ $t('Region') }}</span>
-                        <span class="region-badge">{{ getAssetRegion(asset) }}</span>
-                    </div>
-                    <div v-if="getDiscoveryLastSeenMeta(asset)" class="inv-card-row">
-                        <span class="inv-card-label">{{ $t('xnet_last_report') }}</span>
-                        <span
-                            class="xnet-seen-pill"
-                            :class="getDiscoveryLastSeenMeta(asset).isAlert ? 'is-alert' : 'is-fresh'"
-                            :title="getDiscoveryLastSeenMeta(asset).raw"
-                        >
-                            <font-awesome-icon icon="clock" class="me-1" />
-                            {{ getDiscoveryLastSeenMeta(asset).label }}
-                        </span>
-                    </div>
-                    <div v-if="asset.mac_address || _parseConfig(asset).pppoe_caller_id" class="inv-card-row">
-                        <span class="inv-card-label">MAC</span>
-                        <span class="font-monospace small">{{ asset.mac_address || _parseConfig(asset).pppoe_caller_id }}</span>
-                    </div>
-                    <div v-if="asset.serial_number" class="inv-card-row">
-                        <span class="inv-card-label">SN</span>
-                        <span class="font-monospace small">{{ asset.serial_number }}</span>
-                    </div>
-                    <div v-if="getHostname(asset)" class="inv-card-row">
-                        <span class="inv-card-label">{{ $t('Extranet IP') }}</span>
-                        <span class="small text-truncate">{{ getHostname(asset).replace(/^https?:\/\//i, '') }}</span>
-                    </div>
-                    <div v-if="getAssetTags(asset).length > 0" class="inv-card-row">
-                        <span class="inv-card-label">{{ $t('Tags') }}</span>
-                        <div class="d-flex flex-wrap gap-1">
-                            <Tag
-                                v-for="tagItem in getAssetTags(asset)"
-                                :key="tagItem.id ?? tagItem.name"
-                                :item="tagItem"
-                                size="sm"
-                            />
+                <div v-show="isMobileCardExpanded(asset.id)" class="inv-card-body">
+                    <div class="inv-card-meta">
+                        <div v-if="getPhysicalRole(asset)" class="inv-card-row">
+                            <span class="inv-card-label">{{ $t('Role') }}</span>
+                            <span class="small text-truncate">{{ getPhysicalRole(asset) }}</span>
+                        </div>
+                        <div v-if="getAssetRegion(asset)" class="inv-card-row">
+                            <span class="inv-card-label">{{ $t('Region') }}</span>
+                            <span class="region-badge">{{ getAssetRegion(asset) }}</span>
+                        </div>
+                        <div v-if="getDiscoveryLastSeenMeta(asset)" class="inv-card-row">
+                            <span class="inv-card-label">{{ $t('xnet_last_report') }}</span>
+                            <span
+                                class="xnet-seen-pill"
+                                :class="getDiscoveryLastSeenMeta(asset).isAlert ? 'is-alert' : 'is-fresh'"
+                                :title="getDiscoveryLastSeenMeta(asset).raw"
+                            >
+                                <font-awesome-icon icon="clock" class="me-1" />
+                                {{ getDiscoveryLastSeenMeta(asset).label }}
+                            </span>
+                        </div>
+                        <div v-if="asset.mac_address || _parseConfig(asset).pppoe_caller_id" class="inv-card-row">
+                            <span class="inv-card-label">MAC</span>
+                            <span class="font-monospace small">{{ asset.mac_address || _parseConfig(asset).pppoe_caller_id }}</span>
+                        </div>
+                        <div v-if="asset.serial_number" class="inv-card-row">
+                            <span class="inv-card-label">SN</span>
+                            <span class="font-monospace small">{{ asset.serial_number }}</span>
+                        </div>
+                        <div v-if="getHostname(asset)" class="inv-card-row">
+                            <span class="inv-card-label">{{ $t('Extranet IP') }}</span>
+                            <span class="small text-truncate">{{ getHostname(asset).replace(/^https?:\/\//i, '') }}</span>
+                        </div>
+                        <div v-if="getAssetTags(asset).length > 0" class="inv-card-row">
+                            <span class="inv-card-label">{{ $t('Tags') }}</span>
+                            <div class="d-flex flex-wrap gap-1">
+                                <Tag
+                                    v-for="tagItem in getAssetTags(asset)"
+                                    :key="tagItem.id ?? tagItem.name"
+                                    :item="tagItem"
+                                    size="sm"
+                                />
+                            </div>
                         </div>
                     </div>
-                </div>
 
-                <div v-if="$root.canWrite" class="inv-card-actions">
-                    <button
-                        v-if="['inventory', 'staging'].includes(asset.lifecycle_state)"
-                        type="button"
-                        class="btn btn-success btn-sm fw-bold flex-fill"
-                        @click="deployAsset(asset)"
-                    >
-                        {{ $t('Deploy') }} →
-                    </button>
-                    <button
-                        v-else-if="asset.lifecycle_state === 'deployed' && $root.isAdmin"
-                        type="button"
-                        class="btn btn-outline-secondary btn-sm flex-fill"
-                        @click="unbindAsset(asset)"
-                    >
-                        {{ $t('Unbind') }}
-                    </button>
-                    <button
-                        type="button"
-                        class="btn btn-outline-primary btn-sm"
-                        :title="$t('Edit')"
-                        @click="openEditModal(asset)"
-                    >
-                        <font-awesome-icon icon="edit" /> {{ $t('Edit') }}
-                    </button>
-                    <button
-                        v-if="$root.isAdmin"
-                        type="button"
-                        class="btn btn-outline-danger btn-sm"
-                        :title="$t('Delete')"
-                        @click="confirmDeleteAsset(asset)"
-                    >
-                        <font-awesome-icon icon="trash" />
-                    </button>
+                    <div v-if="$root.canWrite" class="inv-card-actions">
+                        <button
+                            v-if="['inventory', 'staging'].includes(asset.lifecycle_state)"
+                            type="button"
+                            class="btn btn-success btn-sm fw-bold flex-fill"
+                            @click="deployAsset(asset)"
+                        >
+                            {{ $t('Deploy') }} →
+                        </button>
+                        <button
+                            v-else-if="asset.lifecycle_state === 'deployed' && $root.isAdmin"
+                            type="button"
+                            class="btn btn-outline-secondary btn-sm flex-fill"
+                            @click="unbindAsset(asset)"
+                        >
+                            {{ $t('Unbind') }}
+                        </button>
+                        <button
+                            type="button"
+                            class="btn btn-outline-primary btn-sm"
+                            :title="$t('Edit')"
+                            @click="openEditModal(asset)"
+                        >
+                            <font-awesome-icon icon="edit" /> {{ $t('Edit') }}
+                        </button>
+                        <button
+                            v-if="$root.isAdmin"
+                            type="button"
+                            class="btn btn-outline-danger btn-sm"
+                            :title="$t('Delete')"
+                            @click="confirmDeleteAsset(asset)"
+                        >
+                            <font-awesome-icon icon="trash" />
+                        </button>
+                    </div>
                 </div>
             </div>
 
@@ -661,6 +671,7 @@ export default {
             loading: false,
             error: null,
             assets: [],
+            expandedMobileCardIds: {},
 
             // Toolbar
             filterState: "",    // "" | "stock" | "online" | "offline"
@@ -887,6 +898,12 @@ export default {
     },
 
     methods: {
+        toggleMobileCard(id) {
+            this.expandedMobileCardIds[id] = !this.expandedMobileCardIds[id];
+        },
+        isMobileCardExpanded(id) {
+            return Boolean(this.expandedMobileCardIds[id]);
+        },
         // ── Data ─────────────────────────────────────────────────────────────
         loadAssets() {
             this.loading = true;

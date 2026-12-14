@@ -83,4 +83,29 @@ describe("UI Cleanup Batch 3 Invariants & Audit Log Formatter", () => {
         assert.ok(login.includes("X NET EMS"), "Login.vue should render X NET EMS title");
         assert.ok(!login.includes("background: #ffffff"), "Login.vue must not wrap logo in a white card");
     });
+
+    test("7) RegionalMikrotikModal.vue root cards default collapsed and reveal WinBox/WebFig/coords on expand", () => {
+        const mk = fs.readFileSync(path.join(ROOT, "src/components/RegionalMikrotikModal.vue"), "utf8");
+        assert.ok(mk.includes("expandedRootIds: {}"), "Root cards must default to collapsed map");
+        assert.ok(mk.includes("toggleRootCard(item.id)"), "Header click must toggle root card");
+        assert.ok(mk.includes('v-show="isRootExpanded(item.id)"'), "WinBox/WebFig/coords body must be gated by isRootExpanded");
+        const bodyIdx = mk.indexOf('v-show="isRootExpanded(item.id)"');
+        assert.ok(mk.indexOf("item.winbox_addr", bodyIdx) > bodyIdx, "WinBox must be inside collapsible body");
+        assert.ok(mk.indexOf("item.webfig_url", bodyIdx) > bodyIdx, "WebFig must be inside collapsible body");
+        assert.ok(mk.indexOf("item.latitude", bodyIdx) > bodyIdx, "Coords must be inside collapsible body");
+    });
+
+    test("8) InventoryCenter.vue mobile cards default collapsed showing only IP and status, expanding details on click", () => {
+        const inv = fs.readFileSync(path.join(ROOT, "src/pages/InventoryCenter.vue"), "utf8");
+        assert.ok(inv.includes("expandedMobileCardIds: {}"), "Mobile cards must default to collapsed map");
+        assert.ok(inv.includes("toggleMobileCard(asset.id)"), "Mobile card header click must toggle expand");
+        assert.ok(inv.includes('v-show="isMobileCardExpanded(asset.id)"'), "Mobile card details must be gated by isMobileCardExpanded");
+        const headerIdx = inv.indexOf("toggleMobileCard(asset.id)");
+        const bodyIdx = inv.indexOf('v-show="isMobileCardExpanded(asset.id)"');
+        assert.ok(bodyIdx > headerIdx, "Collapsible detail body must follow header");
+        const headerSlice = inv.slice(headerIdx, bodyIdx);
+        assert.ok(headerSlice.includes("getFriendlyName(asset)"), "Collapsed header shows IP/name");
+        assert.ok(headerSlice.includes("getStatusDotTitle(asset)"), "Collapsed header shows status");
+        assert.ok(!headerSlice.includes("getPhysicalRole(asset)"), "Collapsed header must not show role/details");
+    });
 });
