@@ -650,6 +650,28 @@ describe("Employee Accounts, Regional RBAC & Operation Audit Log", () => {
         const pushExDenied = await opDefaultSock.call("getPushExample", "bash-curl");
         assert.strictEqual(pushExDenied.ok, false);
 
+        // P1-1: add with forged pushToken is rejected server-side without push_url permission
+        const addForgeDenied = await opDefaultSock.call("add", {
+            name: "172.16.11.99",
+            type: "push",
+            district: "Brookside",
+            interval: 90,
+            retryInterval: 60,
+            resendInterval: 0,
+            maxretries: 2,
+            timeout: 10,
+            accepted_statuscodes: ["200-299"],
+            pushToken: "FORGED_TOKEN_BY_UNPERMITTED_OP",
+        });
+        assert.strictEqual(addForgeDenied.ok, false);
+        assert.match(addForgeDenied.msg, /permission denied/i);
+
+        // P2-1: viewer cannot be granted push_url even if requested
+        assert.deepStrictEqual(
+            EmployeeAuthService.parsePermissions(["push_url", "offline_defaults"], "viewer"),
+            ["offline_defaults"]
+        );
+
         // editMonitor trying to tamper pushToken is rejected server-side
         const resetDenied = await opDefaultSock.call("editMonitor", {
             id: brooksideMonitorId,

@@ -68,7 +68,8 @@ function parseAllowedRegions(raw, role = "admin") {
 }
 
 function parsePermissions(raw, role = "admin") {
-    if (normalizeRole(role) === "admin") {
+    const normRole = normalizeRole(role);
+    if (normRole === "admin") {
         return Array.from(VALID_PERMISSIONS);
     }
     if (!raw) return [];
@@ -85,6 +86,8 @@ function parsePermissions(raw, role = "admin") {
     const result = [];
     for (const item of arr) {
         const key = String(item || "").trim().toLowerCase();
+        // Viewer is strictly read-only: never grant push_url (bearer token allows writing heartbeats)
+        if (normRole === "viewer" && key === PERM_PUSH_URL) continue;
         if (VALID_PERMISSIONS.has(key) && !seen.has(key)) {
             seen.add(key);
             result.push(key);

@@ -295,7 +295,7 @@
                         <div v-if="form.role !== 'admin'" class="mb-3">
                             <label class="form-label">{{ $t("employeeExtraPermissions") }}</label>
                             <div class="perm-checkboxes p-2">
-                                <div class="form-check mb-1">
+                                <div v-if="form.role === 'operator'" class="form-check mb-1">
                                     <input
                                         id="perm-push-url"
                                         v-model="form.permissions"

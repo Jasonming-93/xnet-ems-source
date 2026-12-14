@@ -79,8 +79,11 @@ function monitorSocketHandler(socket, server, io, {
             delete monitor.notificationIDList;
 
             const actorCtx = EmployeeAuthService.getActorContext(socket);
-            if (monitor.type === "push" && !actorCtx.canManagePushUrl && !monitor.pushToken) {
-                monitor.pushToken = genSecret(32);
+            if (!actorCtx.canManagePushUrl) {
+                if (monitor.pushToken) {
+                    throw new Error("Permission denied: push URL / token configuration requires admin or assigned permission.");
+                }
+                delete monitor.pushToken;
             }
 
             // Ensure status code ranges are strings
@@ -162,8 +165,14 @@ function monitorSocketHandler(socket, server, io, {
                     const existingBean = await R.findOne("monitor", " id = ? AND user_id = ? ", [reusableOrphan.id, socket.userID]);
                     if (existingBean) {
                         log.info("monitor", `Reusing orphan monitor ${existingBean.id} for inventory asset ${autoBoundAsset.id} (${monitor.hostname || monitor.name})`);
+                        const prevPushToken = existingBean.pushToken;
                         delete monitor.id;
                         existingBean.import(monitor);
+                        if (!actorCtx.canManagePushUrl) {
+                            existingBean.pushToken = prevPushToken || (monitor.type === "push" ? genSecret(32) : prevPushToken);
+                        } else if (monitor.type === "push" && !existingBean.pushToken) {
+                            existingBean.pushToken = prevPushToken || genSecret(32);
+                        }
                         if (monitor.retryOnlyOnStatusCodeFailure !== undefined) {
                             existingBean.retry_only_on_status_code_failure = monitor.retryOnlyOnStatusCodeFailure;
                         }
@@ -206,6 +215,9 @@ function monitorSocketHandler(socket, server, io, {
             }
 
             let bean = R.dispense("monitor");
+            if (monitor.type === "push" && !monitor.pushToken) {
+                monitor.pushToken = genSecret(32);
+            }
             bean.import(monitor);
             if (monitor.retryOnlyOnStatusCodeFailure !== undefined) {
                 bean.retry_only_on_status_code_failure = monitor.retryOnlyOnStatusCodeFailure;
@@ -361,7 +373,7 @@ function monitorSocketHandler(socket, server, io, {
             bean.dns_resolve_server = monitor.dns_resolve_server;
             const editActorCtx = EmployeeAuthService.getActorContext(socket);
             if (!editActorCtx.canManagePushUrl) {
-                if (monitor.pushToken && monitor.pushToken !== bean.pushToken) {
+                if (monitor.pushToken) {
                     throw new Error("Permission denied: push URL / token reset requires admin or assigned permission.");
                 }
                 // Preserve existing pushToken untouched when editor lacks push_url permission
