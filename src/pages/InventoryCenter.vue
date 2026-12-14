@@ -34,10 +34,11 @@
                 >
                     <font-awesome-icon icon="map-marked-alt" /> {{ $t('mikrotik_btn') }}
                 </button>
-                <button type="button" class="btn btn-outline-primary btn-sm" @click="showCsvImport = true">
+                <button v-if="$root.canWrite" type="button" class="btn btn-outline-primary btn-sm" @click="showCsvImport = true">
                     <font-awesome-icon icon="upload" /> {{ $t('inv_csv_import_btn') }}
                 </button>
                 <button
+                    v-if="$root.isAdmin"
                     id="btn-generate-test-data"
                     type="button"
                     class="btn btn-outline-info btn-sm"
@@ -48,6 +49,7 @@
                     {{ $t('inv_test_data_generate_btn') }}
                 </button>
                 <button
+                    v-if="$root.isAdmin"
                     id="btn-clear-test-data"
                     type="button"
                     class="btn btn-outline-danger btn-sm"
@@ -57,7 +59,7 @@
                     <font-awesome-icon :icon="clearingTestData ? 'spinner' : 'trash'" :spin="clearingTestData" />
                     {{ $t('inv_test_data_clear_btn') }}
                 </button>
-                <button type="button" class="btn btn-primary btn-sm" @click="openQuickAdd">
+                <button v-if="$root.canWrite" type="button" class="btn btn-primary btn-sm" @click="openQuickAdd">
                     <font-awesome-icon icon="plus" /> {{ $t('Register Device') }}
                 </button>
             </div>

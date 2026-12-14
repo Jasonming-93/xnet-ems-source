@@ -205,6 +205,8 @@ const { heartbeatSocketHandler } = require("./socket-handlers/heartbeat-socket-h
 const { notificationSocketHandler } = require("./socket-handlers/notification-socket-handler");
 const { settingsSocketHandler } = require("./socket-handlers/settings-socket-handler");
 const { inventorySocketHandler } = require("./socket-handlers/inventory-socket-handler");
+const { employeeSocketHandler } = require("./socket-handlers/employee-socket-handler");
+const EmployeeAuthService = require("./services/EmployeeAuthService");
 
 
 app.use(express.json());
@@ -576,7 +578,7 @@ let needSetup = false;
 
                         await R.exec("UPDATE `user` SET twofa_last_token = ? WHERE id = ? ", [
                             data.token,
-                            socket.userID,
+                            socket.actorUserId || socket.userID,
                         ]);
 
                         log.info("auth", `Successfully logged in user ${data.username}. IP=${clientIP}`);
@@ -612,8 +614,17 @@ let needSetup = false;
                 return;
             }
 
-            socket.leave(socket.userID);
+            if (socket.userID) {
+                socket.leave(socket.userID);
+            }
+            if (socket.actorUserId) {
+                socket.leave(`employee:${socket.actorUserId}`);
+            }
             socket.userID = null;
+            socket.actorUserId = null;
+            socket.actorUsername = null;
+            socket.actorRole = null;
+            socket.allowedRegions = null;
 
             if (typeof callback === "function") {
                 callback();
@@ -629,7 +640,7 @@ let needSetup = false;
                 checkLogin(socket);
                 await doubleCheckPassword(socket, currentPassword);
 
-                let user = await R.findOne("user", " id = ? AND active = 1 ", [socket.userID]);
+                let user = await R.findOne("user", " id = ? AND active = 1 ", [socket.actorUserId || socket.userID]);
 
                 if (user.twofa_status === 0) {
                     let newSecret = genSecret();
@@ -640,9 +651,9 @@ let needSetup = false;
                     // Related issue: https://github.com/louislam/uptime-kuma/issues/486
                     encodedSecret = encodedSecret.toString().replace(/=/g, "");
 
-                    let uri = `otpauth://totp/Uptime%20Kuma:${user.username}?secret=${encodedSecret}`;
+                    let uri = `otpauth://totp/X-NET%20EMS:${user.username}?secret=${encodedSecret}`;
 
-                    await R.exec("UPDATE `user` SET twofa_secret = ? WHERE id = ? ", [newSecret, socket.userID]);
+                    await R.exec("UPDATE `user` SET twofa_secret = ? WHERE id = ? ", [newSecret, user.id]);
 
                     callback({
                         ok: true,
@@ -674,7 +685,7 @@ let needSetup = false;
                 checkLogin(socket);
                 await doubleCheckPassword(socket, currentPassword);
 
-                await R.exec("UPDATE `user` SET twofa_status = 1 WHERE id = ? ", [socket.userID]);
+                await R.exec("UPDATE `user` SET twofa_status = 1 WHERE id = ? ", [socket.actorUserId || socket.userID]);
 
                 log.info("auth", `Saved 2FA token. IP=${clientIP}`);
 
@@ -703,7 +714,7 @@ let needSetup = false;
 
                 checkLogin(socket);
                 await doubleCheckPassword(socket, currentPassword);
-                await TwoFA.disable2FA(socket.userID);
+                await TwoFA.disable2FA(socket.actorUserId || socket.userID);
 
                 log.info("auth", `Disabled 2FA token. IP=${clientIP}`);
 
@@ -727,7 +738,7 @@ let needSetup = false;
                 checkLogin(socket);
                 await doubleCheckPassword(socket, currentPassword);
 
-                let user = await R.findOne("user", " id = ? AND active = 1 ", [socket.userID]);
+                let user = await R.findOne("user", " id = ? AND active = 1 ", [socket.actorUserId || socket.userID]);
 
                 let verify = notp.totp.verify(token, user.twofa_secret, twoFAVerifyOptions);
 
@@ -756,7 +767,7 @@ let needSetup = false;
             try {
                 checkLogin(socket);
 
-                let user = await R.findOne("user", " id = ? AND active = 1 ", [socket.userID]);
+                let user = await R.findOne("user", " id = ? AND active = 1 ", [socket.actorUserId || socket.userID]);
 
                 if (user.twofa_status === 1) {
                     callback({
@@ -834,6 +845,9 @@ let needSetup = false;
 
         // ─── Inventory 资产管理 (Phase 1只读接口) ───
         inventorySocketHandler(socket, server, io, { checkLogin, startMonitor });
+
+        // ─── 员工账号与操作审计日志（仅管理员）───
+        employeeSocketHandler(socket, server, io, { checkLogin });
 
         // ─── Heartbeat 心跳查询与统计清空（已解耦至独立 Handler）───
         heartbeatSocketHandler(socket, { checkLogin, server, restartMonitor });
@@ -990,34 +1004,62 @@ async function checkOwner(userID, monitorID) {
  * @returns {Promise<void>}
  */
 async function afterLogin(socket, user) {
-    socket.userID = user.id;
-    socket.join(user.id);
+    const actorRole = EmployeeAuthService.normalizeRole(user.role);
+    const allowedRegions = EmployeeAuthService.parseAllowedRegions(user.allowed_regions, actorRole);
+    const ownerUserId = await EmployeeAuthService.getPrimaryOwnerUserId();
+
+    socket.actorUserId = user.id;
+    socket.actorUsername = user.username;
+    socket.actorRole = actorRole;
+    socket.allowedRegions = allowedRegions;
+    // Shared operational data: all roles operate against the primary owner's shared monitors/assets
+    socket.userID = ownerUserId || user.id;
+
+    if (actorRole === "admin") {
+        socket.join(socket.userID);
+    } else {
+        // Scoped employees join a private room so they never receive unfiltered admin broadcasts
+        socket.join(`employee:${socket.actorUserId}`);
+    }
+
+    socket.emit("employeeProfile", {
+        id: user.id,
+        username: user.username,
+        role: actorRole,
+        allowedRegions,
+    });
 
     let monitorList = await server.sendMonitorList(socket);
-    await Promise.allSettled([
+    const initTasks = [
         sendInfo(socket),
-        server.sendMaintenanceList(socket),
-        sendNotificationList(socket),
-        sendProxyList(socket),
-        sendDockerHostList(socket),
-        sendAPIKeyList(socket),
-        sendRemoteBrowserList(socket),
         sendMonitorTypeList(socket),
-    ]);
+    ];
+    if (actorRole === "admin") {
+        initTasks.push(
+            server.sendMaintenanceList(socket),
+            sendNotificationList(socket),
+            sendProxyList(socket),
+            sendDockerHostList(socket),
+            sendAPIKeyList(socket),
+            sendRemoteBrowserList(socket)
+        );
+    }
+    await Promise.allSettled(initTasks);
 
     await StatusPage.sendStatusPageList(io, socket);
 
+    const statsTargetRoom = actorRole === "admin" ? socket.userID : `employee:${socket.actorUserId}`;
     const monitorPromises = [];
     for (let monitorID in monitorList) {
         monitorPromises.push(sendHeartbeatList(socket, monitorID));
-        monitorPromises.push(Monitor.sendStats(io, monitorID, user.id));
+        monitorPromises.push(Monitor.sendStats(io, monitorID, statsTargetRoom));
     }
 
     await Promise.all(monitorPromises);
 
     // Set server timezone from client browser if not set
     // It should be run once only
-    if (!(await Settings.get("initServerTimezone"))) {
+    if (actorRole === "admin" && !(await Settings.get("initServerTimezone"))) {
         log.debug("server", "emit initServerTimezone");
         socket.emit("initServerTimezone");
     }

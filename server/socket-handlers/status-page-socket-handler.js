@@ -8,6 +8,7 @@ const apicache = require("../modules/apicache");
 const StatusPage = require("../model/status_page");
 const { UptimeKumaServer } = require("../uptime-kuma-server");
 const { Settings } = require("../settings");
+const EmployeeAuthService = require("../services/EmployeeAuthService");
 
 /**
  * Validates incident data
@@ -34,6 +35,7 @@ module.exports.statusPageSocketHandler = (socket) => {
     socket.on("postIncident", async (slug, incident, callback) => {
         try {
             checkLogin(socket);
+            EmployeeAuthService.assertAdmin(socket);
 
             let statusPageID = await StatusPage.slugToID(slug);
 
@@ -84,6 +86,7 @@ module.exports.statusPageSocketHandler = (socket) => {
     socket.on("unpinIncident", async (slug, callback) => {
         try {
             checkLogin(socket);
+            EmployeeAuthService.assertAdmin(socket);
 
             let statusPageID = await StatusPage.slugToID(slug);
 
@@ -124,6 +127,7 @@ module.exports.statusPageSocketHandler = (socket) => {
     socket.on("editIncident", async (slug, incidentID, incident, callback) => {
         try {
             checkLogin(socket);
+            EmployeeAuthService.assertAdmin(socket);
 
             let statusPageID = await StatusPage.slugToID(slug);
             if (!statusPageID) {
@@ -187,6 +191,7 @@ module.exports.statusPageSocketHandler = (socket) => {
     socket.on("deleteIncident", async (slug, incidentID, callback) => {
         try {
             checkLogin(socket);
+            EmployeeAuthService.assertAdmin(socket);
 
             let statusPageID = await StatusPage.slugToID(slug);
             if (!statusPageID) {
@@ -227,6 +232,7 @@ module.exports.statusPageSocketHandler = (socket) => {
     socket.on("resolveIncident", async (slug, incidentID, callback) => {
         try {
             checkLogin(socket);
+            EmployeeAuthService.assertAdmin(socket);
 
             let statusPageID = await StatusPage.slugToID(slug);
             if (!statusPageID) {
@@ -292,6 +298,7 @@ module.exports.statusPageSocketHandler = (socket) => {
     socket.on("saveStatusPage", async (slug, config, imgDataUrl, publicGroupList, callback) => {
         try {
             checkLogin(socket);
+            EmployeeAuthService.assertAdmin(socket);
 
             // Save Config
             let statusPage = await R.findOne("status_page", " slug = ? ", [slug]);
@@ -436,6 +443,7 @@ module.exports.statusPageSocketHandler = (socket) => {
     socket.on("addStatusPage", async (title, slug, callback) => {
         try {
             checkLogin(socket);
+            EmployeeAuthService.assertAdmin(socket);
 
             title = title?.trim();
             slug = slug?.trim();
@@ -484,6 +492,7 @@ module.exports.statusPageSocketHandler = (socket) => {
 
         try {
             checkLogin(socket);
+            EmployeeAuthService.assertAdmin(socket);
 
             let statusPageID = await StatusPage.slugToID(slug);
 

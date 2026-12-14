@@ -25,8 +25,9 @@
             <span v-else>{{ alertCount > 0 ? $t('alertCount', alertCount) : $t('Alerts') }}</span>
           </button>
 
-          <!-- 拖拽编辑按钮 (自定义 Move 图标) -->
+          <!-- 拖拽编辑按钮 (自定义 Move 图标；viewer 只读角色隐藏) -->
           <button
+            v-if="$root?.canWrite !== false"
             id="geomap-drag-edit-btn"
             :title="editMode ? $t('Exit Drag Mode') : $t('Enter Drag Mode')"
             @click="toggleEditMode"

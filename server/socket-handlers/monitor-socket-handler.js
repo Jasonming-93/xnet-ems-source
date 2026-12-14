@@ -29,6 +29,8 @@ const LifecycleOrchestrator = require("../core/LifecycleOrchestrator");
 const StatusPageService = require("../services/StatusPageService");
 // ─── [PHASE 3 TASK 2] GIS 坐标写入已迁移到 GISService ────────────────
 const GISService = require("../services/GISService");
+const EmployeeAuthService = require("../services/EmployeeAuthService");
+const EmployeeAuditService = require("../services/EmployeeAuditService");
 
 // ─────────────────────────────────────────────────────────────
 // 内部引用（通过参数注入避免循环依赖）
@@ -67,6 +69,7 @@ function monitorSocketHandler(socket, server, io, {
     socket.on("add", async (monitor, callback) => {
         try {
             checkLogin(socket);
+            EmployeeAuthService.assertCanWrite(socket);
 
             // Extract optional inventoryAssetId passed by inventory deploy flow (never stored on monitor table)
             const requestedInventoryAssetId = monitor.inventoryAssetId ? Number(monitor.inventoryAssetId) : null;
@@ -119,6 +122,16 @@ function monitorSocketHandler(socket, server, io, {
                         // ignore malformed json
                     }
                 }
+            }
+
+            // Enforce regional scope for non-admin operators before creating/reusing monitor
+            if (EmployeeAuthService.getActorContext(socket).role !== "admin") {
+                let targetRegion = autoBoundAsset?.region || autoBoundAsset?.site_name || physicalAssetData.district || null;
+                if (!targetRegion && monitor.parent) {
+                    const parentRow = await R.getRow("SELECT name FROM monitor WHERE id = ?", [monitor.parent]);
+                    if (parentRow && parentRow.name) targetRegion = parentRow.name;
+                }
+                EmployeeAuthService.assertRegionAllowed(socket, targetRegion);
             }
 
             // If deploying an unbound inventory asset and a same-region same-IP orphan monitor exists,
@@ -216,6 +229,15 @@ function monitorSocketHandler(socket, server, io, {
             }
 
             log.info("monitor", `Added Monitor: ${bean.id} User ID: ${socket.userID}`);
+            await EmployeeAuditService.record({
+                actor: socket,
+                action: "monitor.create",
+                targetType: "monitor",
+                targetId: bean.id,
+                region: autoBoundAsset?.region || physicalAssetData.district || null,
+                summary: `Created monitor ${bean.name || bean.hostname || bean.id}`,
+                after: { id: bean.id, name: bean.name, type: bean.type, hostname: bean.hostname },
+            });
             callback({
                 ok: true,
                 msg: "successAdded",
@@ -237,13 +259,18 @@ function monitorSocketHandler(socket, server, io, {
         try {
             let removeGroupChildren = false;
             checkLogin(socket);
+            EmployeeAuthService.assertCanWrite(socket);
 
             let bean = await R.findOne("monitor", " id = ? ", [monitor.id]);
             const oldName = bean?.name;
             const oldType = bean?.type;
 
-            if (bean.user_id !== socket.userID) {
+            if (!bean || bean.user_id !== socket.userID) {
                 throw new Error("Permission denied.");
+            }
+            const existingRegion = await EmployeeAuthService.assertMonitorRegionAllowed(socket, bean.id);
+            if (monitor.district) {
+                EmployeeAuthService.assertRegionAllowed(socket, monitor.district);
             }
 
             // 检测父节点是否为自身的后代（避免循环）
@@ -404,7 +431,18 @@ function monitorSocketHandler(socket, server, io, {
             // ── Inventory sync ────────────────────────────────────────────────
             // If this monitor is linked to an inventory asset, push the updated
             // URL/hostname/type/name back so the inventory record stays current.
-            await InventoryAssetService.syncFromMonitor(bean.id, monitor, String(socket.userID));
+            await InventoryAssetService.syncFromMonitor(bean.id, monitor, socket.actorUsername || String(socket.userID));
+
+            await EmployeeAuditService.record({
+                actor: socket,
+                action: "monitor.update",
+                targetType: "monitor",
+                targetId: bean.id,
+                region: monitor.district || existingRegion || null,
+                summary: `Updated monitor ${bean.name || bean.id}`,
+                before: { name: oldName, type: oldType },
+                after: { name: bean.name, type: bean.type, hostname: bean.hostname, parent: bean.parent },
+            });
 
             if (typeof callback === "function") {
                 callback({
@@ -440,6 +478,7 @@ function monitorSocketHandler(socket, server, io, {
         try {
             // [FIX-Critical-1] 强制鉴权：未登录客户端直接拒绝
             checkLogin(socket);
+            EmployeeAuthService.assertCanWrite(socket);
 
             const parsedLat = parseFloat(lat);
             const parsedLng = parseFloat(lng);
@@ -461,16 +500,35 @@ function monitorSocketHandler(socket, server, io, {
             if (!ownership) {
                 throw new Error("Permission denied: monitor not found or access forbidden");
             }
+            const region = await EmployeeAuthService.assertMonitorRegionAllowed(socket, monitorID);
 
             // [PHASE 3 TASK 2 AFTER] 委托 GISService 处理坐标写入（移除 handler 直接 SQL）
             const coords = await GISService.updateCoords(monitorID, socket.userID, lat, lng);
 
+            await EmployeeAuditService.record({
+                actor: socket,
+                action: "monitor.coords",
+                targetType: "monitor",
+                targetId: monitorID,
+                region: region || null,
+                summary: `Updated coordinates for monitor #${monitorID}`,
+                after: { lat: coords.lat, lng: coords.lng },
+            });
+
             // Delta广播（只推送 ~50 字节，而非全量 JSON）
-            io.to(socket.userID).emit("monitorPositionDelta", {
+            const deltaPayload = {
                 monitorID: String(monitorID),
                 lat: coords.lat,
                 lng: coords.lng,
-            });
+            };
+            io.to(socket.userID).emit("monitorPositionDelta", deltaPayload);
+            if (io && io.sockets && io.sockets.sockets) {
+                for (const s of io.sockets.sockets.values()) {
+                    if (s && s.actorRole && s.actorRole !== "admin" && EmployeeAuthService.isRegionAllowed(s, region)) {
+                        s.emit("monitorPositionDelta", deltaPayload);
+                    }
+                }
+            }
 
             if (typeof callback === "function") {
                 callback({ ok: true, msg: "Saved successfully!" });
@@ -488,18 +546,37 @@ function monitorSocketHandler(socket, server, io, {
         try {
             // [FIX-Critical-1] 强制鉴权
             checkLogin(socket);
+            EmployeeAuthService.assertCanWrite(socket);
+            const region = await EmployeeAuthService.assertMonitorRegionAllowed(socket, monitorID);
 
             // [PHASE 3 TASK 2] 所有权校验 + 写入均委托 GISService
 
             // [PHASE 3 TASK 2 AFTER] 委托 GISService 处理路径写入（包含格式校验 + 权限校验）
             await GISService.updateLinePath(monitorID, socket.userID, pathData);
 
+            await EmployeeAuditService.record({
+                actor: socket,
+                action: "monitor.cable_path",
+                targetType: "monitor",
+                targetId: monitorID,
+                region: region || null,
+                summary: `Updated cable path for monitor #${monitorID}`,
+            });
+
             // [FIX-Critical-3] Delta广播替代全量 sendMonitorList
             // 只推送修改的线缆路径，广播给全部在线客户端同步视图
-            io.to(socket.userID).emit("monitorPathDelta", {
+            const pathDelta = {
                 monitorID: String(monitorID),
                 cablePath: pathData,
-            });
+            };
+            io.to(socket.userID).emit("monitorPathDelta", pathDelta);
+            if (io && io.sockets && io.sockets.sockets) {
+                for (const s of io.sockets.sockets.values()) {
+                    if (s && s.actorRole && s.actorRole !== "admin" && EmployeeAuthService.isRegionAllowed(s, region)) {
+                        s.emit("monitorPathDelta", pathDelta);
+                    }
+                }
+            }
 
             if (typeof callback === "function") {
                 callback({ ok: true, msg: "Path saved successfully!" });
@@ -530,11 +607,16 @@ function monitorSocketHandler(socket, server, io, {
             checkLogin(socket);
             log.info("monitor", `Get Monitor: ${monitorID} User ID: ${socket.userID}`);
             let monitor = await R.findOne("monitor", " id = ? AND user_id = ? ", [monitorID, socket.userID]);
+            if (!monitor) {
+                throw new Error("Monitor not found.");
+            }
+            await EmployeeAuthService.assertMonitorRegionAllowed(socket, monitorID);
             const monitorData = [{ id: monitor.id, active: monitor.active }];
             const preloadData = await Monitor.preparePreloadData(monitorData);
+            const json = EmployeeAuthService.sanitizeMonitorForActor(monitor.toJSON(preloadData), socket);
             callback({
                 ok: true,
-                monitor: monitor.toJSON(preloadData),
+                monitor: json,
             });
         } catch (e) {
             callback({ ok: false, msg: e.message });
@@ -545,6 +627,7 @@ function monitorSocketHandler(socket, server, io, {
     socket.on("getMonitorBeats", async (monitorID, period, callback) => {
         try {
             checkLogin(socket);
+            await EmployeeAuthService.assertMonitorRegionAllowed(socket, monitorID);
             log.info("monitor", `Get Monitor Beats: ${monitorID} User ID: ${socket.userID}`);
 
             if (period == null) {
@@ -567,8 +650,18 @@ function monitorSocketHandler(socket, server, io, {
     socket.on("resumeMonitor", async (monitorID, callback) => {
         try {
             checkLogin(socket);
+            EmployeeAuthService.assertCanWrite(socket);
+            const region = await EmployeeAuthService.assertMonitorRegionAllowed(socket, monitorID);
             await startMonitor(socket.userID, monitorID);
             await server.sendUpdateMonitorIntoList(socket, monitorID);
+            await EmployeeAuditService.record({
+                actor: socket,
+                action: "monitor.resume",
+                targetType: "monitor",
+                targetId: monitorID,
+                region: region || null,
+                summary: `Resumed monitor #${monitorID}`,
+            });
             callback({ ok: true, msg: "successResumed", msgi18n: true });
         } catch (e) {
             callback({ ok: false, msg: e.message });
@@ -579,8 +672,18 @@ function monitorSocketHandler(socket, server, io, {
     socket.on("pauseMonitor", async (monitorID, callback) => {
         try {
             checkLogin(socket);
+            EmployeeAuthService.assertCanWrite(socket);
+            const region = await EmployeeAuthService.assertMonitorRegionAllowed(socket, monitorID);
             await pauseMonitor(socket.userID, monitorID);
             await server.sendUpdateMonitorIntoList(socket, monitorID);
+            await EmployeeAuditService.record({
+                actor: socket,
+                action: "monitor.pause",
+                targetType: "monitor",
+                targetId: monitorID,
+                region: region || null,
+                summary: `Paused monitor #${monitorID}`,
+            });
             callback({ ok: true, msg: "successPaused", msgi18n: true });
         } catch (e) {
             callback({ ok: false, msg: e.message });
@@ -601,6 +704,8 @@ function monitorSocketHandler(socket, server, io, {
             }
 
             checkLogin(socket);
+            EmployeeAuthService.assertAdmin(socket);
+            const existingMonitor = await R.findOne("monitor", " id = ? ", [monitorID]);
             const startTime = Date.now();
 
             // ── 委托给生命周期编排器执行完整删除管线 ─────────────────────
@@ -613,6 +718,15 @@ function monitorSocketHandler(socket, server, io, {
                     socket,
                 }
             );
+
+            await EmployeeAuditService.record({
+                actor: socket,
+                action: "monitor.delete",
+                targetType: "monitor",
+                targetId: monitorID,
+                summary: `Deleted monitor ${existingMonitor?.name || monitorID}`,
+                before: existingMonitor ? { id: existingMonitor.id, name: existingMonitor.name, type: existingMonitor.type } : null,
+            });
 
             const elapsed = Date.now() - startTime;
             log.info("DB", `Delete Monitor orchestrated in: ${elapsed} ms`);
@@ -657,6 +771,7 @@ function monitorSocketHandler(socket, server, io, {
     socket.on("syncGroupStatusPages", async (callback) => {
         try {
             checkLogin(socket);
+            EmployeeAuthService.assertAdmin(socket);
             const groups = await R.find("monitor", " type = 'group' AND user_id = ? ", [socket.userID]);
             for (const bean of groups) {
                 await StatusPageService.ensureGroupStatusPageAndTag(bean);

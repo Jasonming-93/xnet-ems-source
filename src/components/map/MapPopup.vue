@@ -96,6 +96,7 @@
                                 <div class="coords-idle-row">
                                     <span class="coords-readonly font-monospace">{{ readonlyCoordsDisplay }}</span>
                                     <button
+                                        v-if="$root?.canWrite !== false"
                                         type="button"
                                         class="icon-btn coords-locate-btn"
                                         :disabled="locatingState === 'locating'"
@@ -304,7 +305,7 @@ export default {
         },
         showMikrotikRemote() {
             return Boolean(
-                (this.isAdmin || this.$root?.loggedIn) &&
+                (this.$root?.canViewWinbox ?? this.isAdmin) &&
                 (this.monitor?.mikrotikWinbox || this.monitor?.mikrotikWebfig)
             );
         },

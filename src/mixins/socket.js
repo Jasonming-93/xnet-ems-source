@@ -55,6 +55,12 @@ export default {
                 initedSocketIO: false,
             },
             username: null,
+            employeeProfile: {
+                id: null,
+                username: null,
+                role: "admin",
+                allowedRegions: null,
+            },
             remember: localStorage.remember !== "0",
             allowLoginDialog: false, // Allowed to show login dialog, but "loggedIn" have to be true too. This exists because prevent the login dialog show 0.1s in first before the socket server auth-ed.
             loggedIn: false,
@@ -229,6 +235,17 @@ export default {
                 }
             });
 
+            socket.on("employeeProfile", (profile) => {
+                if (profile && typeof profile === "object") {
+                    this.employeeProfile = {
+                        id: profile.id ?? null,
+                        username: profile.username ?? null,
+                        role: profile.role || "admin",
+                        allowedRegions: Array.isArray(profile.allowedRegions) ? profile.allowedRegions : null,
+                    };
+                }
+            });
+
             socket.on("monitorList", (data) => {
                 this.assignMonitorUrlParser(data);
                 
@@ -278,11 +295,13 @@ export default {
                     // ─── [Group Lifecycle] 首次加载后静默补建历史遗留状态页 ───
                     // 对所有已存在但缺少状态页的 Group Monitor（如 "1233"）自动补建。
                     // 仅在首次连接时运行一次，重连不再触发。
-                    socket.emit("syncGroupStatusPages", (res) => {
-                        if (res?.ok && res.created > 0) {
-                            console.info(`[XNetEMS] Auto-synced ${res.created} Group Status Page(s).`);
-                        }
-                    });
+                    if (this.isAdmin) {
+                        socket.emit("syncGroupStatusPages", (res) => {
+                            if (res?.ok && res.created > 0) {
+                                console.info(`[XNetEMS] Auto-synced ${res.created} Group Status Page(s).`);
+                            }
+                        });
+                    }
                     // ─────────────────────────────────────────────────────────
                 } else {
                     // 重连后新 Snapshot 到达：游运观测器重设基线，双轨校验器继续运行
@@ -1229,6 +1248,30 @@ export default {
             }
             return this.info.version === this.frontendVersion;
         },
+
+        isAdmin() {
+            return !this.loggedIn || (this.employeeProfile?.role || "admin") === "admin";
+        },
+
+        isOperator() {
+            return this.loggedIn && this.employeeProfile?.role === "operator";
+        },
+
+        isViewer() {
+            return this.loggedIn && this.employeeProfile?.role === "viewer";
+        },
+
+        canWrite() {
+            return this.isAdmin || this.isOperator;
+        },
+
+        canDelete() {
+            return this.isAdmin;
+        },
+
+        canViewWinbox() {
+            return this.isAdmin || this.isOperator;
+        },
     },
 
     watch: {
@@ -1280,6 +1323,12 @@ export default {
                     staleRegions: [],
                     thresholdMinutes: 11,
                     checkedAt: null,
+                };
+                this.employeeProfile = {
+                    id: null,
+                    username: null,
+                    role: "admin",
+                    allowedRegions: null,
                 };
             }
         },

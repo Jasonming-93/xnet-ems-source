@@ -1,5 +1,6 @@
 const { checkLogin } = require("../util-server");
 const Database = require("../database");
+const EmployeeAuthService = require("../services/EmployeeAuthService");
 
 /**
  * Handlers for database
@@ -26,6 +27,7 @@ module.exports.databaseSocketHandler = (socket) => {
     socket.on("shrinkDatabase", async (callback) => {
         try {
             checkLogin(socket);
+            EmployeeAuthService.assertAdmin(socket);
             await Database.shrink();
             callback({
                 ok: true,

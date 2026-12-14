@@ -7,6 +7,7 @@ const apicache = require("../modules/apicache");
 const APIKey = require("../model/api_key");
 const { Settings } = require("../settings");
 const { sendAPIKeyList } = require("../client");
+const EmployeeAuthService = require("../services/EmployeeAuthService");
 
 /**
  * Handlers for API keys
@@ -18,6 +19,7 @@ module.exports.apiKeySocketHandler = (socket) => {
     socket.on("addAPIKey", async (key, callback) => {
         try {
             checkLogin(socket);
+            EmployeeAuthService.assertAdmin(socket);
 
             let clearKey = nanoid(40);
             let hashedKey = await passwordHash.generate(clearKey);
@@ -54,6 +56,7 @@ module.exports.apiKeySocketHandler = (socket) => {
     socket.on("getAPIKeyList", async (callback) => {
         try {
             checkLogin(socket);
+            EmployeeAuthService.assertAdmin(socket);
             await sendAPIKeyList(socket);
             callback({
                 ok: true,
@@ -70,6 +73,7 @@ module.exports.apiKeySocketHandler = (socket) => {
     socket.on("deleteAPIKey", async (keyID, callback) => {
         try {
             checkLogin(socket);
+            EmployeeAuthService.assertAdmin(socket);
 
             log.debug("apikeys", `Deleted API Key: ${keyID} User ID: ${socket.userID}`);
 
@@ -95,6 +99,7 @@ module.exports.apiKeySocketHandler = (socket) => {
     socket.on("disableAPIKey", async (keyID, callback) => {
         try {
             checkLogin(socket);
+            EmployeeAuthService.assertAdmin(socket);
 
             log.debug("apikeys", `Disabled Key: ${keyID} User ID: ${socket.userID}`);
 

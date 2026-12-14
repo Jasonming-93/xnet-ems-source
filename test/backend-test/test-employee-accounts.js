@@ -1,0 +1,520 @@
+const { describe, it, before, after } = require("node:test");
+const assert = require("node:assert");
+const fs = require("node:fs");
+const os = require("node:os");
+const path = require("node:path");
+const { EventEmitter } = require("node:events");
+const express = require("express");
+const { R } = require("redbean-node");
+
+const Database = require("../../server/database");
+const { UptimeKumaServer } = require("../../server/uptime-kuma-server");
+const { Settings } = require("../../server/settings");
+const passwordHash = require("../../server/password-hash");
+const User = require("../../server/model/user");
+const EmployeeAuthService = require("../../server/services/EmployeeAuthService");
+const EmployeeAuditService = require("../../server/services/EmployeeAuditService");
+const InventoryAssetService = require("../../server/services/InventoryAssetService");
+const { employeeSocketHandler } = require("../../server/socket-handlers/employee-socket-handler");
+const { inventorySocketHandler } = require("../../server/socket-handlers/inventory-socket-handler");
+const { monitorSocketHandler } = require("../../server/socket-handlers/monitor-socket-handler");
+const { settingsSocketHandler } = require("../../server/socket-handlers/settings-socket-handler");
+const { checkLogin } = require("../../server/util-server");
+const apiRouter = require("../../server/routers/api-router");
+
+function invokeExpress(app, { method = "POST", url, headers = {}, body = {} }) {
+    return new Promise((resolve, reject) => {
+        const normalizedHeaders = {};
+        for (const [k, v] of Object.entries(headers)) {
+            normalizedHeaders[k.toLowerCase()] = v;
+        }
+        const req = {
+            method,
+            url,
+            originalUrl: url,
+            headers: normalizedHeaders,
+            body,
+            query: {},
+            ip: "127.0.0.1",
+            socket: { remoteAddress: "127.0.0.1" },
+            connection: { remoteAddress: "127.0.0.1" },
+            get(name) { return normalizedHeaders[name.toLowerCase()]; },
+            header(name) { return normalizedHeaders[name.toLowerCase()]; },
+        };
+        Object.setPrototypeOf(req, express.request);
+
+        let statusCode = 200;
+        const resHeaders = {};
+        const res = {
+            statusCode: 200,
+            locals: {},
+            headersSent: false,
+            setHeader(k, v) { resHeaders[k.toLowerCase()] = v; },
+            getHeader(k) { return resHeaders[k.toLowerCase()]; },
+            header(k, v) { resHeaders[k.toLowerCase()] = v; return this; },
+            status(code) { statusCode = code; this.statusCode = code; return this; },
+            json(payload) {
+                this.headersSent = true;
+                resolve({ status: statusCode, body: payload });
+                return this;
+            },
+            send(payload) {
+                this.headersSent = true;
+                resolve({ status: statusCode, body: payload });
+                return this;
+            },
+            sendStatus(code) {
+                statusCode = code;
+                this.headersSent = true;
+                resolve({ status: code, body: null });
+                return this;
+            },
+            end() {
+                if (!this.headersSent) {
+                    this.headersSent = true;
+                    resolve({ status: statusCode, body: null });
+                }
+            },
+        };
+        Object.setPrototypeOf(res, express.response);
+        app.handle(req, res, (err) => {
+            if (err) reject(err);
+            else resolve({ status: 404, body: { ok: false, msg: "Not Found" } });
+        });
+    });
+}
+
+function createMockSocket({ userID, actorUserId, actorUsername, actorRole, allowedRegions }) {
+    const emitter = new EventEmitter();
+    emitter.id = `sock-${actorUsername}-${Math.random().toString(36).slice(2, 8)}`;
+    emitter.userID = userID;
+    emitter.actorUserId = actorUserId;
+    emitter.actorUsername = actorUsername;
+    emitter.actorRole = actorRole;
+    emitter.allowedRegions = allowedRegions;
+    emitter.handshake = { address: "127.0.0.1" };
+    emitter.emitted = [];
+    emitter.call = (event, ...args) => new Promise((resolve) => {
+        const listeners = emitter.listeners(event);
+        assert.ok(listeners.length > 0, `No listener registered for '${event}'`);
+        listeners[0](...args, resolve);
+    });
+    return emitter;
+}
+
+describe("Employee Accounts, Regional RBAC & Operation Audit Log", () => {
+    let tempDir;
+    let adminUser;
+    let operatorUser;
+    let viewerUser;
+    let adminToken;
+    let operatorToken;
+    let viewerToken;
+    let brooksideAssetId;
+    let athiAssetId;
+    let brooksideMonitorId;
+    let athiMonitorId;
+    let brooksideMkMonitorId;
+    let athiMkMonitorId;
+    let app;
+    let mockServer;
+    let mockIo;
+
+    before(async () => {
+        tempDir = fs.mkdtempSync(path.join(os.tmpdir(), "xnet-emp-test-"));
+        Database.initDataDir({ "data-dir": tempDir });
+        Database.writeDBConfig({ type: "sqlite" });
+        await Database.connect(false, true, true);
+        await Database.patch();
+
+        const server = UptimeKumaServer.getInstance();
+        server.jwtSecret = "test-emp-jwt-secret-123456";
+        await Settings.set("disableAuth", false, "general");
+
+        // Primary Admin
+        adminUser = R.dispense("user");
+        adminUser.username = "boss_admin";
+        adminUser.password = await passwordHash.generate("AdminPass123!");
+        adminUser.active = 1;
+        adminUser.role = "admin";
+        adminUser.allowed_regions = null;
+        await R.store(adminUser);
+        adminToken = User.createJWT(adminUser, server.jwtSecret);
+
+        // Seed 2 regions: Brookside & ATHI RIVER (assets + monitors + MikroTik roots)
+        const now = new Date().toISOString();
+        await R.exec(
+            `INSERT INTO monitor (name, active, user_id, type, hostname, url, interval, maxretries, timeout)
+             VALUES (?, 1, ?, 'push', '172.16.11.41', 'http://172.16.11.41', 90, 2, 10)`,
+            ["172.16.11.41", adminUser.id]
+        );
+        brooksideMonitorId = Number(await R.getCell("SELECT last_insert_rowid()"));
+        await R.exec(
+            `INSERT INTO monitor_assets (monitor_id, lat, lng, district, role) VALUES (?, -1.26, 36.80, 'Brookside', 'standard')`,
+            [brooksideMonitorId]
+        );
+        const bAsset = await InventoryAssetService.createAsset({
+            asset_code: "ONU-BRK-41",
+            device_type: "onu",
+            lifecycle_state: "deployed",
+            warehouse_location: "Brookside",
+            mac_address: "AA:11:22:33:44:01",
+            custom_json: { ip: "172.16.11.41", district: "Brookside" },
+        }, "boss_admin");
+        brooksideAssetId = Number(bAsset.id);
+        await R.exec("UPDATE inventory_assets SET lifecycle_state = 'deployed', current_monitor_id = ? WHERE id = ?", [brooksideMonitorId, brooksideAssetId]);
+
+        await R.exec(
+            `INSERT INTO monitor (name, active, user_id, type, hostname, url, interval, maxretries, timeout)
+             VALUES (?, 1, ?, 'push', '172.16.10.4', 'http://172.16.10.4', 660, 2, 10)`,
+            ["172.16.10.4", adminUser.id]
+        );
+        athiMonitorId = Number(await R.getCell("SELECT last_insert_rowid()"));
+        await R.exec(
+            `INSERT INTO monitor_assets (monitor_id, lat, lng, district, role) VALUES (?, -1.45, 36.98, 'ATHI RIVER', 'standard')`,
+            [athiMonitorId]
+        );
+        const aAsset = await InventoryAssetService.createAsset({
+            asset_code: "ONU-ATHI-4",
+            device_type: "onu",
+            lifecycle_state: "deployed",
+            warehouse_location: "ATHI RIVER",
+            mac_address: "AA:11:22:33:44:02",
+            custom_json: { ip: "172.16.10.4", district: "ATHI RIVER" },
+        }, "boss_admin");
+        athiAssetId = Number(aAsset.id);
+        await R.exec("UPDATE inventory_assets SET lifecycle_state = 'deployed', current_monitor_id = ? WHERE id = ?", [athiMonitorId, athiAssetId]);
+
+        // Seed MikroTik roots in both regions with WinBox & WebFig
+        await R.exec(
+            `INSERT INTO monitor (name, active, user_id, type, hostname, url, interval)
+             VALUES ('Brookside-MK', 1, ?, 'push', '172.16.11.1', 'http://172.16.11.1', 660)`,
+            [adminUser.id]
+        );
+        brooksideMkMonitorId = Number(await R.getCell("SELECT last_insert_rowid()"));
+        await R.exec(
+            `INSERT INTO regional_mikrotik_roots (region, name, latitude, longitude, winbox_addr, webfig_url, monitor_id, created_at, updated_at)
+             VALUES ('Brookside', 'Brookside-MK', -1.261, 36.801, 'mk.brookside.local:8291', 'http://mk.brookside.local:8080', ?, ?, ?)`,
+            [brooksideMkMonitorId, now, now]
+        );
+
+        await R.exec(
+            `INSERT INTO monitor (name, active, user_id, type, hostname, url, interval)
+             VALUES ('Athi-MK', 1, ?, 'push', '172.16.10.1', 'http://172.16.10.1', 660)`,
+            [adminUser.id]
+        );
+        athiMkMonitorId = Number(await R.getCell("SELECT last_insert_rowid()"));
+        await R.exec(
+            `INSERT INTO regional_mikrotik_roots (region, name, latitude, longitude, winbox_addr, webfig_url, monitor_id, created_at, updated_at)
+             VALUES ('ATHI RIVER', 'Athi-MK', -1.432, 36.980, 'mk.athi.local:19179', 'http://mk.athi.local:19180', ?, ?, ?)`,
+            [athiMkMonitorId, now, now]
+        );
+
+        mockIo = {
+            to: () => ({ emit: () => {} }),
+            sockets: { sockets: new Map() },
+        };
+        mockServer = {
+            io: mockIo,
+            jwtSecret: server.jwtSecret,
+            monitorList: {},
+            sendMonitorList: async () => ({}),
+            sendUpdateMonitorIntoList: async () => {},
+            sendDeleteMonitorFromList: async () => {},
+            sendMaintenanceList: async () => {},
+            disconnectAllSocketClients: () => {},
+            getTimezone: async () => "UTC",
+            setTimezone: async () => {},
+        };
+
+        app = express();
+        app.use(express.json());
+        app.use(apiRouter);
+    });
+
+    after(async () => {
+        try { await Database.close(); } catch { /* ignore */ }
+        try { fs.rmSync(tempDir, { recursive: true, force: true }); } catch { /* ignore */ }
+    });
+
+    function bindHandlers(sock) {
+        employeeSocketHandler(sock, mockServer, mockIo, { checkLogin });
+        inventorySocketHandler(sock, mockServer, mockIo, { checkLogin, startMonitor: async () => {} });
+        monitorSocketHandler(sock, mockServer, mockIo, {
+            checkLogin,
+            startMonitor: async () => {},
+            pauseMonitor: async () => {},
+            restartMonitor: async () => {},
+            updateMonitorNotification: async () => {},
+        });
+        settingsSocketHandler(sock, {
+            checkLogin,
+            server: mockServer,
+            getSettings: async () => ({}),
+            setSettings: async () => {},
+            setting: async () => false,
+            doubleCheckPassword: async () => adminUser,
+        });
+    }
+
+    it("1. Admin can create operator & viewer accounts with bcrypt password hashes and region scoping", async () => {
+        const adminSock = createMockSocket({
+            userID: adminUser.id,
+            actorUserId: adminUser.id,
+            actorUsername: adminUser.username,
+            actorRole: "admin",
+            allowedRegions: null,
+        });
+        bindHandlers(adminSock);
+
+        const opRes = await adminSock.call("createEmployee", {
+            username: "op_brookside",
+            password: "OpPassword123",
+            role: "operator",
+            allowedRegions: ["Brookside"],
+        });
+        assert.strictEqual(opRes.ok, true);
+        assert.strictEqual(opRes.data.role, "operator");
+        assert.deepStrictEqual(opRes.data.allowedRegions, ["Brookside"]);
+        assert.strictEqual(opRes.data.password, undefined, "Password hash must never be returned");
+
+        const vwRes = await adminSock.call("createEmployee", {
+            username: "viewer_brookside",
+            password: "VwPassword123",
+            role: "viewer",
+            allowedRegions: ["Brookside"],
+        });
+        assert.strictEqual(vwRes.ok, true);
+        assert.strictEqual(vwRes.data.role, "viewer");
+        assert.deepStrictEqual(vwRes.data.allowedRegions, ["Brookside"]);
+
+        // Verify bcrypt password storage
+        operatorUser = await R.findOne("user", " username = ? ", ["op_brookside"]);
+        viewerUser = await R.findOne("user", " username = ? ", ["viewer_brookside"]);
+        assert.ok(operatorUser.password.startsWith("$2"), "Password must be bcrypt hashed");
+        assert.strictEqual(passwordHash.verify("OpPassword123", operatorUser.password), true);
+        assert.strictEqual(passwordHash.verify("WrongPass", operatorUser.password), false);
+
+        operatorToken = User.createJWT(operatorUser, mockServer.jwtSecret);
+        viewerToken = User.createJWT(viewerUser, mockServer.jwtSecret);
+
+        // Cannot delete self
+        const selfDel = await adminSock.call("deleteEmployee", adminUser.id);
+        assert.strictEqual(selfDel.ok, false);
+    });
+
+    it("2. Operator sees & edits ONLY allowed region (Brookside), blocked on ATHI RIVER, cannot delete or change settings", async () => {
+        const opSock = createMockSocket({
+            userID: adminUser.id, // shared operational data owner
+            actorUserId: operatorUser.id,
+            actorUsername: operatorUser.username,
+            actorRole: "operator",
+            allowedRegions: ["Brookside"],
+        });
+        bindHandlers(opSock);
+
+        // Inventory list: only Brookside visible
+        const invRes = await opSock.call("listInventoryAssets", {});
+        assert.strictEqual(invRes.ok, true);
+        assert.strictEqual(invRes.data.length, 1);
+        assert.strictEqual(invRes.data[0].warehouse_location, "Brookside");
+
+        // MikroTik roots: only Brookside visible, WinBox/WebFig preserved for operator
+        const mkRes = await opSock.call("listRegionalMikrotiks");
+        assert.strictEqual(mkRes.ok, true);
+        assert.strictEqual(mkRes.data.length, 1);
+        assert.strictEqual(mkRes.data[0].region, "Brookside");
+        assert.strictEqual(mkRes.data[0].winbox_addr, "mk.brookside.local:8291");
+
+        // Can update Brookside asset
+        const updOk = await opSock.call("updateInventoryAsset", {
+            id: brooksideAssetId,
+            notes: "Updated by Brookside operator",
+        });
+        assert.strictEqual(updOk.ok, true);
+
+        // DENIED updating ATHI RIVER asset
+        const updDenied = await opSock.call("updateInventoryAsset", {
+            id: athiAssetId,
+            notes: "Cross-region tamper attempt",
+        });
+        assert.strictEqual(updDenied.ok, false);
+        assert.match(updDenied.msg, /not permitted|denied/i);
+
+        // DENIED deleting Brookside asset / monitor / unbinding
+        const delAsset = await opSock.call("deleteInventoryAsset", brooksideAssetId);
+        assert.strictEqual(delAsset.ok, false);
+        const delMon = await opSock.call("deleteMonitor", brooksideMonitorId, false);
+        assert.strictEqual(delMon.ok, false);
+        const unbind = await opSock.call("unbindInventoryAsset", { id: brooksideAssetId });
+        assert.strictEqual(unbind.ok, false);
+
+        // DENIED changing system settings or managing employee accounts
+        const setRes = await opSock.call("setSettings", { primaryBaseURL: "https://evil.test" }, "");
+        assert.strictEqual(setRes.ok, false);
+        const empListRes = await opSock.call("listEmployees");
+        assert.strictEqual(empListRes.ok, false);
+
+        // REST /coords & /cable-path: allowed on Brookside (200), DENIED on ATHI RIVER (403)
+        const coordsOk = await invokeExpress(app, {
+            url: `/api/monitor/${brooksideMonitorId}/coords`,
+            headers: { Authorization: `Bearer ${operatorToken}` },
+            body: { lat: -1.265, lng: 36.805 },
+        });
+        assert.strictEqual(coordsOk.status, 200);
+        assert.strictEqual(coordsOk.body.ok, true);
+
+        const coordsDenied = await invokeExpress(app, {
+            url: `/api/monitor/${athiMonitorId}/coords`,
+            headers: { Authorization: `Bearer ${operatorToken}` },
+            body: { lat: -1.455, lng: 36.985 },
+        });
+        assert.strictEqual(coordsDenied.status, 403);
+
+        const pathDenied = await invokeExpress(app, {
+            url: `/api/monitor/${athiMonitorId}/cable-path`,
+            headers: { Authorization: `Bearer ${operatorToken}` },
+            body: { path: [[-1.45, 36.98], [-1.46, 36.99]] },
+        });
+        assert.strictEqual(pathDenied.status, 403);
+    });
+
+    it("3. Viewer is strictly read-only within Brookside and has WinBox/WebFig stripped server-side", async () => {
+        const vwSock = createMockSocket({
+            userID: adminUser.id,
+            actorUserId: viewerUser.id,
+            actorUsername: viewerUser.username,
+            actorRole: "viewer",
+            allowedRegions: ["Brookside"],
+        });
+        bindHandlers(vwSock);
+
+        // Inventory list: only Brookside
+        const invRes = await vwSock.call("listInventoryAssets", {});
+        assert.strictEqual(invRes.ok, true);
+        assert.strictEqual(invRes.data.length, 1);
+        assert.strictEqual(invRes.data[0].warehouse_location, "Brookside");
+
+        // MikroTik roots: ONLY Brookside AND WinBox/WebFig stripped!
+        const mkRes = await vwSock.call("listRegionalMikrotiks");
+        assert.strictEqual(mkRes.ok, true);
+        assert.strictEqual(mkRes.data.length, 1);
+        assert.strictEqual(mkRes.data[0].winbox_addr, null);
+        assert.strictEqual(mkRes.data[0].webfig_url, null);
+
+        // Monitor list filter: ONLY Brookside AND WinBox/WebFig stripped!
+        const sampleMonitorMap = {
+            [brooksideMonitorId]: { id: brooksideMonitorId, name: "172.16.11.41", district: "Brookside" },
+            [athiMonitorId]: { id: athiMonitorId, name: "172.16.10.4", district: "ATHI RIVER" },
+            [brooksideMkMonitorId]: {
+                id: brooksideMkMonitorId,
+                name: "Brookside-MK",
+                mikrotikRegion: "Brookside",
+                mikrotikWinbox: "mk.brookside.local:8291",
+                mikrotikWebfig: "http://mk.brookside.local:8080",
+            },
+            [athiMkMonitorId]: {
+                id: athiMkMonitorId,
+                name: "Athi-MK",
+                mikrotikRegion: "ATHI RIVER",
+                mikrotikWinbox: "mk.athi.local:19179",
+                mikrotikWebfig: "http://mk.athi.local:19180",
+            },
+        };
+        const filteredForViewer = EmployeeAuthService.filterMonitorListForActor(sampleMonitorMap, vwSock);
+        assert.ok(filteredForViewer[brooksideMonitorId]);
+        assert.ok(filteredForViewer[brooksideMkMonitorId]);
+        assert.strictEqual(filteredForViewer[athiMonitorId], undefined);
+        assert.strictEqual(filteredForViewer[athiMkMonitorId], undefined);
+        assert.strictEqual(filteredForViewer[brooksideMkMonitorId].mikrotikWinbox, undefined);
+        assert.strictEqual(filteredForViewer[brooksideMkMonitorId].mikrotikWebfig, undefined);
+
+        // Viewer DENIED on all write endpoints (Socket + REST)
+        const createRes = await vwSock.call("createInventoryAsset", { name: "X", region: "Brookside" });
+        assert.strictEqual(createRes.ok, false);
+        const updRes = await vwSock.call("updateInventoryAsset", { id: brooksideAssetId, notes: "nope" });
+        assert.strictEqual(updRes.ok, false);
+        const mkSaveRes = await vwSock.call("saveRegionalMikrotik", { region: "Brookside", name: "X" });
+        assert.strictEqual(mkSaveRes.ok, false);
+
+        const coordsRes = await invokeExpress(app, {
+            url: `/api/monitor/${brooksideMonitorId}/coords`,
+            headers: { Authorization: `Bearer ${viewerToken}` },
+            body: { lat: -1.27, lng: 36.81 },
+        });
+        assert.strictEqual(coordsRes.status, 403);
+
+        const pathRes = await invokeExpress(app, {
+            url: `/api/monitor/${brooksideMonitorId}/cable-path`,
+            headers: { Authorization: `Bearer ${viewerToken}` },
+            body: { path: [[-1.26, 36.80], [-1.27, 36.81]] },
+        });
+        assert.strictEqual(pathRes.status, 403);
+    });
+
+    it("4. Admin can reset password, disable, update regions, delete employee, and audit log records all actions with redaction", async () => {
+        const adminSock = createMockSocket({
+            userID: adminUser.id,
+            actorUserId: adminUser.id,
+            actorUsername: adminUser.username,
+            actorRole: "admin",
+            allowedRegions: null,
+        });
+        bindHandlers(adminSock);
+
+        // Update operator regions
+        const updEmp = await adminSock.call("updateEmployee", {
+            id: operatorUser.id,
+            allowedRegions: ["Brookside", "ATHI RIVER"],
+            active: false,
+        });
+        assert.strictEqual(updEmp.ok, true);
+        assert.deepStrictEqual(updEmp.data.allowedRegions, ["Brookside", "ATHI RIVER"]);
+        assert.strictEqual(updEmp.data.active, false);
+
+        // Reset password
+        const rst = await adminSock.call("resetEmployeePassword", {
+            id: operatorUser.id,
+            newPassword: "NewOpPassword999",
+        });
+        assert.strictEqual(rst.ok, true);
+        const reloadedOp = await R.findOne("user", " id = ? ", [operatorUser.id]);
+        assert.strictEqual(passwordHash.verify("NewOpPassword999", reloadedOp.password), true);
+        assert.strictEqual(passwordHash.verify("OpPassword123", reloadedOp.password), false);
+
+        // Audit log check (including redaction of sensitive fields)
+        await EmployeeAuditService.record({
+            actor: adminSock,
+            action: "test.redaction",
+            targetType: "test",
+            summary: "Check redaction",
+            after: { password: "secret-value", token: "jwt-secret", safeField: "ok" },
+        });
+
+        const logsRes = await adminSock.call("listEmployeeAuditLogs", { limit: 50 });
+        assert.strictEqual(logsRes.ok, true);
+        const actions = logsRes.data.map((l) => l.action);
+        assert.ok(actions.includes("employee.create"));
+        assert.ok(actions.includes("inventory.update"));
+        assert.ok(actions.includes("monitor.coords"));
+        assert.ok(actions.includes("employee.toggle") || actions.includes("employee.update"));
+        assert.ok(actions.includes("employee.reset_password"));
+
+        const coordsLog = logsRes.data.find((l) => l.action === "monitor.coords");
+        assert.strictEqual(coordsLog.actor_username, "op_brookside");
+        assert.strictEqual(coordsLog.actor_role, "operator");
+        assert.strictEqual(coordsLog.region, "Brookside");
+
+        const redactLog = logsRes.data.find((l) => l.action === "test.redaction");
+        const parsedAfter = JSON.parse(redactLog.after_json);
+        assert.strictEqual(parsedAfter.password, "[REDACTED]");
+        assert.strictEqual(parsedAfter.token, "[REDACTED]");
+        assert.strictEqual(parsedAfter.safeField, "ok");
+
+        // Delete viewer account
+        const delVw = await adminSock.call("deleteEmployee", viewerUser.id);
+        assert.strictEqual(delVw.ok, true);
+        const deletedRow = await R.findOne("user", " id = ? ", [viewerUser.id]);
+        assert.strictEqual(deletedRow, null);
+    });
+});

@@ -10,6 +10,8 @@ const RegionalMikrotikService = require("../services/RegionalMikrotikService");
 const LifecycleOrchestrator = require("../core/LifecycleOrchestrator");
 const StatusPage = require("../model/status_page");
 const { sendHeartbeatList } = require("../client");
+const EmployeeAuthService = require("../services/EmployeeAuthService");
+const EmployeeAuditService = require("../services/EmployeeAuditService");
 
 /**
  * Inventory Socket Handler (Phase 2)
@@ -35,6 +37,31 @@ function inventorySocketHandler(socket, server, io, { checkLogin, startMonitor }
         try {
             checkLogin(socket);
             const overview = await MonitoringOverviewService.getOverview();
+            const actor = EmployeeAuthService.getActorContext(socket);
+            if (actor.role !== "admin" && overview) {
+                if (Array.isArray(overview.staleRegions)) {
+                    overview.staleRegions = overview.staleRegions.filter((r) =>
+                        EmployeeAuthService.isRegionAllowed(socket, r?.region)
+                    );
+                }
+                if (Array.isArray(overview.regions)) {
+                    overview.regions = overview.regions.filter((r) =>
+                        EmployeeAuthService.isRegionAllowed(socket, r?.region)
+                    );
+                }
+                if (overview.undeployedByRegion && typeof overview.undeployedByRegion === "object") {
+                    const filteredByRegion = {};
+                    let totalUndeployed = 0;
+                    for (const [reg, cnt] of Object.entries(overview.undeployedByRegion)) {
+                        if (EmployeeAuthService.isRegionAllowed(socket, reg)) {
+                            filteredByRegion[reg] = cnt;
+                            totalUndeployed += Number(cnt) || 0;
+                        }
+                    }
+                    overview.undeployedByRegion = filteredByRegion;
+                    overview.undeployedCount = totalUndeployed;
+                }
+            }
             respond({ ok: true, data: overview });
         } catch (e) {
             log.error("inventory", e);
@@ -46,7 +73,8 @@ function inventorySocketHandler(socket, server, io, { checkLogin, startMonitor }
     socket.on("listInventoryAssets", async (filters, callback) => {
         try {
             checkLogin(socket);
-            const list = await InventoryAssetService.listAssets(filters || {});
+            const rawList = await InventoryAssetService.listAssets(filters || {});
+            const list = EmployeeAuthService.filterInventoryAssetsForActor(rawList, socket);
             let deployed = 0, inventory = 0, maintenance = 0, retired = 0;
             for (const a of list) {
                 if (a.lifecycle_state === "deployed") deployed++;
@@ -66,6 +94,7 @@ function inventorySocketHandler(socket, server, io, { checkLogin, startMonitor }
             checkLogin(socket);
             const asset = await InventoryAssetService.getAsset(id);
             if (!asset) return callback({ ok: false, msg: "Asset not found" });
+            EmployeeAuthService.assertRegionAllowed(socket, EmployeeAuthService.extractAssetRegion(asset));
             callback({ ok: true, data: asset });
         } catch (e) {
             log.error("inventory", e);
@@ -80,6 +109,7 @@ function inventorySocketHandler(socket, server, io, { checkLogin, startMonitor }
             if (!monitorId) return callback({ ok: false, msg: "monitorId required" });
             const asset = await InventoryAssetService.getAssetByMonitorId(monitorId);
             if (!asset) return callback({ ok: false, data: null });
+            EmployeeAuthService.assertRegionAllowed(socket, EmployeeAuthService.extractAssetRegion(asset));
             callback({ ok: true, data: asset });
         } catch (e) {
             log.error("inventory", e);
@@ -91,7 +121,20 @@ function inventorySocketHandler(socket, server, io, { checkLogin, startMonitor }
     socket.on("createInventoryAsset", async (data, callback) => {
         try {
             checkLogin(socket);
-            const bean = await InventoryAssetService.createAsset(data, String(socket.userID));
+            EmployeeAuthService.assertCanWrite(socket);
+            EmployeeAuthService.assertRegionAllowed(socket, EmployeeAuthService.extractAssetRegion(data));
+            const actorLabel = socket.actorUsername || String(socket.userID);
+            const bean = await InventoryAssetService.createAsset(data, actorLabel);
+            const createdRegion = EmployeeAuthService.extractAssetRegion(bean.export ? bean.export(false) : bean) || EmployeeAuthService.extractAssetRegion(data);
+            await EmployeeAuditService.record({
+                actor: socket,
+                action: "inventory.create",
+                targetType: "inventory_asset",
+                targetId: bean.id,
+                region: createdRegion || null,
+                summary: `Created asset ${bean.asset_code || bean.mac_address || bean.id}`,
+                after: { id: bean.id, asset_code: bean.asset_code, warehouse_location: bean.warehouse_location, mac_address: bean.mac_address },
+            });
             if (bean.device_type !== "pppoe_customer" && bean.mac_address && bean.serial_number) {
                 const syncedIds = await InventoryAssetService.getMatchingPppoeMonitorIdsByMac(bean.mac_address);
                 for (const mId of syncedIds) {
@@ -112,8 +155,28 @@ function inventorySocketHandler(socket, server, io, { checkLogin, startMonitor }
     socket.on("updateInventoryAsset", async (data, callback) => {
         try {
             checkLogin(socket);
+            EmployeeAuthService.assertCanWrite(socket);
             if (!data?.id) return callback({ ok: false, msg: "id is required" });
-            const bean = await InventoryAssetService.updateAsset(data.id, data, String(socket.userID));
+            const existing = await InventoryAssetService.getAsset(data.id);
+            if (!existing) return callback({ ok: false, msg: "Asset not found" });
+            const existingRegion = EmployeeAuthService.extractAssetRegion(existing);
+            EmployeeAuthService.assertRegionAllowed(socket, existingRegion);
+            if (data.warehouse_location !== undefined || data.region !== undefined || data.site_name !== undefined) {
+                EmployeeAuthService.assertRegionAllowed(socket, EmployeeAuthService.extractAssetRegion(data));
+            }
+            const actorLabel = socket.actorUsername || String(socket.userID);
+            const bean = await InventoryAssetService.updateAsset(data.id, data, actorLabel);
+            const updatedRegion = EmployeeAuthService.extractAssetRegion(bean.export ? bean.export(false) : bean) || existingRegion;
+            await EmployeeAuditService.record({
+                actor: socket,
+                action: "inventory.update",
+                targetType: "inventory_asset",
+                targetId: bean.id,
+                region: updatedRegion || null,
+                summary: `Updated asset ${bean.asset_code || bean.mac_address || bean.id}`,
+                before: { asset_code: existing.asset_code, warehouse_location: existing.warehouse_location, latitude: existing.latitude, longitude: existing.longitude },
+                after: { asset_code: bean.asset_code, warehouse_location: bean.warehouse_location, latitude: bean.latitude, longitude: bean.longitude },
+            });
             if (bean.lifecycle_state === "deployed" && bean.current_monitor_id) {
                 try {
                     const spRes = await StatusPageService.syncDeployedMonitorToDefaultStatusPage(bean.current_monitor_id);
@@ -169,12 +232,23 @@ function inventorySocketHandler(socket, server, io, { checkLogin, startMonitor }
     socket.on("deleteInventoryAsset", async (id, callback) => {
         try {
             checkLogin(socket);
+            EmployeeAuthService.assertAdmin(socket);
             if (!id) return callback({ ok: false, msg: "id is required" });
 
             const asset = await R.findOne("inventory_assets", " id = ? ", [id]);
             const monitorID = asset?.current_monitor_id;
 
-            await InventoryAssetService.deleteAsset(id, String(socket.userID));
+            await InventoryAssetService.deleteAsset(id, socket.actorUsername || String(socket.userID));
+
+            await EmployeeAuditService.record({
+                actor: socket,
+                action: "inventory.delete",
+                targetType: "inventory_asset",
+                targetId: id,
+                region: asset?.region || asset?.site_name || null,
+                summary: `Deleted asset ${asset?.name || asset?.management_ip || id}`,
+                before: asset ? { id: asset.id, name: asset.name, region: asset.region, management_ip: asset.management_ip } : null,
+            });
 
             if (monitorID) {
                 try {
@@ -197,13 +271,26 @@ function inventorySocketHandler(socket, server, io, { checkLogin, startMonitor }
     socket.on("bindInventoryAsset", async (data, callback) => {
         try {
             checkLogin(socket);
+            EmployeeAuthService.assertCanWrite(socket);
             const { id, monitor_id } = data || {};
             if (!id || !monitor_id) return callback({ ok: false, msg: "id and monitor_id are required" });
 
             const asset = await R.findOne("inventory_assets", " id = ? ", [id]);
+            if (!asset) return callback({ ok: false, msg: "Asset not found" });
+            const bindRegion = EmployeeAuthService.extractAssetRegion(asset);
+            EmployeeAuthService.assertRegionAllowed(socket, bindRegion);
             const oldMonitorId = asset?.current_monitor_id;
 
-            const boundBean = await InventoryAssetService.bindMonitor(id, monitor_id, String(socket.userID));
+            const boundBean = await InventoryAssetService.bindMonitor(id, monitor_id, socket.actorUsername || String(socket.userID));
+            await EmployeeAuditService.record({
+                actor: socket,
+                action: "inventory.bind",
+                targetType: "inventory_asset",
+                targetId: id,
+                region: bindRegion || null,
+                summary: `Bound asset #${id} to monitor #${monitor_id}`,
+                after: { assetId: id, monitorId: monitor_id },
+            });
 
             // Backfill monitor coordinates from asset if monitor_assets has no coordinates yet
             if (
@@ -255,13 +342,23 @@ function inventorySocketHandler(socket, server, io, { checkLogin, startMonitor }
     socket.on("unbindInventoryAsset", async (data, callback) => {
         try {
             checkLogin(socket);
+            EmployeeAuthService.assertAdmin(socket);
             const { id } = data || {};
             if (!id) return callback({ ok: false, msg: "id is required" });
 
             const asset = await R.findOne("inventory_assets", " id = ? ", [id]);
             const monitorID = asset?.current_monitor_id;
 
-            await InventoryAssetService.unbindMonitor(id, String(socket.userID));
+            await InventoryAssetService.unbindMonitor(id, socket.actorUsername || String(socket.userID));
+            await EmployeeAuditService.record({
+                actor: socket,
+                action: "inventory.unbind",
+                targetType: "inventory_asset",
+                targetId: id,
+                region: asset?.region || asset?.site_name || null,
+                summary: `Unbound asset #${id} (deleted monitor #${monitorID || "none"})`,
+                before: { assetId: id, monitorId: monitorID || null },
+            });
 
             if (monitorID) {
                 let deletedChildren = [];
@@ -302,13 +399,27 @@ function inventorySocketHandler(socket, server, io, { checkLogin, startMonitor }
     socket.on("changeInventoryLifecycle", async (data, callback) => {
         try {
             checkLogin(socket);
+            EmployeeAuthService.assertCanWrite(socket);
             const { id, lifecycle_state } = data || {};
             if (!id || !lifecycle_state) return callback({ ok: false, msg: "id and lifecycle_state are required" });
 
             const asset = await R.findOne("inventory_assets", " id = ? ", [id]);
+            if (!asset) return callback({ ok: false, msg: "Asset not found" });
+            const lifeRegion = EmployeeAuthService.extractAssetRegion(asset);
+            EmployeeAuthService.assertRegionAllowed(socket, lifeRegion);
             const monitorID = asset?.current_monitor_id;
 
-            await InventoryAssetService.changeLifecycle(id, lifecycle_state, String(socket.userID));
+            await InventoryAssetService.changeLifecycle(id, lifecycle_state, socket.actorUsername || String(socket.userID));
+            await EmployeeAuditService.record({
+                actor: socket,
+                action: "inventory.lifecycle",
+                targetType: "inventory_asset",
+                targetId: id,
+                region: lifeRegion || null,
+                summary: `Changed asset #${id} lifecycle to ${lifecycle_state}`,
+                before: { lifecycle_state: asset.lifecycle_state },
+                after: { lifecycle_state },
+            });
 
             if (monitorID) {
                 if (lifecycle_state === "deployed") {
@@ -345,6 +456,7 @@ function inventorySocketHandler(socket, server, io, { checkLogin, startMonitor }
         const respond = typeof callback === "function" ? callback : () => {};
         try {
             checkLogin(socket);
+            EmployeeAuthService.assertCanWrite(socket);
             const csvText = payload?.csvText;
             const dryRun = payload?.dryRun !== undefined ? Boolean(payload.dryRun) : true;
 
@@ -352,11 +464,38 @@ function inventorySocketHandler(socket, server, io, { checkLogin, startMonitor }
                 return respond({ ok: false, msg: "csvText is required" });
             }
 
+            // For non-admin operators, pre-check CSV rows so no out-of-region row can be imported
+            const actor = EmployeeAuthService.getActorContext(socket);
+            if (actor.role !== "admin") {
+                const preview = await InventoryAssetService.importFromCsv(csvText, {
+                    dryRun: true,
+                    operator: socket.actorUsername || String(socket.userID),
+                    ip: socket.handshake?.address || null,
+                });
+                for (const row of (preview.rows || [])) {
+                    if (row && row.status !== "error") {
+                        EmployeeAuthService.assertRegionAllowed(socket, row.region || row.site_name);
+                    }
+                }
+                if (dryRun) {
+                    return respond({ ok: true, data: preview });
+                }
+            }
+
             const result = await InventoryAssetService.importFromCsv(csvText, {
                 dryRun,
-                operator: String(socket.userID),
+                operator: socket.actorUsername || String(socket.userID),
                 ip: socket.handshake?.address || null,
             });
+            if (!dryRun) {
+                await EmployeeAuditService.record({
+                    actor: socket,
+                    action: "inventory.csv_import",
+                    targetType: "inventory_asset",
+                    summary: `CSV bulk import: created=${result.created || 0}, skipped=${result.skipped || 0}`,
+                    after: { created: result.created || 0, skipped: result.skipped || 0, errors: (result.errors || []).length },
+                });
+            }
             respond({ ok: true, data: result });
             if (!dryRun) {
                 emitMonitoringOverview();
@@ -373,6 +512,24 @@ function inventorySocketHandler(socket, server, io, { checkLogin, startMonitor }
         try {
             checkLogin(socket);
             const result = await DiscoveryService.listDiscoveries(filters || {});
+            const actor = EmployeeAuthService.getActorContext(socket);
+            if (actor.role !== "admin") {
+                const filtered = (result.data || []).filter((d) =>
+                    EmployeeAuthService.isRegionAllowed(socket, d.region)
+                );
+                let pending = 0, conflict = 0, confirmed = 0, ignored = 0;
+                for (const d of filtered) {
+                    if (d.status === "pending") pending++;
+                    else if (d.status === "conflict") conflict++;
+                    else if (d.status === "confirmed") confirmed++;
+                    else if (d.status === "ignored") ignored++;
+                }
+                return respond({
+                    ok: true,
+                    data: filtered,
+                    summary: { total: filtered.length, pending, conflict, confirmed, ignored },
+                });
+            }
             respond({ ok: true, data: result.data, summary: result.summary });
         } catch (e) {
             log.error("discovery", e);
@@ -384,16 +541,31 @@ function inventorySocketHandler(socket, server, io, { checkLogin, startMonitor }
         const respond = typeof callback === "function" ? callback : () => {};
         try {
             checkLogin(socket);
+            EmployeeAuthService.assertCanWrite(socket);
             const id = payload?.id;
             if (!id) {
                 return respond({ ok: false, msg: "id is required" });
             }
+            const disc = await R.findOne("discovered_assets", " id = ? ", [id]);
+            if (!disc) {
+                return respond({ ok: false, msg: "Discovery record not found" });
+            }
+            EmployeeAuthService.assertRegionAllowed(socket, disc.region);
             const result = await DiscoveryService.confirmDiscovery(
                 id,
                 payload,
-                String(socket.userID),
+                socket.actorUsername || String(socket.userID),
                 socket.handshake?.address || null
             );
+            await EmployeeAuditService.record({
+                actor: socket,
+                action: "discovery.confirm",
+                targetType: "discovered_asset",
+                targetId: id,
+                region: disc.region || null,
+                summary: `Confirmed discovered ONU ${disc.ip || disc.mac_address || id}`,
+                after: { id, ip: disc.ip, mac: disc.mac_address, region: disc.region },
+            });
             respond({ ok: true, data: result });
             emitMonitoringOverview();
         } catch (e) {
@@ -406,10 +578,24 @@ function inventorySocketHandler(socket, server, io, { checkLogin, startMonitor }
         const respond = typeof callback === "function" ? callback : () => {};
         try {
             checkLogin(socket);
+            EmployeeAuthService.assertCanWrite(socket);
             if (!id) {
                 return respond({ ok: false, msg: "id is required" });
             }
-            await DiscoveryService.ignoreDiscovery(id, String(socket.userID));
+            const disc = await R.findOne("discovered_assets", " id = ? ", [id]);
+            if (!disc) {
+                return respond({ ok: false, msg: "Discovery record not found" });
+            }
+            EmployeeAuthService.assertRegionAllowed(socket, disc.region);
+            await DiscoveryService.ignoreDiscovery(id, socket.actorUsername || String(socket.userID));
+            await EmployeeAuditService.record({
+                actor: socket,
+                action: "discovery.ignore",
+                targetType: "discovered_asset",
+                targetId: id,
+                region: disc.region || null,
+                summary: `Ignored discovered ONU ${disc.ip || disc.mac_address || id}`,
+            });
             respond({ ok: true });
             emitMonitoringOverview();
         } catch (e) {
@@ -422,10 +608,24 @@ function inventorySocketHandler(socket, server, io, { checkLogin, startMonitor }
         const respond = typeof callback === "function" ? callback : () => {};
         try {
             checkLogin(socket);
+            EmployeeAuthService.assertCanWrite(socket);
             if (!id) {
                 return respond({ ok: false, msg: "id is required" });
             }
-            await DiscoveryService.restoreDiscovery(id, String(socket.userID));
+            const disc = await R.findOne("discovered_assets", " id = ? ", [id]);
+            if (!disc) {
+                return respond({ ok: false, msg: "Discovery record not found" });
+            }
+            EmployeeAuthService.assertRegionAllowed(socket, disc.region);
+            await DiscoveryService.restoreDiscovery(id, socket.actorUsername || String(socket.userID));
+            await EmployeeAuditService.record({
+                actor: socket,
+                action: "discovery.restore",
+                targetType: "discovered_asset",
+                targetId: id,
+                region: disc.region || null,
+                summary: `Restored discovered ONU ${disc.ip || disc.mac_address || id}`,
+            });
             respond({ ok: true });
             emitMonitoringOverview();
         } catch (e) {
@@ -438,6 +638,7 @@ function inventorySocketHandler(socket, server, io, { checkLogin, startMonitor }
         const respond = typeof callback === "function" ? callback : () => {};
         try {
             checkLogin(socket);
+            EmployeeAuthService.assertAdmin(socket);
             const info = await DiscoveryService.getClientSecretInfo();
             respond({ ok: true, data: info });
         } catch (e) {
@@ -450,7 +651,14 @@ function inventorySocketHandler(socket, server, io, { checkLogin, startMonitor }
         const respond = typeof callback === "function" ? callback : () => {};
         try {
             checkLogin(socket);
+            EmployeeAuthService.assertAdmin(socket);
             const info = await DiscoveryService.rotateSecret();
+            await EmployeeAuditService.record({
+                actor: socket,
+                action: "discovery.rotate_secret",
+                targetType: "settings",
+                summary: "Rotated discovery shared secret",
+            });
             respond({ ok: true, data: info });
         } catch (e) {
             log.error("discovery", e);
@@ -463,7 +671,14 @@ function inventorySocketHandler(socket, server, io, { checkLogin, startMonitor }
         const respond = typeof callback === "function" ? callback : () => {};
         try {
             checkLogin(socket);
+            EmployeeAuthService.assertAdmin(socket);
             const result = await TestDataService.generateTestData(socket.userID, { startMonitor, io });
+            await EmployeeAuditService.record({
+                actor: socket,
+                action: "testdata.generate",
+                targetType: "system",
+                summary: `Generated test data (${(result.monitorIds || []).length} monitors)`,
+            });
             if (typeof server.sendMonitorList === "function") {
                 await server.sendMonitorList(socket);
             } else {
@@ -489,7 +704,14 @@ function inventorySocketHandler(socket, server, io, { checkLogin, startMonitor }
         const respond = typeof callback === "function" ? callback : () => {};
         try {
             checkLogin(socket);
+            EmployeeAuthService.assertAdmin(socket);
             const result = await TestDataService.clearTestData(socket.userID);
+            await EmployeeAuditService.record({
+                actor: socket,
+                action: "testdata.clear",
+                targetType: "system",
+                summary: `Cleared test data (${(result.deletedMonitorIds || []).length} monitors)`,
+            });
             if (typeof server.sendMonitorList === "function") {
                 await server.sendMonitorList(socket);
             } else {
@@ -506,7 +728,7 @@ function inventorySocketHandler(socket, server, io, { checkLogin, startMonitor }
         }
     });
 
-    // ── REGIONAL MIKROTIK ROOTS (Admin-Only; NEVER exposed to public status pages) ──
+    // ── REGIONAL MIKROTIK ROOTS (Scoped by region; WinBox/WebFig stripped for viewer) ──
     socket.on("listRegionalMikrotiks", async (callback) => {
         const respond = typeof callback === "function" ? callback : () => {};
         try {
@@ -522,7 +744,8 @@ function inventorySocketHandler(socket, server, io, { checkLogin, startMonitor }
                     await sendHeartbeatList(socket, mId, true, false);
                 } catch { /* ignore */ }
             }
-            respond({ ok: true, data: list });
+            const scoped = EmployeeAuthService.filterMikrotikRootsForActor(list, socket);
+            respond({ ok: true, data: scoped });
         } catch (e) {
             log.error("mikrotik", e);
             respond({ ok: false, msg: e.message });
@@ -533,7 +756,24 @@ function inventorySocketHandler(socket, server, io, { checkLogin, startMonitor }
         const respond = typeof callback === "function" ? callback : () => {};
         try {
             checkLogin(socket);
+            EmployeeAuthService.assertCanWrite(socket);
+            if (payload?.id) {
+                const existing = await R.findOne("regional_mikrotik_roots", " id = ? ", [payload.id]);
+                if (existing) {
+                    EmployeeAuthService.assertRegionAllowed(socket, existing.region);
+                }
+            }
+            EmployeeAuthService.assertRegionAllowed(socket, payload?.region);
             const result = await RegionalMikrotikService.upsertRoot(payload || {}, socket.userID);
+            await EmployeeAuditService.record({
+                actor: socket,
+                action: "mikrotik.save",
+                targetType: "mikrotik_root",
+                targetId: result.root?.id,
+                region: result.root?.region || payload?.region || null,
+                summary: `Saved MikroTik root ${result.root?.name || payload?.name || ""} (${result.root?.region || payload?.region || ""})`,
+                after: result.root ? { id: result.root.id, name: result.root.name, region: result.root.region } : null,
+            });
             if (result.monitorId) {
                 try {
                     if (typeof server.sendUpdateMonitorIntoList === "function") {
@@ -553,10 +793,20 @@ function inventorySocketHandler(socket, server, io, { checkLogin, startMonitor }
         const respond = typeof callback === "function" ? callback : () => {};
         try {
             checkLogin(socket);
+            EmployeeAuthService.assertAdmin(socket);
             if (!id) {
                 return respond({ ok: false, msg: "id is required" });
             }
+            const existing = await R.findOne("regional_mikrotik_roots", " id = ? ", [id]);
             const result = await RegionalMikrotikService.deleteRoot(id);
+            await EmployeeAuditService.record({
+                actor: socket,
+                action: "mikrotik.delete",
+                targetType: "mikrotik_root",
+                targetId: id,
+                region: existing?.region || null,
+                summary: `Deleted MikroTik root ${existing?.name || id}`,
+            });
             if (result.deletedMonitorId && typeof server.sendDeleteMonitorFromList === "function") {
                 try {
                     await server.sendDeleteMonitorFromList(socket, result.deletedMonitorId);
@@ -573,7 +823,8 @@ function inventorySocketHandler(socket, server, io, { checkLogin, startMonitor }
     socket.on("getInventoryMetrics", async (callback) => {
         try {
             checkLogin(socket);
-            const list = await InventoryAssetService.listAssets({});
+            const rawList = await InventoryAssetService.listAssets({});
+            const list = EmployeeAuthService.filterInventoryAssetsForActor(rawList, socket);
             let deployed = 0, inventory = 0, maintenance = 0, retired = 0;
             for (const a of list) {
                 if (a.lifecycle_state === "deployed") deployed++;

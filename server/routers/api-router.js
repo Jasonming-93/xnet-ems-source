@@ -19,6 +19,8 @@ const Database = require("../database");
 const { UptimeCalculator } = require("../uptime-calculator");
 const { Settings } = require("../settings");
 const { authenticateRequest } = require("./api-realtime-router");
+const EmployeeAuthService = require("../services/EmployeeAuthService");
+const EmployeeAuditService = require("../services/EmployeeAuditService");
 
 const MAX_CABLE_PATH_POINTS = 200;
 
@@ -734,12 +736,26 @@ router.post("/api/monitor/:id/coords", mapWriteRateLimit, authenticateRequest, a
             return response.status(400).json({ ok: false, msg: "Invalid parameters" });
         }
 
+        try {
+            EmployeeAuthService.assertCanWrite(request.user);
+        } catch (permErr) {
+            return response.status(403).json({ ok: false, msg: permErr.message });
+        }
+
+        const ownerUserId = request.ownerUserId || request.user.id;
         const ownedMonitor = await R.getRow(
             "SELECT id FROM monitor WHERE id = ? AND user_id = ?",
-            [monitorID, request.user.id]
+            [monitorID, ownerUserId]
         );
         if (!ownedMonitor) {
             return response.status(404).json({ ok: false, msg: "Monitor not found" });
+        }
+
+        let monitorRegion = null;
+        try {
+            monitorRegion = await EmployeeAuthService.assertMonitorRegionAllowed(request.user, monitorID);
+        } catch (permErr) {
+            return response.status(403).json({ ok: false, msg: permErr.message });
         }
 
         // 更新数据库
@@ -782,6 +798,16 @@ router.post("/api/monitor/:id/coords", mapWriteRateLimit, authenticateRequest, a
         // 如果不清缓存，用户立刻刷新页面时，拿到的还是 5 分钟内的旧 HTML 和旧坐标。
         apicache.clear();
 
+        await EmployeeAuditService.record({
+            actor: request.user,
+            action: "monitor.coords",
+            targetType: "monitor",
+            targetId: monitorID,
+            region: monitorRegion || null,
+            summary: `Updated coordinates for monitor #${monitorID}`,
+            after: { lat, lng },
+        });
+
         response.json({ ok: true, msg: "Coordinates updated" });
     } catch (e) {
         log.error("api", `Update coords error: ${e.message}`);
@@ -807,12 +833,26 @@ router.post("/api/monitor/:id/cable-path", mapWriteRateLimit, authenticateReques
         }
         const normalizedPath = pathCheck.path;
 
+        try {
+            EmployeeAuthService.assertCanWrite(request.user);
+        } catch (permErr) {
+            return response.status(403).json({ ok: false, msg: permErr.message });
+        }
+
+        const ownerUserId = request.ownerUserId || request.user.id;
         const ownedMonitor = await R.getRow(
             "SELECT id FROM monitor WHERE id = ? AND user_id = ?",
-            [monitorID, request.user.id]
+            [monitorID, ownerUserId]
         );
         if (!ownedMonitor) {
             return response.status(404).json({ ok: false, msg: "Monitor not found" });
+        }
+
+        let monitorRegion = null;
+        try {
+            monitorRegion = await EmployeeAuthService.assertMonitorRegionAllowed(request.user, monitorID);
+        } catch (permErr) {
+            return response.status(403).json({ ok: false, msg: permErr.message });
         }
 
         // 获取当前 cables JSON
@@ -840,6 +880,16 @@ router.post("/api/monitor/:id/cable-path", mapWriteRateLimit, authenticateReques
         }
 
         apicache.clear();
+
+        await EmployeeAuditService.record({
+            actor: request.user,
+            action: "monitor.cable_path",
+            targetType: "monitor",
+            targetId: monitorID,
+            region: monitorRegion || null,
+            summary: `Updated cable path for monitor #${monitorID}`,
+        });
+
         response.json({ ok: true, msg: "Cable path updated" });
     } catch (e) {
         log.error("api", `Update cable-path error: ${e.message}`);

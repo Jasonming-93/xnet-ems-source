@@ -92,9 +92,25 @@ export default {
         },
 
         subMenus() {
+            if (!this.$root.isAdmin) {
+                return {
+                    appearance: {
+                        title: this.$t("Appearance"),
+                    },
+                    security: {
+                        title: this.$t("Security"),
+                    },
+                    about: {
+                        title: this.$t("About"),
+                    },
+                };
+            }
             return {
                 general: {
                     title: this.$t("General"),
+                },
+                employees: {
+                    title: this.$t("Employee Accounts"),
                 },
                 appearance: {
                     title: this.$t("Appearance"),
@@ -152,7 +168,7 @@ export default {
          */
         loadGeneralPage() {
             if (!this.currentPage && !this.$root.isMobile) {
-                this.$router.push("/settings/general");
+                this.$router.push(this.$root.isAdmin ? "/settings/general" : "/settings/security");
             }
         },
 

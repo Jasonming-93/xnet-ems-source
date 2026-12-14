@@ -10,6 +10,7 @@ const { Notification } = require("../notification");
 const { sendNotificationList } = require("../client");
 const { Settings } = require("../settings");
 const webpush = require("web-push");
+const EmployeeAuthService = require("../services/EmployeeAuthService");
 
 /**
  * @param {import("socket.io").Socket} socket
@@ -20,6 +21,7 @@ function notificationSocketHandler(socket, { checkLogin }) {
     socket.on("addNotification", async (notification, notificationID, callback) => {
         try {
             checkLogin(socket);
+            EmployeeAuthService.assertAdmin(socket);
             let notificationBean = await Notification.save(notification, notificationID, socket.userID);
             await sendNotificationList(socket);
             callback({ ok: true, msg: "Saved.", msgi18n: true, id: notificationBean.id });
@@ -31,6 +33,7 @@ function notificationSocketHandler(socket, { checkLogin }) {
     socket.on("deleteNotification", async (notificationID, callback) => {
         try {
             checkLogin(socket);
+            EmployeeAuthService.assertAdmin(socket);
             await Notification.delete(notificationID, socket.userID);
             await sendNotificationList(socket);
             callback({ ok: true, msg: "successDeleted", msgi18n: true });
@@ -42,6 +45,7 @@ function notificationSocketHandler(socket, { checkLogin }) {
     socket.on("testNotification", async (notification, callback) => {
         try {
             checkLogin(socket);
+            EmployeeAuthService.assertAdmin(socket);
             let msg = await Notification.send(notification, notification.name + " Testing");
             callback({ ok: true, msg });
         } catch (e) {

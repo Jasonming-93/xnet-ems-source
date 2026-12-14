@@ -6,6 +6,7 @@
  */
 
 const { R } = require("redbean-node");
+const EmployeeAuthService = require("../services/EmployeeAuthService");
 
 /**
  * @param {import("socket.io").Socket} socket
@@ -26,6 +27,7 @@ function tagSocketHandler(socket, { checkLogin, server }) {
     socket.on("addTag", async (tag, callback) => {
         try {
             checkLogin(socket);
+            EmployeeAuthService.assertAdmin(socket);
             let bean = R.dispense("tag");
             bean.name = tag.name;
             bean.color = tag.color;
@@ -39,6 +41,7 @@ function tagSocketHandler(socket, { checkLogin, server }) {
     socket.on("editTag", async (tag, callback) => {
         try {
             checkLogin(socket);
+            EmployeeAuthService.assertAdmin(socket);
             let bean = await R.findOne("tag", " id = ? ", [tag.id]);
             if (bean == null) {
                 callback({ ok: false, msg: "tagNotFound", msgi18n: true });
@@ -56,6 +59,7 @@ function tagSocketHandler(socket, { checkLogin, server }) {
     socket.on("deleteTag", async (tagID, callback) => {
         try {
             checkLogin(socket);
+            EmployeeAuthService.assertAdmin(socket);
             await R.exec("DELETE FROM tag WHERE id = ? ", [tagID]);
             callback({ ok: true, msg: "successDeleted", msgi18n: true });
         } catch (e) {
@@ -66,6 +70,8 @@ function tagSocketHandler(socket, { checkLogin, server }) {
     socket.on("addMonitorTag", async (tagID, monitorID, value, callback) => {
         try {
             checkLogin(socket);
+            EmployeeAuthService.assertCanWrite(socket);
+            await EmployeeAuthService.assertMonitorRegionAllowed(socket, monitorID);
             const val = (value === undefined || value === "") ? null : value;
             const exists = await R.getCell("SELECT 1 FROM monitor_tag WHERE tag_id = ? AND monitor_id = ?", [tagID, monitorID]);
             if (!exists) {
@@ -81,6 +87,8 @@ function tagSocketHandler(socket, { checkLogin, server }) {
     socket.on("editMonitorTag", async (tagID, monitorID, value, callback) => {
         try {
             checkLogin(socket);
+            EmployeeAuthService.assertCanWrite(socket);
+            await EmployeeAuthService.assertMonitorRegionAllowed(socket, monitorID);
             await R.exec("UPDATE monitor_tag SET value = ? WHERE tag_id = ? AND monitor_id = ?", [value, tagID, monitorID]);
             await server.sendUpdateMonitorIntoList(socket, monitorID);
             callback({ ok: true, msg: "successEdited", msgi18n: true });
@@ -92,6 +100,7 @@ function tagSocketHandler(socket, { checkLogin, server }) {
     socket.on("deleteMonitorTag", async (tagID, monitorID, value, callback) => {
         try {
             checkLogin(socket);
+            EmployeeAuthService.assertAdmin(socket);
             await R.exec("DELETE FROM monitor_tag WHERE tag_id = ? AND monitor_id = ? AND value = ?", [tagID, monitorID, value]);
             await server.sendUpdateMonitorIntoList(socket, monitorID);
             callback({ ok: true, msg: "successDeleted", msgi18n: true });

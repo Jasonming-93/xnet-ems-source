@@ -14,6 +14,8 @@ const { resetChrome } = require("../monitor-types/real-browser-monitor-type");
 const StatusPage = require("../model/status_page");
 const DiscoveryHeartbeatService = require("../services/DiscoveryHeartbeatService");
 const MonitoringOverviewService = require("../services/MonitoringOverviewService");
+const EmployeeAuthService = require("../services/EmployeeAuthService");
+const EmployeeAuditService = require("../services/EmployeeAuditService");
 
 /**
  * @param {import("socket.io").Socket} socket
@@ -43,6 +45,7 @@ function settingsSocketHandler(socket, { checkLogin, server, getSettings, setSet
     socket.on("setSettings", async (data, currentPassword, callback) => {
         try {
             checkLogin(socket);
+            EmployeeAuthService.assertAdmin(socket);
 
             // 如果当前关闭了鉴权，且本次想关闭鉴权 → 不需要验证
             // 如果当前开启了鉴权，且本次想关闭鉴权 → 必须验证当前密码
@@ -73,6 +76,14 @@ function settingsSocketHandler(socket, { checkLogin, server, getSettings, setSet
 
             await setSettings("general", data);
             server.entryPage = data.entryPage;
+
+            await EmployeeAuditService.record({
+                actor: socket,
+                action: "settings.update",
+                targetType: "settings",
+                summary: "Updated system settings",
+                after: data,
+            });
 
             // Broadcast refreshed overview (including updated staleConfig) immediately — no restart needed
             try {
@@ -124,7 +135,18 @@ function settingsSocketHandler(socket, { checkLogin, server, getSettings, setSet
             let user = await doubleCheckPassword(socket, password.currentPassword);
             await user.resetPassword(password.newPassword);
 
-            server.disconnectAllSocketClients(user.id, socket.id);
+            EmployeeAuthService.disconnectEmployeeSockets(server.io, user.id, socket.id);
+            if (EmployeeAuthService.getActorContext(socket).role === "admin") {
+                server.disconnectAllSocketClients(socket.userID, socket.id);
+            }
+
+            await EmployeeAuditService.record({
+                actor: socket,
+                action: "auth.change_password",
+                targetType: "employee",
+                targetId: user.id,
+                summary: `User '${user.username}' changed own password`,
+            });
 
             callback({
                 ok: true,

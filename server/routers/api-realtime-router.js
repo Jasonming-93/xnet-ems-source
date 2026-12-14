@@ -19,6 +19,7 @@ const { Settings } = require("../settings");
 const { log } = require("../../src/util");
 const DomainSequence = require("../core/DomainSequence");
 const DomainSequenceBuffer = require("../core/DomainSequenceBuffer");
+const EmployeeAuthService = require("../services/EmployeeAuthService");
 
 const router = express.Router();
 
@@ -57,6 +58,7 @@ async function authenticateRequest(req, res, next) {
             const user = await R.findOne("user");
             if (user) {
                 req.user = user;
+                req.ownerUserId = (await EmployeeAuthService.getPrimaryOwnerUserId()) || user.id;
                 return next();
             }
         }
@@ -76,6 +78,7 @@ async function authenticateRequest(req, res, next) {
         }
 
         req.user = user;
+        req.ownerUserId = (await EmployeeAuthService.getPrimaryOwnerUserId()) || user.id;
         next();
     } catch (e) {
         log.error("api-realtime", `Authentication error: ${e.message}`);
@@ -102,9 +105,11 @@ router.all("/api/realtime/reconcile", authenticateRequest, async (req, res) => {
         const server = UptimeKumaServer.getInstance();
 
         // 1. 如果没有上次的序列号，或者序列号格式错误，直接强制全量快照
+        const ownerId = req.ownerUserId || req.user.id;
         if (lastAckSeq === null || isNaN(lastAckSeq)) {
             log.info("api-realtime", `Reconciliation: domain='${domain}' has no lastAckSeq. Sending full snapshot.`);
-            const monitorList = await server.getMonitorJSONList(req.user.id);
+            const rawList = await server.getMonitorJSONList(ownerId);
+            const monitorList = EmployeeAuthService.filterMonitorListForActor(rawList, req.user);
             return res.json({
                 ok: true,
                 fallback: "full_snapshot",
@@ -114,7 +119,9 @@ router.all("/api/realtime/reconcile", authenticateRequest, async (req, res) => {
         }
 
         // 2. 尝试从 DomainSequenceBuffer 滚动窗口拉取 delta 差量事件
-        const deltas = DomainSequenceBuffer.getDeltas(domain, lastAckSeq, currentSeq);
+        // For non-admin scoped employees, always return a region-filtered snapshot so no cross-region delta leaks
+        const actor = EmployeeAuthService.getActorContext(req.user);
+        const deltas = actor.role === "admin" ? DomainSequenceBuffer.getDeltas(domain, lastAckSeq, currentSeq) : null;
 
         if (deltas !== null) {
             log.info("api-realtime", `Reconciliation: domain='${domain}' successfully synchronized ${deltas.length} delta(s). lastAckSeq=${lastAckSeq} currentSeq=${currentSeq}`);
@@ -128,7 +135,8 @@ router.all("/api/realtime/reconcile", authenticateRequest, async (req, res) => {
 
         // 3. 差量不可达（被移出窗口/epoch变动/服务器重启），执行全量快照 fallback
         log.warn("api-realtime", `Reconciliation: domain='${domain}' lastAckSeq=${lastAckSeq} is out of sliding window [currentSeq=${currentSeq}]. Reverting to full snapshot.`);
-        const monitorList = await server.getMonitorJSONList(req.user.id);
+        const rawList = await server.getMonitorJSONList(ownerId);
+        const monitorList = EmployeeAuthService.filterMonitorListForActor(rawList, req.user);
         return res.json({
             ok: true,
             fallback: "full_snapshot",

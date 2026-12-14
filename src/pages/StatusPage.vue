@@ -280,7 +280,7 @@
             <!-- Admin functions -->
             <div v-if="hasToken" class="mb-2">
                 <div v-if="!enableEditMode">
-                    <button class="btn btn-primary mb-2 me-2" data-testid="edit-button" @click="edit">
+                    <button v-if="$root.isAdmin" class="btn btn-primary mb-2 me-2" data-testid="edit-button" @click="edit">
                         <font-awesome-icon icon="edit" />
                         {{ $t("Edit Status Page") }}
                     </button>
@@ -978,6 +978,13 @@ export default {
         "$root.monitorListLoaded"() {
             this._scheduleMonitorsRebuild();
         },
+        "$root.employeeProfile": {
+            deep: true,
+            handler() {
+                this._applyEmployeeRegionFilter();
+                this._scheduleMonitorsRebuild();
+            },
+        },
         monitorListRevision() {
             this._scheduleMonitorsRebuild();
         },
@@ -1134,6 +1141,7 @@ export default {
 
                 this.maintenanceList = res.data.maintenanceList;
                 this.$root.publicGroupList = res.data.publicGroupList;
+                this._applyEmployeeRegionFilter();
                 this.incident = res.data.incident;
 
                 this.loading = false;
@@ -1170,9 +1178,32 @@ export default {
          * [P0 性能修复] 实际执行设备列表重建的工作方法
          * 直接读取 $root 数据源，更新节流缓冲区 allMonitors。
          */
+        _applyEmployeeRegionFilter() {
+            if (!this.$root.loggedIn || this.$root.isAdmin) {
+                return;
+            }
+            const allowed = Array.isArray(this.$root.employeeProfile?.allowedRegions)
+                ? new Set(this.$root.employeeProfile.allowedRegions.map((r) => String(r).trim().toLowerCase()))
+                : new Set();
+            if (Array.isArray(this.$root.publicGroupList)) {
+                this.$root.publicGroupList = this.$root.publicGroupList.filter((g) =>
+                    allowed.has(String(g?.name || "").trim().toLowerCase())
+                );
+            }
+        },
+
         _rebuildMonitors() {
+            this._applyEmployeeRegionFilter();
+            const isScopedEmployee = Boolean(this.$root.loggedIn && !this.$root.isAdmin);
+            const allowedSet = isScopedEmployee && Array.isArray(this.$root.employeeProfile?.allowedRegions)
+                ? new Set(this.$root.employeeProfile.allowedRegions.map((r) => String(r).trim().toLowerCase()))
+                : null;
+            const scopedPublicGroupList = isScopedEmployee
+                ? (this.$root.publicGroupList || []).filter((g) => allowedSet && allowedSet.has(String(g?.name || "").trim().toLowerCase()))
+                : this.$root.publicGroupList;
+
             this.allMonitors = buildStandardDeviceList({
-                publicGroupList:         this.$root.publicGroupList,
+                publicGroupList:         scopedPublicGroupList,
                 monitorList:             this.$root.monitorList,
                 publicLastHeartbeatList: this.$root.publicLastHeartbeatList,
                 lastHeartbeatList:       this.$root.lastHeartbeatList,

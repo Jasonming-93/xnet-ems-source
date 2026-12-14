@@ -37,6 +37,7 @@ const { log, isDev } = require("../src/util");
 const Database = require("./database");
 const util = require("util");
 const { Settings } = require("./settings");
+const EmployeeAuthService = require("./services/EmployeeAuthService");
 const dayjs = require("dayjs");
 const childProcessAsync = require("promisify-child-process");
 const path = require("path");
@@ -271,7 +272,22 @@ class UptimeKumaServer {
      */
     async sendMonitorList(socket) {
         let list = await this.getMonitorJSONList(socket.userID);
+        const actor = EmployeeAuthService.getActorContext(socket);
+        if (actor.role !== "admin") {
+            const filtered = EmployeeAuthService.filterMonitorListForActor(list, socket);
+            socket.emit("monitorList", filtered);
+            return filtered;
+        }
         this.io.to(socket.userID).emit("monitorList", list);
+        // Also refresh any connected scoped employee sockets with their own filtered views
+        if (this.io && this.io.sockets && this.io.sockets.sockets) {
+            for (const s of this.io.sockets.sockets.values()) {
+                if (s && s.id !== socket.id && s.actorRole && s.actorRole !== "admin") {
+                    const filtered = EmployeeAuthService.filterMonitorListForActor(list, s);
+                    s.emit("monitorList", filtered);
+                }
+            }
+        }
         return list;
     }
 
@@ -285,6 +301,16 @@ class UptimeKumaServer {
         let list = await this.getMonitorJSONList(socket.userID, monitorID);
         if (list && list[monitorID]) {
             this.io.to(socket.userID).emit("updateMonitorIntoList", list);
+            if (this.io && this.io.sockets && this.io.sockets.sockets) {
+                for (const s of this.io.sockets.sockets.values()) {
+                    if (s && s.actorRole && s.actorRole !== "admin") {
+                        const filtered = EmployeeAuthService.filterMonitorListForActor(list, s);
+                        if (filtered[monitorID]) {
+                            s.emit("updateMonitorIntoList", filtered);
+                        }
+                    }
+                }
+            }
         }
     }
 
@@ -296,6 +322,13 @@ class UptimeKumaServer {
      */
     async sendDeleteMonitorFromList(socket, monitorID) {
         this.io.to(socket.userID).emit("deleteMonitorFromList", monitorID);
+        if (this.io && this.io.sockets && this.io.sockets.sockets) {
+            for (const s of this.io.sockets.sockets.values()) {
+                if (s && s.actorRole && s.actorRole !== "admin") {
+                    s.emit("deleteMonitorFromList", monitorID);
+                }
+            }
+        }
     }
 
     /**
