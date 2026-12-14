@@ -150,6 +150,24 @@ describe("Map Merge into Status Page & Mobile Touch Drag", () => {
         assert.ok(layerSrc.includes("this._map.dragging.enable()"), "Must restore map dragging after drag ends");
         assert.ok(layerSrc.includes("e.touches.length !== 1"), "Must preserve multi-touch pinch zoom");
         assert.ok(layerSrc.includes("_cleanupGlobalDragListeners"), "Must clean up global touch/mouse listeners");
+        assert.ok(layerSrc.includes("map.on('move', this._onMove, this)"), "Must sync canvas on map pan (move)");
+        assert.ok(layerSrc.includes("map.on('zoomstart', this._onZoomStart, this)"), "Must pause canvas redraw during zoomanim");
+        assert.ok(layerSrc.includes("map.on('zoomend', this._onZoomEnd, this)"), "Must resync canvas on zoomend");
+        assert.ok(layerSrc.includes("map.on('viewreset', this._onMoveEnd, this)"), "Must resync canvas on viewreset");
+        assert.ok(layerSrc.includes("_syncCanvasAndRedrawNow"), "Must synchronously align canvas & redraw to prevent drift");
+
+        // Brand logo assets check
+        const publicDir = path.join(__dirname, "../../public");
+        for (const f of ["icon.svg", "icon.png", "icon-192x192.png", "icon-512x512.png", "apple-touch-icon.png", "favicon.ico", "logo-xnet-ems.svg"]) {
+            assert.ok(fs.existsSync(path.join(publicDir, f)), `Missing brand asset: public/${f}`);
+            assert.ok(fs.statSync(path.join(publicDir, f)).size > 100, `Brand asset too small: public/${f}`);
+        }
+        const fullLogoSvg = fs.readFileSync(path.join(publicDir, "logo-xnet-ems.svg"), "utf-8");
+        assert.ok(fullLogoSvg.includes("X NET EMS"), "Full logo must display X NET EMS");
+        assert.strictEqual(fullLogoSvg.includes("X NET ISP"), false, "Full logo must not contain old ISP text");
+        const manifest = JSON.parse(fs.readFileSync(path.join(publicDir, "manifest.json"), "utf-8"));
+        assert.strictEqual(manifest.name, "X NET EMS");
+        assert.strictEqual(manifest.short_name, "X NET EMS");
 
         const routerSrc = fs.readFileSync(path.join(__dirname, "../../src/router.js"), "utf-8");
         assert.ok(

@@ -2,9 +2,8 @@
     <div class="form-container" data-cy="setup-form">
         <div class="form">
             <form @submit.prevent="submit">
-                <div>
-                    <object width="64" height="64" data="/icon.svg" />
-                    <div style="font-size: 28px; font-weight: bold; margin-top: 5px">XㆍN E T  EMS</div>
+                <div class="d-inline-flex justify-content-center px-3 py-2 rounded-3 bg-white">
+                    <img width="180" src="/logo-xnet-ems.svg" alt="X NET EMS" style="height: auto; display: block;" />
                 </div>
 
                 <p class="mt-3">

@@ -2,6 +2,9 @@
     <div class="form-container">
         <div class="form">
             <form @submit.prevent="submit">
+                <div class="xnet-login-logo-wrap mb-4">
+                    <img src="/logo-xnet-ems.svg" alt="X NET EMS" class="xnet-login-logo" />
+                </div>
                 <h1 class="h3 mb-3 fw-normal" />
 
                 <div v-if="!tokenRequired" class="form-floating">
@@ -151,5 +154,21 @@ export default {
     padding: 15px;
     margin: auto;
     text-align: center;
+}
+
+.xnet-login-logo-wrap {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    padding: 12px 18px;
+    border-radius: 14px;
+    background: #ffffff;
+}
+
+.xnet-login-logo {
+    width: 180px;
+    max-width: 100%;
+    height: auto;
+    display: block;
 }
 </style>

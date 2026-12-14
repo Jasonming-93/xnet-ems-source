@@ -1,8 +1,9 @@
 <template>
     <div class="d-flex justify-content-center align-items-center">
         <div class="logo d-flex flex-column justify-content-center align-items-center">
-            <object class="my-4" width="200" height="200" data="/icon.svg" />
-            <div class="fs-4 fw-bold">XㆍN E T EMS</div>
+            <div class="my-4 px-3 py-2 rounded-3 bg-white">
+                <img width="200" src="/logo-xnet-ems.svg" alt="X NET EMS" style="height: auto; display: block;" />
+            </div>
             <div>{{ $t("versionIs", { version: $root.info.version }) }}</div>
             <div class="frontend-version">{{ $t("frontendVersionIs", { version: $root.frontendVersion }) }}</div>
 

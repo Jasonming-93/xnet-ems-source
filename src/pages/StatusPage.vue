@@ -1888,6 +1888,7 @@ footer {
 
 .logo {
     transition: all $easing-in 0.2s;
+    object-fit: contain;
 
     &.edit-mode {
         cursor: pointer;

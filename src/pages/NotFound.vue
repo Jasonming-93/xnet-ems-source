@@ -6,16 +6,16 @@
                 to="/"
                 class="d-flex align-items-center mb-3 mb-md-0 me-md-auto text-dark text-decoration-none"
             >
-                <object class="bi me-2 ms-4" width="40" height="40" data="/icon.svg" />
-                <span class="fs-4 title">XㆍN E T  EMS</span>
+                <img class="bi me-2 ms-4" width="40" height="40" src="/icon.svg" alt="X NET EMS" />
+                <span class="fs-4 title">X NET EMS</span>
             </router-link>
         </header>
 
         <!-- Mobile header -->
         <header v-else class="d-flex flex-wrap justify-content-center pt-2 pb-2 mb-3">
             <router-link to="/dashboard" class="d-flex align-items-center text-dark text-decoration-none">
-                <object class="bi" width="40" height="40" data="/icon.svg" />
-                <span class="fs-4 title ms-2">XㆍN E T  EMS</span>
+                <img class="bi" width="36" height="36" src="/icon.svg" alt="X NET EMS" />
+                <span class="fs-4 title ms-2">X NET EMS</span>
             </router-link>
         </header>
 

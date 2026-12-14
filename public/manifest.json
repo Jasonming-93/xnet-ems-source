@@ -1,8 +1,8 @@
 {
-    "name": "XㆍN E T  EMS",
-    "short_name": "XㆍN E T  EMS",
-    "description": "An easy-to-use self-hosted monitoring tool.",
-    "theme_color": "#5cdd8b",
+    "name": "X NET EMS",
+    "short_name": "X NET EMS",
+    "description": "X NET EMS - Asset & Network Monitor",
+    "theme_color": "#0B1E59",
     "start_url": "/",
     "background_color": "#fff",
     "display": "standalone",

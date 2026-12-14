@@ -380,6 +380,7 @@ export const CanvasMarkerLayer = window.L.Layer.extend({
         this._touchStartPoint = null;
         this._disabledMapDragging = false;
         this._lastDragEndAt = 0;
+        this._isZooming = false;
     },
 
     onAdd: function (map) {
@@ -389,7 +390,12 @@ export const CanvasMarkerLayer = window.L.Layer.extend({
         this._overlayPane = map.getPanes().overlayPane;
         this._overlayPane.appendChild(this._canvas);
         
+        map.on('move', this._onMove, this);
         map.on('moveend', this._onMoveEnd, this);
+        map.on('viewreset', this._onMoveEnd, this);
+        map.on('zoomstart', this._onZoomStart, this);
+        map.on('zoom', this._onMove, this);
+        map.on('zoomend', this._onZoomEnd, this);
         map.on('resize', this._resize, this);
         if (map.options.zoomAnimation && window.L.Browser.any3d) {
             map.on('zoomanim', this._animateZoom, this);
@@ -478,7 +484,12 @@ export const CanvasMarkerLayer = window.L.Layer.extend({
         window.L.DomEvent.off(this._canvas, 'mousemove', this._onCanvasMouseMove, this);
         window.L.DomUtil.remove(this._canvas);
         
+        map.off('move', this._onMove, this);
         map.off('moveend', this._onMoveEnd, this);
+        map.off('viewreset', this._onMoveEnd, this);
+        map.off('zoomstart', this._onZoomStart, this);
+        map.off('zoom', this._onMove, this);
+        map.off('zoomend', this._onZoomEnd, this);
         map.off('resize', this._resize, this);
         if (map.options.zoomAnimation) {
             map.off('zoomanim', this._animateZoom, this);
@@ -532,7 +543,7 @@ export const CanvasMarkerLayer = window.L.Layer.extend({
         this._draggingMarker.lng = newLatLng.lng;
         
         this.spatialIndex.updateMarker(this._draggingMarker);
-        this.requestRedraw();
+        this._syncCanvasAndRedrawNow();
         
         if (this.onDragCb) this.onDragCb(this._draggingMarker);
     },
@@ -616,7 +627,7 @@ export const CanvasMarkerLayer = window.L.Layer.extend({
         this._draggingMarker.lng = newLatLng.lng;
 
         this.spatialIndex.updateMarker(this._draggingMarker);
-        this.requestRedraw();
+        this._syncCanvasAndRedrawNow();
 
         if (this.onDragCb) this.onDragCb(this._draggingMarker);
     },
@@ -696,10 +707,33 @@ export const CanvasMarkerLayer = window.L.Layer.extend({
         this.requestRedraw();
     },
 
+    _onMove: function () {
+        if (!this._map || this._isZooming) return;
+        this._syncCanvasAndRedrawNow();
+    },
+
     _onMoveEnd: function () {
-        const topLeft = this._map.containerPointToLayerPoint([0, 0]);
-        window.L.DomUtil.setPosition(this._canvas, topLeft);
-        this.requestRedraw();
+        this._isZooming = false;
+        this._syncCanvasAndRedrawNow();
+    },
+
+    _onZoomStart: function () {
+        this._isZooming = true;
+    },
+
+    _onZoomEnd: function () {
+        this._isZooming = false;
+        this._syncCanvasAndRedrawNow();
+    },
+
+    _syncCanvasAndRedrawNow: function () {
+        if (!this._map || !this._canvas) return;
+        if (this._animationFrameId) {
+            cancelAnimationFrame(this._animationFrameId);
+            this._animationFrameId = null;
+        }
+        this._dirty = false;
+        this._redraw();
     },
 
     _animateZoom: function (e) {
@@ -749,10 +783,25 @@ export const CanvasMarkerLayer = window.L.Layer.extend({
     },
 
     _redraw: function () {
-        if (!this._map) return;
+        if (!this._map || !this._canvas || this._isZooming) return;
         this._dirty = false;
+
+        // Always lock canvas origin to current viewport top-left in layer space so
+        // latLngToContainerPoint() never drifts against Leaflet's mapPane translation.
+        const topLeft = this._map.containerPointToLayerPoint([0, 0]);
+        window.L.DomUtil.setPosition(this._canvas, topLeft);
         
         const size = this._map.getSize();
+        const ratio = window.devicePixelRatio || 1;
+        const targetW = Math.round(size.x * ratio);
+        const targetH = Math.round(size.y * ratio);
+        if (this._canvas.width !== targetW || this._canvas.height !== targetH) {
+            this._canvas.width = targetW;
+            this._canvas.height = targetH;
+            this._canvas.style.width = size.x + 'px';
+            this._canvas.style.height = size.y + 'px';
+            this._ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
+        }
         this._ctx.clearRect(0, 0, size.x, size.y);
         
         const bounds = this._map.getBounds();
