@@ -93,17 +93,22 @@ export default {
 
         subMenus() {
             if (!this.$root.isAdmin) {
-                return {
-                    appearance: {
-                        title: this.$t("Appearance"),
-                    },
-                    security: {
-                        title: this.$t("Security"),
-                    },
-                    about: {
-                        title: this.$t("About"),
-                    },
+                const menus = {};
+                if (this.$root.canManageOfflineDefaults) {
+                    menus.general = {
+                        title: this.$t("xnet_stale_settings_title"),
+                    };
+                }
+                menus.appearance = {
+                    title: this.$t("Appearance"),
                 };
+                menus.security = {
+                    title: this.$t("Security"),
+                };
+                menus.about = {
+                    title: this.$t("About"),
+                };
+                return menus;
             }
             return {
                 general: {

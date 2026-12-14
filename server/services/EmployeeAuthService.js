@@ -20,6 +20,9 @@ const { log } = require("../../src/util");
 const EmployeeAuditService = require("./EmployeeAuditService");
 
 const VALID_ROLES = new Set(["admin", "operator", "viewer"]);
+const PERM_PUSH_URL = "push_url";
+const PERM_OFFLINE_DEFAULTS = "offline_defaults";
+const VALID_PERMISSIONS = new Set([PERM_PUSH_URL, PERM_OFFLINE_DEFAULTS]);
 const RESERVED_NON_REGION_TAGS = new Set(["test-data", "pppoe"]);
 const MIN_PASSWORD_LENGTH = 6;
 
@@ -64,6 +67,32 @@ function parseAllowedRegions(raw, role = "admin") {
     return result;
 }
 
+function parsePermissions(raw, role = "admin") {
+    if (normalizeRole(role) === "admin") {
+        return Array.from(VALID_PERMISSIONS);
+    }
+    if (!raw) return [];
+    let arr = raw;
+    if (typeof raw === "string") {
+        try {
+            arr = JSON.parse(raw);
+        } catch {
+            arr = raw.split(",");
+        }
+    }
+    if (!Array.isArray(arr)) return [];
+    const seen = new Set();
+    const result = [];
+    for (const item of arr) {
+        const key = String(item || "").trim().toLowerCase();
+        if (VALID_PERMISSIONS.has(key) && !seen.has(key)) {
+            seen.add(key);
+            result.push(key);
+        }
+    }
+    return result;
+}
+
 function safeParseJson(raw, fallback = {}) {
     if (!raw) return fallback;
     if (typeof raw === "object") return raw;
@@ -76,6 +105,7 @@ function safeParseJson(raw, fallback = {}) {
 
 function getActorContext(actorSource) {
     if (!actorSource || typeof actorSource !== "object") {
+        const adminPerms = Array.from(VALID_PERMISSIONS);
         return {
             actorUserId: null,
             actorUsername: "system",
@@ -85,28 +115,36 @@ function getActorContext(actorSource) {
             isViewer: false,
             allowedRegions: null,
             allowedRegionsLower: null,
+            permissions: adminPerms,
+            permissionsSet: new Set(adminPerms),
+            canManagePushUrl: true,
+            canManageOfflineDefaults: true,
         };
     }
 
     let role;
     let rawRegions;
+    let rawPermissions;
     let actorUserId;
     let actorUsername;
 
     if ("actorRole" in actorSource) {
         role = normalizeRole(actorSource.actorRole);
         rawRegions = actorSource.allowedRegions;
+        rawPermissions = actorSource.actorPermissions ?? actorSource.permissions;
         actorUserId = actorSource.actorUserId ?? actorSource.userID ?? null;
         actorUsername = actorSource.actorUsername || "admin";
-    } else if ("role" in actorSource || "allowed_regions" in actorSource) {
+    } else if ("role" in actorSource || "allowed_regions" in actorSource || "permissions" in actorSource) {
         role = normalizeRole(actorSource.role);
         rawRegions = actorSource.allowed_regions ?? actorSource.allowedRegions;
+        rawPermissions = actorSource.permissions;
         actorUserId = actorSource.id ?? actorSource.userId ?? null;
         actorUsername = actorSource.username || "admin";
     } else {
         // Legacy mock socket without employee fields defaults to admin for backward compatibility
         role = "admin";
         rawRegions = null;
+        rawPermissions = null;
         actorUserId = actorSource.userID ?? null;
         actorUsername = "admin";
     }
@@ -116,6 +154,8 @@ function getActorContext(actorSource) {
     const allowedRegionsLower = isAdmin
         ? null
         : new Set((allowedRegions || []).map((r) => r.toLowerCase()));
+    const permissions = parsePermissions(rawPermissions, role);
+    const permissionsSet = new Set(permissions);
 
     return {
         actorUserId,
@@ -126,12 +166,20 @@ function getActorContext(actorSource) {
         isViewer: role === "viewer",
         allowedRegions,
         allowedRegionsLower,
+        permissions,
+        permissionsSet,
+        canManagePushUrl: isAdmin || permissionsSet.has(PERM_PUSH_URL),
+        canManageOfflineDefaults: isAdmin || permissionsSet.has(PERM_OFFLINE_DEFAULTS),
     };
 }
 
 class EmployeeAuthService {
+    static PERM_PUSH_URL = PERM_PUSH_URL;
+    static PERM_OFFLINE_DEFAULTS = PERM_OFFLINE_DEFAULTS;
+    static VALID_PERMISSIONS = VALID_PERMISSIONS;
     static normalizeRole = normalizeRole;
     static parseAllowedRegions = parseAllowedRegions;
+    static parsePermissions = parsePermissions;
     static getActorContext = getActorContext;
 
     /**
@@ -171,6 +219,21 @@ class EmployeeAuthService {
         const ctx = getActorContext(actorSource);
         if (!ctx.isAdmin) {
             throw new Error("Permission denied: only admin can delete data.");
+        }
+        return ctx;
+    }
+
+    static hasPermission(actorSource, perm) {
+        const ctx = getActorContext(actorSource);
+        if (ctx.isAdmin) return true;
+        return ctx.permissionsSet.has(String(perm || "").trim().toLowerCase());
+    }
+
+    static assertPermission(actorSource, perm) {
+        const ctx = getActorContext(actorSource);
+        const key = String(perm || "").trim().toLowerCase();
+        if (!ctx.isAdmin && !ctx.permissionsSet.has(key)) {
+            throw new Error(`Permission denied: '${key}' permission required.`);
         }
         return ctx;
     }
@@ -318,14 +381,24 @@ class EmployeeAuthService {
     }
 
     /**
-     * Strip WinBox/WebFig sensitive fields from a monitor JSON object for viewer role.
+     * Strip sensitive fields from a monitor JSON object based on actor role & permissions:
+     * - Viewer: strips WinBox/WebFig
+     * - Without `push_url` permission: strips `pushToken`
      */
     static sanitizeMonitorForActor(mon, actorSource) {
         const ctx = getActorContext(actorSource);
-        if (!mon || !ctx.isViewer) return mon;
+        if (!mon) return mon;
+        const stripWinbox = ctx.isViewer;
+        const stripPushToken = !ctx.canManagePushUrl;
+        if (!stripWinbox && !stripPushToken) return mon;
         const copy = { ...mon };
-        delete copy.mikrotikWinbox;
-        delete copy.mikrotikWebfig;
+        if (stripWinbox) {
+            delete copy.mikrotikWinbox;
+            delete copy.mikrotikWebfig;
+        }
+        if (stripPushToken) {
+            delete copy.pushToken;
+        }
         return copy;
     }
 
@@ -397,7 +470,7 @@ class EmployeeAuthService {
 
     static async listEmployees() {
         const rows = await R.getAll(
-            "SELECT id, username, active, role, allowed_regions FROM `user` ORDER BY id ASC"
+            "SELECT id, username, active, role, allowed_regions, permissions FROM `user` ORDER BY id ASC"
         );
         return rows.map((row) => {
             const role = normalizeRole(row.role);
@@ -407,6 +480,7 @@ class EmployeeAuthService {
                 active: Number(row.active) === 1,
                 role,
                 allowedRegions: parseAllowedRegions(row.allowed_regions, role),
+                permissions: parsePermissions(row.permissions, role),
             };
         });
     }
@@ -461,7 +535,7 @@ class EmployeeAuthService {
         }
     }
 
-    static async createEmployee({ username, password, role, allowedRegions }, actor) {
+    static async createEmployee({ username, password, role, allowedRegions, permissions }, actor) {
         EmployeeAuthService.assertAdmin(actor);
 
         const cleanUsername = String(username || "").trim();
@@ -482,18 +556,20 @@ class EmployeeAuthService {
         }
 
         const regions = parseAllowedRegions(allowedRegions, normalizedRole);
+        const perms = normalizedRole === "admin" ? null : parsePermissions(permissions, normalizedRole);
         const hashedPassword = await passwordHash.generate(String(password));
 
         await R.exec(
-            "INSERT INTO `user` (username, password, active, role, allowed_regions) VALUES (?, ?, 1, ?, ?)",
+            "INSERT INTO `user` (username, password, active, role, allowed_regions, permissions) VALUES (?, ?, 1, ?, ?, ?)",
             [
                 cleanUsername,
                 hashedPassword,
                 normalizedRole,
                 regions === null ? null : JSON.stringify(regions),
+                perms === null ? null : JSON.stringify(perms),
             ]
         );
-        const created = await R.getRow("SELECT id, username, active, role, allowed_regions FROM `user` WHERE username = ?", [cleanUsername]);
+        const created = await R.getRow("SELECT id, username, active, role, allowed_regions, permissions FROM `user` WHERE username = ?", [cleanUsername]);
 
         const out = {
             id: Number(created.id),
@@ -501,6 +577,7 @@ class EmployeeAuthService {
             active: Number(created.active) === 1,
             role: normalizeRole(created.role),
             allowedRegions: parseAllowedRegions(created.allowed_regions, created.role),
+            permissions: parsePermissions(created.permissions, created.role),
         };
 
         await EmployeeAuditService.record({
@@ -517,13 +594,13 @@ class EmployeeAuthService {
         return out;
     }
 
-    static async updateEmployee({ id, role, allowedRegions, active }, actor, server = null) {
+    static async updateEmployee({ id, role, allowedRegions, permissions, active }, actor, server = null) {
         const actorCtx = EmployeeAuthService.assertAdmin(actor);
         const numericId = Number(id);
         if (!numericId) throw new Error("Employee id is required.");
 
         const existing = await R.getRow(
-            "SELECT id, username, active, role, allowed_regions FROM `user` WHERE id = ?",
+            "SELECT id, username, active, role, allowed_regions, permissions FROM `user` WHERE id = ?",
             [numericId]
         );
         if (!existing) throw new Error("Employee account not found.");
@@ -534,6 +611,7 @@ class EmployeeAuthService {
             active: Number(existing.active) === 1,
             role: normalizeRole(existing.role),
             allowedRegions: parseAllowedRegions(existing.allowed_regions, existing.role),
+            permissions: parsePermissions(existing.permissions, existing.role),
         };
 
         const nextRole = role !== undefined ? String(role).trim().toLowerCase() : before.role;
@@ -560,10 +638,18 @@ class EmployeeAuthService {
             allowedRegions !== undefined ? allowedRegions : before.allowedRegions,
             nextRole
         );
+        const nextPermsRaw = permissions !== undefined ? permissions : before.permissions;
+        const nextPerms = parsePermissions(nextPermsRaw, nextRole);
 
         await R.exec(
-            "UPDATE `user` SET role = ?, allowed_regions = ?, active = ? WHERE id = ?",
-            [nextRole, nextRegions === null ? null : JSON.stringify(nextRegions), nextActive, numericId]
+            "UPDATE `user` SET role = ?, allowed_regions = ?, permissions = ?, active = ? WHERE id = ?",
+            [
+                nextRole,
+                nextRegions === null ? null : JSON.stringify(nextRegions),
+                nextRole === "admin" ? null : JSON.stringify(nextPerms),
+                nextActive,
+                numericId,
+            ]
         );
 
         const after = {
@@ -572,13 +658,15 @@ class EmployeeAuthService {
             active: nextActive === 1,
             role: nextRole,
             allowedRegions: nextRegions,
+            permissions: nextPerms,
         };
 
         // Disconnect employee sockets immediately if disabled or permissions changed
         if (
             nextActive === 0 ||
             before.role !== after.role ||
-            JSON.stringify(before.allowedRegions) !== JSON.stringify(after.allowedRegions)
+            JSON.stringify(before.allowedRegions) !== JSON.stringify(after.allowedRegions) ||
+            JSON.stringify(before.permissions) !== JSON.stringify(after.permissions)
         ) {
             EmployeeAuthService.disconnectEmployeeSockets(server, numericId);
         }

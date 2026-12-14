@@ -93,7 +93,7 @@ function invokeExpress(app, { method = "POST", url, headers = {}, body = {} }) {
     });
 }
 
-function createMockSocket({ userID, actorUserId, actorUsername, actorRole, allowedRegions }) {
+function createMockSocket({ userID, actorUserId, actorUsername, actorRole, allowedRegions, actorPermissions }) {
     const emitter = new EventEmitter();
     emitter.id = `sock-${actorUsername}-${Math.random().toString(36).slice(2, 8)}`;
     emitter.userID = userID;
@@ -101,6 +101,7 @@ function createMockSocket({ userID, actorUserId, actorUsername, actorRole, allow
     emitter.actorUsername = actorUsername;
     emitter.actorRole = actorRole;
     emitter.allowedRegions = allowedRegions;
+    emitter.actorPermissions = actorPermissions;
     emitter.handshake = { address: "127.0.0.1" };
     emitter.emitted = [];
     emitter.call = (event, ...args) => new Promise((resolve) => {
@@ -602,5 +603,171 @@ describe("Employee Accounts, Regional RBAC & Operation Audit Log", () => {
         });
         assert.strictEqual(adminSpRes.status, 200);
         assert.strictEqual(adminSpRes.body.publicGroupList.length, 2);
+    });
+
+    it("7. Granular permissions: push_url & offline_defaults are admin-only by default, assignable by admin, enforced server-side", async () => {
+        const { generalSocketHandler } = require("../../server/socket-handlers/general-socket-handler");
+
+        // Set a known pushToken on brooksideMonitorId
+        await R.exec("UPDATE monitor SET type = 'push', push_token = 'SECRET_PUSH_TOKEN_001' WHERE id = ?", [brooksideMonitorId]);
+
+        const adminSock = createMockSocket({
+            userID: adminUser.id,
+            actorUserId: adminUser.id,
+            actorUsername: adminUser.username,
+            actorRole: "admin",
+            allowedRegions: null,
+        });
+        bindHandlers(adminSock);
+        generalSocketHandler(adminSock, mockServer);
+
+        // 7a. Default operator (NO extra permissions):
+        const opDefaultSock = createMockSocket({
+            userID: adminUser.id,
+            actorUserId: operatorUser.id,
+            actorUsername: operatorUser.username,
+            actorRole: "operator",
+            allowedRegions: ["Brookside"],
+            actorPermissions: [],
+        });
+        bindHandlers(opDefaultSock);
+        generalSocketHandler(opDefaultSock, mockServer);
+
+        // pushToken stripped from monitorList for unpermitted operator
+        const sampleMon = {
+            [brooksideMonitorId]: {
+                id: brooksideMonitorId,
+                name: "172.16.11.41",
+                type: "push",
+                district: "Brookside",
+                pushToken: "SECRET_PUSH_TOKEN_001",
+            },
+        };
+        const filteredNoPerm = EmployeeAuthService.filterMonitorListForActor(sampleMon, opDefaultSock);
+        assert.strictEqual(filteredNoPerm[brooksideMonitorId].pushToken, undefined, "pushToken must be stripped by default");
+
+        // getPushExample rejected without push_url permission
+        const pushExDenied = await opDefaultSock.call("getPushExample", "bash-curl");
+        assert.strictEqual(pushExDenied.ok, false);
+
+        // editMonitor trying to tamper pushToken is rejected server-side
+        const resetDenied = await opDefaultSock.call("editMonitor", {
+            id: brooksideMonitorId,
+            name: "172.16.11.41",
+            type: "push",
+            interval: 90,
+            retryInterval: 60,
+            resendInterval: 0,
+            maxretries: 2,
+            timeout: 10,
+            accepted_statuscodes: ["200-299"],
+            pushToken: "ATTACKER_NEW_TOKEN_999",
+        });
+        assert.strictEqual(resetDenied.ok, false);
+        assert.match(resetDenied.msg, /permission denied/i);
+
+        // Normal editMonitor without pushToken succeeds and preserves existing pushToken
+        const normalEditOk = await opDefaultSock.call("editMonitor", {
+            id: brooksideMonitorId,
+            name: "172.16.11.41",
+            type: "push",
+            interval: 90,
+            retryInterval: 60,
+            resendInterval: 0,
+            maxretries: 2,
+            timeout: 10,
+            accepted_statuscodes: ["200-299"],
+        });
+        assert.strictEqual(normalEditOk.ok, true);
+        const tokenStillIntact = await R.getCell("SELECT push_token FROM monitor WHERE id = ?", [brooksideMonitorId]);
+        assert.strictEqual(tokenStillIntact, "SECRET_PUSH_TOKEN_001");
+
+        // getSettings strips global offline defaults for unpermitted operator
+        const settingsNoPerm = await opDefaultSock.call("getSettings");
+        assert.strictEqual(settingsNoPerm.ok, true);
+        assert.strictEqual(settingsNoPerm.data.xnetStaleDefaultSeconds, undefined);
+        assert.strictEqual(settingsNoPerm.data.xnetStaleRegionOverrides, undefined);
+
+        // setXnetOfflineDefaults rejected without offline_defaults permission
+        const staleDenied = await opDefaultSock.call("setXnetOfflineDefaults", {
+            xnetStaleDefaultSeconds: 300,
+            xnetStaleRegionOverrides: { Brookside: 60 },
+        });
+        assert.strictEqual(staleDenied.ok, false);
+
+        // 7b. Admin assigns both permissions to operator via updateEmployee
+        const grantRes = await adminSock.call("updateEmployee", {
+            id: operatorUser.id,
+            permissions: ["push_url", "offline_defaults"],
+        });
+        assert.strictEqual(grantRes.ok, true);
+        assert.deepStrictEqual(grantRes.data.permissions, ["push_url", "offline_defaults"]);
+
+        // Permitted operator socket
+        const opGrantedSock = createMockSocket({
+            userID: adminUser.id,
+            actorUserId: operatorUser.id,
+            actorUsername: operatorUser.username,
+            actorRole: "operator",
+            allowedRegions: ["Brookside"],
+            actorPermissions: ["push_url", "offline_defaults"],
+        });
+        bindHandlers(opGrantedSock);
+        generalSocketHandler(opGrantedSock, mockServer);
+
+        // pushToken visible & resettable
+        const filteredWithPerm = EmployeeAuthService.filterMonitorListForActor(sampleMon, opGrantedSock);
+        assert.strictEqual(filteredWithPerm[brooksideMonitorId].pushToken, "SECRET_PUSH_TOKEN_001");
+
+        const resetAllowed = await opGrantedSock.call("editMonitor", {
+            id: brooksideMonitorId,
+            name: "172.16.11.41",
+            type: "push",
+            interval: 90,
+            retryInterval: 60,
+            resendInterval: 0,
+            maxretries: 2,
+            timeout: 10,
+            accepted_statuscodes: ["200-299"],
+            pushToken: "NEW_AUTHORIZED_TOKEN_1234567890",
+        });
+        assert.strictEqual(resetAllowed.ok, true);
+        const updatedToken = await R.getCell("SELECT push_token FROM monitor WHERE id = ?", [brooksideMonitorId]);
+        assert.strictEqual(updatedToken, "NEW_AUTHORIZED_TOKEN_1234567890");
+
+        // getSettings includes offline defaults, setXnetOfflineDefaults succeeds, but full setSettings stays admin-only
+        const settingsWithPerm = await opGrantedSock.call("getSettings");
+        assert.strictEqual(settingsWithPerm.ok, true);
+        assert.ok(settingsWithPerm.data.xnetStaleDefaultSeconds != null);
+        assert.ok(settingsWithPerm.data.xnetStaleRegionOverrides != null);
+
+        const staleAllowed = await opGrantedSock.call("setXnetOfflineDefaults", {
+            xnetStaleDefaultSeconds: 420,
+            xnetStaleRegionOverrides: { Brookside: 75 },
+        });
+        assert.strictEqual(staleAllowed.ok, true);
+        assert.strictEqual(staleAllowed.data.xnetStaleDefaultSeconds, 420);
+
+        const fullSettingsStillDenied = await opGrantedSock.call("setSettings", { disableAuth: true }, "");
+        assert.strictEqual(fullSettingsStillDenied.ok, false);
+
+        // 7c. Viewer with offline_defaults can view but CANNOT write
+        const vwWithPermSock = createMockSocket({
+            userID: adminUser.id,
+            actorUserId: viewerUser.id,
+            actorUsername: viewerUser.username,
+            actorRole: "viewer",
+            allowedRegions: ["Brookside"],
+            actorPermissions: ["offline_defaults"],
+        });
+        bindHandlers(vwWithPermSock);
+        const vwSettings = await vwWithPermSock.call("getSettings");
+        assert.strictEqual(vwSettings.ok, true);
+        assert.ok(vwSettings.data.xnetStaleDefaultSeconds != null);
+        const vwWriteDenied = await vwWithPermSock.call("setXnetOfflineDefaults", {
+            xnetStaleDefaultSeconds: 500,
+            xnetStaleRegionOverrides: {},
+        });
+        assert.strictEqual(vwWriteDenied.ok, false);
     });
 });

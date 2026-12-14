@@ -9,7 +9,7 @@
  */
 
 const { R } = require("redbean-node");
-const { log } = require("../../src/util");
+const { log, genSecret } = require("../../src/util");
 const Monitor = require("../model/monitor");
 const Database = require("../database");
 const {
@@ -77,6 +77,11 @@ function monitorSocketHandler(socket, server, io, {
 
             let notificationIDList = monitor.notificationIDList;
             delete monitor.notificationIDList;
+
+            const actorCtx = EmployeeAuthService.getActorContext(socket);
+            if (monitor.type === "push" && !actorCtx.canManagePushUrl && !monitor.pushToken) {
+                monitor.pushToken = genSecret(32);
+            }
 
             // Ensure status code ranges are strings
             if (!monitor.accepted_statuscodes.every((code) => typeof code === "string")) {
@@ -354,7 +359,15 @@ function monitorSocketHandler(socket, server, io, {
             bean.response_max_length = monitor.responseMaxLength;
             bean.dns_resolve_type = monitor.dns_resolve_type;
             bean.dns_resolve_server = monitor.dns_resolve_server;
-            bean.pushToken = monitor.pushToken;
+            const editActorCtx = EmployeeAuthService.getActorContext(socket);
+            if (!editActorCtx.canManagePushUrl) {
+                if (monitor.pushToken && monitor.pushToken !== bean.pushToken) {
+                    throw new Error("Permission denied: push URL / token reset requires admin or assigned permission.");
+                }
+                // Preserve existing pushToken untouched when editor lacks push_url permission
+            } else {
+                bean.pushToken = monitor.pushToken || bean.pushToken;
+            }
             bean.docker_container = monitor.docker_container;
             bean.docker_host = monitor.docker_host;
             bean.proxyId = Number.isInteger(monitor.proxyId) ? monitor.proxyId : null;

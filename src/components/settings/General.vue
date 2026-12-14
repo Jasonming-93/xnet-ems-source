@@ -1,6 +1,10 @@
 <template>
     <div>
-        <form class="my-4" autocomplete="off" @submit.prevent="saveGeneral">
+        <div v-if="!$root.isAdmin && !$root.canManageOfflineDefaults" class="alert alert-warning my-4">
+            {{ $t("employeeAdminOnly") }}
+        </div>
+        <form v-else class="my-4" autocomplete="off" @submit.prevent="saveGeneral">
+            <template v-if="$root.isAdmin">
             <!-- Client side Timezone -->
             <div class="mb-4">
                 <label for="timezone" class="form-label">
@@ -121,9 +125,10 @@
 
                 <div class="form-text"></div>
             </div>
+            <hr class="my-4" />
+            </template>
 
             <!-- X-NET ONU Offline Threshold Settings -->
-            <hr class="my-4" />
             <div class="mb-4">
                 <h5 class="mb-2">{{ $t("xnet_stale_settings_title") }}</h5>
                 <div class="form-text mb-3">
@@ -142,6 +147,7 @@
                         min="30"
                         max="86400"
                         step="1"
+                        :disabled="!$root.canWrite"
                         required
                     />
                     <div class="form-text">
@@ -163,6 +169,7 @@
                             type="text"
                             class="form-control"
                             :placeholder="$t('xnet_stale_region_placeholder')"
+                            :disabled="!$root.canWrite"
                             @input="syncRegionOverridesToSettings"
                         />
                         <div class="input-group" style="max-width: 180px;">
@@ -173,11 +180,13 @@
                                 min="30"
                                 max="86400"
                                 step="1"
+                                :disabled="!$root.canWrite"
                                 @input="syncRegionOverridesToSettings"
                             />
                             <span class="input-group-text">{{ $t("xnet_stale_unit_sec") }}</span>
                         </div>
                         <button
+                            v-if="$root.canWrite"
                             type="button"
                             class="btn btn-outline-danger"
                             style="min-width: 44px; min-height: 44px;"
@@ -189,6 +198,7 @@
                     </div>
 
                     <button
+                        v-if="$root.canWrite"
                         type="button"
                         class="btn btn-outline-primary btn-sm mt-1"
                         style="min-height: 40px;"
@@ -200,7 +210,7 @@
             </div>
 
             <!-- Save Button -->
-            <div>
+            <div v-if="$root.canWrite">
                 <button class="btn btn-primary" type="submit">
                     {{ $t("Save") }}
                 </button>
@@ -291,8 +301,20 @@ export default {
          */
         saveGeneral() {
             this.syncRegionOverridesToSettings();
-            localStorage.timezone = this.$root.userTimezone;
-            this.saveSettings();
+            if (this.$root.isAdmin) {
+                localStorage.timezone = this.$root.userTimezone;
+                this.saveSettings();
+                return;
+            }
+            this.$root.getSocket().emit("setXnetOfflineDefaults", {
+                xnetStaleDefaultSeconds: this.settings.xnetStaleDefaultSeconds,
+                xnetStaleRegionOverrides: this.settings.xnetStaleRegionOverrides,
+            }, (res) => {
+                this.$root.toastRes(res);
+                if (res && res.ok && this.$parent?.$parent?.$parent?.loadSettings) {
+                    this.$parent.$parent.$parent.loadSettings();
+                }
+            });
         },
         /**
          * Get the base URL of the application

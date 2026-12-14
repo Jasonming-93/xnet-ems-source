@@ -1775,7 +1775,7 @@
     "topo_upstream_search_placeholder": "输入 IP 尾号（如 .41 / 10.3）或 MikroTik 名称",
     "topo_group_mikrotik_roots": "区域 MikroTik 根节点",
     "xnet_stale_settings_title": "X-NET ONU 下线判定设置",
-    "xnet_stale_settings_desc": "配置自动发现 ONU/PPPoE 监控的下线判定阈值，保存后立即生效（无需重启）。区域覆盖作为新部署监控的默认心跳间隔，同时尊重用户在单个监控编辑页手动修改的心跳间隔。",
+    "xnet_stale_settings_desc": "配置自动发现 Hotspot ONU 监控的下线判定阈值，保存后立即生效（无需重启）。区域覆盖作为新部署监控的默认心跳间隔，同时尊重用户在单个监控编辑页手动修改的心跳间隔。",
     "xnet_stale_default_seconds_label": "默认下线判定阈值（秒）",
     "xnet_stale_default_seconds_help": "未单独配置区域覆盖时使用的默认阈值（默认 660 秒 / 11 分钟）。",
     "xnet_stale_region_overrides_label": "按区域覆盖阈值",
@@ -1844,5 +1844,9 @@
     "help_page_title": "X-NET EMS 使用教程与帮助",
     "help_page_subtitle": "面向管理员、区域运维人员与只读观察员的快速操作指南。",
     "Dev & Testing": "开发测试",
-    "dev_tools_desc": "仅限管理员使用的测试数据工具。一键生成跨 5 个区域的 12 台 TEST-DATA 热点 ONU 测试设备（幂等不重复），或一键清除所有 TEST-DATA 测试数据，绝不影响真实生产资产。"
+    "dev_tools_desc": "仅限管理员使用的测试数据工具。一键生成跨 5 个区域的 12 台 TEST-DATA 热点 ONU 测试设备（幂等不重复），或一键清除所有 TEST-DATA 测试数据，绝不影响真实生产资产。",
+    "employeeExtraPermissions": "扩展权限",
+    "employeePermPushUrl": "推送 URL / 令牌重置",
+    "employeePermOfflineDefaults": "全局下线默认配置",
+    "employeePermNone": "无"
 }

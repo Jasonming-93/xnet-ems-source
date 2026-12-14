@@ -94,7 +94,7 @@
                     }}
                 </span>
                 <span v-if="monitor.type === 'postgres'">{{ filterPassword(monitor.databaseConnectionString) }}</span>
-                <span v-if="monitor.type === 'push'">
+                <span v-if="monitor.type === 'push' && $root.canManagePushUrl && monitor.pushToken">
                     Push:
                     <a :href="pushURL" target="_blank" rel="noopener noreferrer">{{ pushURL }}</a>
                 </span>
@@ -198,7 +198,7 @@
             </div>
 
             <!-- Push Examples -->
-            <div v-if="monitor.type === 'push'" class="shadow-box big-padding">
+            <div v-if="monitor.type === 'push' && $root.canManagePushUrl && monitor.pushToken" class="shadow-box big-padding">
                 <a href="#" @click="pushMonitor.showPushExamples = !pushMonitor.showPushExamples">
                     {{ $t("pushViewCode") }}
                 </a>
@@ -951,8 +951,15 @@ export default {
         },
 
         loadPushExample() {
+            if (!this.$root.canManagePushUrl || !this.monitor?.pushToken) {
+                this.pushMonitor.code = "";
+                return;
+            }
             this.pushMonitor.code = "";
             this.$root.getSocket().emit("getPushExample", this.pushMonitor.currentExample, (res) => {
+                if (!res || !res.ok || !res.code) {
+                    return;
+                }
                 let code = res.code
                     .replace("60", this.monitor.interval)
                     .replace("https://example.com/api/push/key?status=up&msg=OK&ping=", this.pushURL);

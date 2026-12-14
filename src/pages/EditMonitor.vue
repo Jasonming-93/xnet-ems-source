@@ -304,8 +304,8 @@
                                 />
                             </div>
 
-                            <!-- Push URL -->
-                            <div v-if="monitor.type === 'push'" class="my-3">
+                            <!-- Push URL (Admin or employee with push_url permission only) -->
+                            <div v-if="monitor.type === 'push' && $root.canManagePushUrl" class="my-3">
                                 <label for="push-url" class="form-label">{{ $t("PushUrl") }}</label>
                                 <CopyableInput id="push-url" v-model="pushURL" type="url" disabled="disabled" />
                                 <div class="form-text">
@@ -313,7 +313,7 @@
                                     <br />
                                     {{ $t("pushOptionalParams", ["status, msg, ping"]) }}
                                 </div>
-                                <button class="btn btn-primary" type="button" @click="resetToken">
+                                <button v-if="$root.canWrite" class="btn btn-primary" type="button" @click="resetToken">
                                     {{ $t("Reset Token") }}
                                 </button>
                             </div>
@@ -1863,7 +1863,7 @@ export default {
             }
 
             if (this.monitor.type === "push") {
-                if (!this.monitor.pushToken) {
+                if (this.$root.canManagePushUrl && !this.monitor.pushToken) {
                     // ideally this would require checking if the generated token is already used
                     // it's very unlikely to get a collision though (62^32 ~ 2.27265788 * 10^57 unique tokens)
                     this.monitor.pushToken = genSecret(pushTokenLength);

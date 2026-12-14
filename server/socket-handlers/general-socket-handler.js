@@ -103,6 +103,7 @@ module.exports.generalSocketHandler = (socket, server) => {
     socket.on("getPushExample", async (language, callback) => {
         try {
             checkLogin(socket);
+            EmployeeAuthService.assertPermission(socket, EmployeeAuthService.PERM_PUSH_URL);
             if (!/^[a-z-]+$/.test(language)) {
                 throw new Error("Invalid language");
             }

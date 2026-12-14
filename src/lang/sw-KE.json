@@ -1774,7 +1774,7 @@
     "topo_upstream_search_placeholder": "Type IP suffix (e.g. .41 / 10.3) or MikroTik name",
     "topo_group_mikrotik_roots": "Regional MikroTik Roots",
     "xnet_stale_settings_title": "Kiwango cha Muda wa Kukatika kwa ONU (X-NET)",
-    "xnet_stale_settings_desc": "Configure default offline thresholds for discovery-driven ONU/PPPoE monitors. Applies immediately after saving without restart. Regional overrides set the default heartbeat interval for newly deployed monitors while preserving any custom interval edited per monitor.",
+    "xnet_stale_settings_desc": "Sanidi viwango vya muda wa kukatika kwa vichunguzi vya Hotspot ONU. Hutumika mara moja baada ya kuhifadhi bila kuanzisha upya.",
     "xnet_stale_default_seconds_label": "Default Offline Threshold (seconds)",
     "xnet_stale_default_seconds_help": "Used for regions without a specific override (default: 660s / 11 minutes).",
     "xnet_stale_region_overrides_label": "Per-Region Overrides",
@@ -1844,5 +1844,9 @@
     "help_page_title": "Mwongozo na Mafunzo ya X-NET EMS",
     "help_page_subtitle": "Mwongozo wa haraka kwa wasimamizi, waendeshaji wa maeneo na watazamaji.",
     "Dev & Testing": "Uendelezaji na Majaribio",
-    "dev_tools_desc": "Zana za data ya majaribio kwa msimamizi pekee. Huunda vifaa 12 vya TEST-DATA katika maeneo 5, au kufuta data yote ya majaribio bila kugusa vifaa halisi."
+    "dev_tools_desc": "Zana za data ya majaribio kwa msimamizi pekee. Huunda vifaa 12 vya TEST-DATA katika maeneo 5, au kufuta data yote ya majaribio bila kugusa vifaa halisi.",
+    "employeeExtraPermissions": "Ruhusa za Ziada",
+    "employeePermPushUrl": "URL ya Kusukuma na Kuweka Upya Tokeni",
+    "employeePermOfflineDefaults": "Mipangilio Chaguo-msingi ya Kukatika",
+    "employeePermNone": "Hakuna"
 }

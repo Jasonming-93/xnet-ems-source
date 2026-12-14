@@ -60,6 +60,7 @@ export default {
                 username: null,
                 role: "admin",
                 allowedRegions: null,
+                permissions: [],
             },
             remember: localStorage.remember !== "0",
             allowLoginDialog: false, // Allowed to show login dialog, but "loggedIn" have to be true too. This exists because prevent the login dialog show 0.1s in first before the socket server auth-ed.
@@ -242,6 +243,7 @@ export default {
                         username: profile.username ?? null,
                         role: profile.role || "admin",
                         allowedRegions: Array.isArray(profile.allowedRegions) ? profile.allowedRegions : null,
+                        permissions: Array.isArray(profile.permissions) ? profile.permissions : [],
                     };
                 }
             });
@@ -1272,6 +1274,22 @@ export default {
         canViewWinbox() {
             return this.isAdmin || this.isOperator;
         },
+
+        canManagePushUrl() {
+            return this.isAdmin || Boolean(
+                this.loggedIn &&
+                Array.isArray(this.employeeProfile?.permissions) &&
+                this.employeeProfile.permissions.includes("push_url")
+            );
+        },
+
+        canManageOfflineDefaults() {
+            return this.isAdmin || Boolean(
+                this.loggedIn &&
+                Array.isArray(this.employeeProfile?.permissions) &&
+                this.employeeProfile.permissions.includes("offline_defaults")
+            );
+        },
     },
 
     watch: {
@@ -1329,6 +1347,7 @@ export default {
                     username: null,
                     role: "admin",
                     allowedRegions: null,
+                    permissions: [],
                 };
             }
         },

@@ -38,13 +38,16 @@ function settingsSocketHandler(socket, { checkLogin, server, getSettings, setSet
             }
             const actor = EmployeeAuthService.getActorContext(socket);
             if (!actor.isAdmin) {
+                const scopedData = {
+                    serverTimezone: data.serverTimezone,
+                };
+                if (actor.canManageOfflineDefaults) {
+                    scopedData[DiscoveryHeartbeatService.SETTING_KEY_DEFAULT_SECONDS] = data[DiscoveryHeartbeatService.SETTING_KEY_DEFAULT_SECONDS];
+                    scopedData[DiscoveryHeartbeatService.SETTING_KEY_REGION_OVERRIDES] = data[DiscoveryHeartbeatService.SETTING_KEY_REGION_OVERRIDES];
+                }
                 return callback({
                     ok: true,
-                    data: {
-                        serverTimezone: data.serverTimezone,
-                        [DiscoveryHeartbeatService.SETTING_KEY_DEFAULT_SECONDS]: data[DiscoveryHeartbeatService.SETTING_KEY_DEFAULT_SECONDS],
-                        [DiscoveryHeartbeatService.SETTING_KEY_REGION_OVERRIDES]: data[DiscoveryHeartbeatService.SETTING_KEY_REGION_OVERRIDES],
-                    },
+                    data: scopedData,
                 });
             }
             callback({ ok: true, data });
@@ -126,6 +129,55 @@ function settingsSocketHandler(socket, { checkLogin, server, getSettings, setSet
 
             await sendInfo(socket);
             await server.sendMaintenanceList(socket);
+        } catch (e) {
+            callback({ ok: false, msg: e.message });
+        }
+    });
+
+    socket.on("setXnetOfflineDefaults", async (payload, callback) => {
+        try {
+            checkLogin(socket);
+            EmployeeAuthService.assertCanWrite(socket);
+            EmployeeAuthService.assertPermission(socket, EmployeeAuthService.PERM_OFFLINE_DEFAULTS);
+
+            const safePayload = payload && typeof payload === "object" ? payload : {};
+            const defaultSeconds = DiscoveryHeartbeatService.sanitizeThresholdSeconds(
+                safePayload[DiscoveryHeartbeatService.SETTING_KEY_DEFAULT_SECONDS]
+            );
+            const regionOverrides = DiscoveryHeartbeatService.sanitizeRegionOverrides(
+                safePayload[DiscoveryHeartbeatService.SETTING_KEY_REGION_OVERRIDES]
+            );
+
+            await Settings.set(DiscoveryHeartbeatService.SETTING_KEY_DEFAULT_SECONDS, defaultSeconds, "general");
+            await Settings.set(DiscoveryHeartbeatService.SETTING_KEY_REGION_OVERRIDES, regionOverrides, "general");
+
+            await EmployeeAuditService.record({
+                actor: socket,
+                action: "settings.offline_defaults",
+                targetType: "settings",
+                summary: `Updated global offline threshold defaults (${defaultSeconds}s)`,
+                after: {
+                    [DiscoveryHeartbeatService.SETTING_KEY_DEFAULT_SECONDS]: defaultSeconds,
+                    [DiscoveryHeartbeatService.SETTING_KEY_REGION_OVERRIDES]: regionOverrides,
+                },
+            });
+
+            try {
+                if (server.io && socket.userID) {
+                    const overview = await MonitoringOverviewService.getOverview();
+                    server.io.to(socket.userID).emit("xnetMonitoringOverview", overview);
+                }
+            } catch { /* non-blocking */ }
+
+            callback({
+                ok: true,
+                msg: "Saved.",
+                msgi18n: true,
+                data: {
+                    [DiscoveryHeartbeatService.SETTING_KEY_DEFAULT_SECONDS]: defaultSeconds,
+                    [DiscoveryHeartbeatService.SETTING_KEY_REGION_OVERRIDES]: regionOverrides,
+                },
+            });
         } catch (e) {
             callback({ ok: false, msg: e.message });
         }

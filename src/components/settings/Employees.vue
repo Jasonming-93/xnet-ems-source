@@ -100,6 +100,22 @@
                                         <span class="text-warning">{{ $t("No regions assigned") }}</span>
                                     </template>
                                 </div>
+
+                                <div v-if="emp.role !== 'admin'" class="mt-1 small text-muted">
+                                    <span>{{ $t("employeeExtraPermissions") }}: </span>
+                                    <template v-if="emp.permissions && emp.permissions.length > 0">
+                                        <span
+                                            v-for="perm in emp.permissions"
+                                            :key="perm"
+                                            class="badge bg-warning-subtle text-warning-emphasis border me-1 mb-1"
+                                        >
+                                            {{ permissionLabel(perm) }}
+                                        </span>
+                                    </template>
+                                    <template v-else>
+                                        <span>{{ $t("employeePermNone") }}</span>
+                                    </template>
+                                </div>
                             </div>
 
                             <div class="d-flex flex-wrap gap-1 employee-actions">
@@ -275,6 +291,36 @@
                             </div>
                         </div>
 
+                        <div v-if="form.role !== 'admin'" class="mb-3">
+                            <label class="form-label">{{ $t("employeeExtraPermissions") }}</label>
+                            <div class="p-2 border rounded">
+                                <div class="form-check mb-1">
+                                    <input
+                                        id="perm-push-url"
+                                        v-model="form.permissions"
+                                        class="form-check-input"
+                                        type="checkbox"
+                                        value="push_url"
+                                    />
+                                    <label class="form-check-label" for="perm-push-url">
+                                        {{ $t("employeePermPushUrl") }}
+                                    </label>
+                                </div>
+                                <div class="form-check">
+                                    <input
+                                        id="perm-offline-defaults"
+                                        v-model="form.permissions"
+                                        class="form-check-input"
+                                        type="checkbox"
+                                        value="offline_defaults"
+                                    />
+                                    <label class="form-check-label" for="perm-offline-defaults">
+                                        {{ $t("employeePermOfflineDefaults") }}
+                                    </label>
+                                </div>
+                            </div>
+                        </div>
+
                         <div class="d-flex justify-content-end gap-2 mt-4">
                             <button
                                 type="button"
@@ -347,6 +393,7 @@ export default {
                 password: "",
                 role: "operator",
                 allowedRegions: [],
+                permissions: [],
                 active: true,
             },
             customRegionInput: "",
@@ -386,7 +433,7 @@ export default {
                 this.loading = false;
                 if (res && res.ok) {
                     this.employees = res.data || [];
-                    this.availableRegions = res.availableRegions || [];
+                    this.availableRegions = res.regions || res.availableRegions || [];
                 } else {
                     this.$root.toastError(res?.msg || "Failed to load employees");
                 }
@@ -416,6 +463,12 @@ export default {
             return this.$t("employeeRoleOperator");
         },
 
+        permissionLabel(perm) {
+            if (perm === "push_url") return this.$t("employeePermPushUrl");
+            if (perm === "offline_defaults") return this.$t("employeePermOfflineDefaults");
+            return perm;
+        },
+
         roleBadgeClass(role) {
             if (role === "admin") return "bg-danger";
             if (role === "viewer") return "bg-secondary";
@@ -439,6 +492,7 @@ export default {
                 password: "",
                 role: "operator",
                 allowedRegions: [],
+                permissions: [],
                 active: true,
             };
             this.customRegionInput = "";
@@ -453,6 +507,7 @@ export default {
                 password: "",
                 role: emp.role || "operator",
                 allowedRegions: Array.isArray(emp.allowedRegions) ? [...emp.allowedRegions] : [],
+                permissions: Array.isArray(emp.permissions) ? [...emp.permissions] : [],
                 active: Boolean(emp.active),
             };
             this.customRegionInput = "";
@@ -480,11 +535,13 @@ export default {
                     password: this.form.password,
                     role: this.form.role,
                     allowedRegions: this.form.role === "admin" ? null : this.form.allowedRegions,
+                    permissions: this.form.role === "admin" ? null : this.form.permissions,
                 }
                 : {
                     id: this.form.id,
                     role: this.form.role,
                     allowedRegions: this.form.role === "admin" ? null : this.form.allowedRegions,
+                    permissions: this.form.role === "admin" ? null : this.form.permissions,
                     active: this.form.active,
                 };
 

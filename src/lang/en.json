@@ -1774,7 +1774,7 @@
     "topo_upstream_search_placeholder": "Type IP suffix (e.g. .41 / 10.3) or MikroTik name",
     "topo_group_mikrotik_roots": "Regional MikroTik Roots",
     "xnet_stale_settings_title": "X-NET ONU Offline Threshold",
-    "xnet_stale_settings_desc": "Configure default offline thresholds for discovery-driven ONU/PPPoE monitors. Applies immediately after saving without restart. Regional overrides set the default heartbeat interval for newly deployed monitors while preserving any custom interval edited per monitor.",
+    "xnet_stale_settings_desc": "Configure default offline thresholds for discovery-driven Hotspot ONU monitors. Applies immediately after saving without restart. Regional overrides set the default heartbeat interval for newly deployed monitors while preserving any custom interval edited per monitor.",
     "xnet_stale_default_seconds_label": "Default Offline Threshold (seconds)",
     "xnet_stale_default_seconds_help": "Used for regions without a specific override (default: 660s / 11 minutes).",
     "xnet_stale_region_overrides_label": "Per-Region Overrides",
@@ -1844,5 +1844,9 @@
     "help_page_title": "X-NET EMS Guide & Tutorial",
     "help_page_subtitle": "Quick operational handbook for administrators, regional operators, and viewers.",
     "Dev & Testing": "Dev & Testing",
-    "dev_tools_desc": "Admin-only test data tools. Generates 12 idempotent TEST-DATA Hotspot ONUs across 5 regions with Nairobi coordinates, or clears all TEST-DATA records without touching real production assets."
+    "dev_tools_desc": "Admin-only test data tools. Generates 12 idempotent TEST-DATA Hotspot ONUs across 5 regions with Nairobi coordinates, or clears all TEST-DATA records without touching real production assets.",
+    "employeeExtraPermissions": "Extra Permissions",
+    "employeePermPushUrl": "Push URL & Token Reset",
+    "employeePermOfflineDefaults": "Global Offline Threshold Defaults",
+    "employeePermNone": "None"
 }

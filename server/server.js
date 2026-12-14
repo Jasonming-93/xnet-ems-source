@@ -1008,12 +1008,14 @@ async function checkOwner(userID, monitorID) {
 async function afterLogin(socket, user) {
     const actorRole = EmployeeAuthService.normalizeRole(user.role);
     const allowedRegions = EmployeeAuthService.parseAllowedRegions(user.allowed_regions, actorRole);
+    const actorPermissions = EmployeeAuthService.parsePermissions(user.permissions, actorRole);
     const ownerUserId = await EmployeeAuthService.getPrimaryOwnerUserId();
 
     socket.actorUserId = user.id;
     socket.actorUsername = user.username;
     socket.actorRole = actorRole;
     socket.allowedRegions = allowedRegions;
+    socket.actorPermissions = actorPermissions;
     // Shared operational data: all roles operate against the primary owner's shared monitors/assets
     socket.userID = ownerUserId || user.id;
 
@@ -1029,6 +1031,7 @@ async function afterLogin(socket, user) {
         username: user.username,
         role: actorRole,
         allowedRegions,
+        permissions: actorPermissions,
     });
 
     let monitorList = await server.sendMonitorList(socket);
