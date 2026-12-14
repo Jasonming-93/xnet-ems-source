@@ -42,6 +42,7 @@ tsconfig.json
 
 #node_modules
 .DS_Store
+report.*.json
 #dist
 dist-ssr
 *.local

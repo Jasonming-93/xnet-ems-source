@@ -18,6 +18,60 @@ const { Prometheus } = require("../prometheus");
 const Database = require("../database");
 const { UptimeCalculator } = require("../uptime-calculator");
 const { Settings } = require("../settings");
+const { authenticateRequest } = require("./api-realtime-router");
+
+const MAX_CABLE_PATH_POINTS = 200;
+
+function validateCablePath(rawPath) {
+    if (!Array.isArray(rawPath)) {
+        return { ok: false, msg: "path must be an array" };
+    }
+    if (rawPath.length > MAX_CABLE_PATH_POINTS) {
+        return { ok: false, msg: `path exceeds max ${MAX_CABLE_PATH_POINTS} points` };
+    }
+    const normalized = [];
+    for (let i = 0; i < rawPath.length; i++) {
+        const pt = rawPath[i];
+        if (!Array.isArray(pt) || pt.length !== 2) {
+            return { ok: false, msg: `Invalid path point at index ${i}` };
+        }
+        const lat = Number(pt[0]);
+        const lng = Number(pt[1]);
+        if (!Number.isFinite(lat) || !Number.isFinite(lng) || lat < -90 || lat > 90 || lng < -180 || lng > 180) {
+            return { ok: false, msg: `Invalid coordinates at index ${i}` };
+        }
+        normalized.push([lat, lng]);
+    }
+    return { ok: true, path: normalized };
+}
+
+function createMapWriteRateLimiter({ maxRequests = 60, windowMs = 60 * 1000 } = {}) {
+    const buckets = new Map();
+    return function mapWriteRateLimit(req, res, next) {
+        if (req.method === "OPTIONS") {
+            return next();
+        }
+        const key = req.ip || req.socket?.remoteAddress || "unknown";
+        const now = Date.now();
+        let entry = buckets.get(key);
+        if (!entry || now >= entry.resetAt) {
+            entry = { count: 0, resetAt: now + windowMs };
+            buckets.set(key, entry);
+        }
+        entry.count += 1;
+        if (buckets.size > 2000) {
+            for (const [k, v] of buckets.entries()) {
+                if (now >= v.resetAt) buckets.delete(k);
+            }
+        }
+        if (entry.count > maxRequests) {
+            return res.status(429).json({ ok: false, msg: "Too many requests, please retry later." });
+        }
+        return next();
+    };
+}
+
+const mapWriteRateLimit = createMapWriteRateLimiter({ maxRequests: 60, windowMs: 60 * 1000 });
 
 let router = express.Router();
 
@@ -661,16 +715,15 @@ async function isMonitorPublic(monitorID) {
 
 
 /**
- * [无需登录] 更新设备坐标
- * 设计说明：坐标更新是现场运维操作，允许从公开状态页提交，无需 admin 权限
+ * [需管理员鉴权] 更新设备坐标
  * POST /api/monitor/:id/coords  body: { lat, lng }
  */
-router.post("/api/monitor/:id/coords", async (request, response) => {
+router.post("/api/monitor/:id/coords", mapWriteRateLimit, authenticateRequest, async (request, response) => {
     allowDevAllOrigin(response);
     try {
-        const monitorID = parseInt(request.params.id);
-        const lat = parseFloat(request.body.lat);
-        const lng = parseFloat(request.body.lng);
+        const monitorID = parseInt(request.params.id, 10);
+        const lat = parseFloat(request.body?.lat);
+        const lng = parseFloat(request.body?.lng);
 
         if (
             isNaN(monitorID) || monitorID <= 0 ||
@@ -679,6 +732,14 @@ router.post("/api/monitor/:id/coords", async (request, response) => {
             lng < -180 || lng > 180
         ) {
             return response.status(400).json({ ok: false, msg: "Invalid parameters" });
+        }
+
+        const ownedMonitor = await R.getRow(
+            "SELECT id FROM monitor WHERE id = ? AND user_id = ?",
+            [monitorID, request.user.id]
+        );
+        if (!ownedMonitor) {
+            return response.status(404).json({ ok: false, msg: "Monitor not found" });
         }
 
         // 更新数据库
@@ -701,16 +762,20 @@ router.post("/api/monitor/:id/coords", async (request, response) => {
                 "UPDATE regional_mikrotik_roots SET latitude = ?, longitude = ?, updated_at = CURRENT_TIMESTAMP WHERE monitor_id = ?",
                 [lat, lng, monitorID]
             );
-        } catch (_) {
-            // regional_mikrotik_roots table may not exist in older minimal test DBs
+        } catch (syncErr) {
+            if (!String(syncErr?.message || "").includes("no such table")) {
+                log.warn("api", `Sync regional_mikrotik_roots coords failed for monitor ${monitorID}: ${syncErr.message}`);
+            }
         }
         try {
             await R.exec(
-                "UPDATE inventory_assets SET latitude = ?, longitude = ?, updated_at = CURRENT_TIMESTAMP WHERE monitor_id = ?",
+                "UPDATE inventory_assets SET latitude = ?, longitude = ?, updated_at = CURRENT_TIMESTAMP WHERE current_monitor_id = ?",
                 [lat, lng, monitorID]
             );
-        } catch (_) {
-            // inventory_assets table may not exist in older minimal test DBs
+        } catch (syncErr) {
+            if (!String(syncErr?.message || "").includes("no such table")) {
+                log.warn("api", `Sync inventory_assets coords failed for monitor ${monitorID}: ${syncErr.message}`);
+            }
         }
 
         // 【关键修复】清空页面缓存！状态页使用 apicache 缓存了 HTML（内含旧坐标数据的 window.preloadData）。
@@ -725,17 +790,29 @@ router.post("/api/monitor/:id/coords", async (request, response) => {
 });
 
 /**
- * [无需登录] 更新设备连线路径
+ * [需管理员鉴权] 更新设备连线路径（同时写入 cables.path 与 line_path 保证读写一致）
  * POST /api/monitor/:id/cable-path  body: { path }
  */
-router.post("/api/monitor/:id/cable-path", async (request, response) => {
+router.post("/api/monitor/:id/cable-path", mapWriteRateLimit, authenticateRequest, async (request, response) => {
     allowDevAllOrigin(response);
     try {
-        const monitorID = parseInt(request.params.id);
-        const path = request.body.path;
+        const monitorID = parseInt(request.params.id, 10);
+        if (isNaN(monitorID) || monitorID <= 0) {
+            return response.status(400).json({ ok: false, msg: "Invalid monitor ID" });
+        }
 
-        if (isNaN(monitorID) || !Array.isArray(path)) {
-            return response.status(400).json({ ok: false, msg: "Invalid parameters" });
+        const pathCheck = validateCablePath(request.body?.path);
+        if (!pathCheck.ok) {
+            return response.status(400).json({ ok: false, msg: pathCheck.msg });
+        }
+        const normalizedPath = pathCheck.path;
+
+        const ownedMonitor = await R.getRow(
+            "SELECT id FROM monitor WHERE id = ? AND user_id = ?",
+            [monitorID, request.user.id]
+        );
+        if (!ownedMonitor) {
+            return response.status(404).json({ ok: false, msg: "Monitor not found" });
         }
 
         // 获取当前 cables JSON
@@ -745,14 +822,21 @@ router.post("/api/monitor/:id/cable-path", async (request, response) => {
             try { cables = JSON.parse(asset.cables); } catch (_) {}
         }
 
-        // 更新 path 并存回
-        cables.path = path;
+        // 同时更新 cables.path 与 line_path 列，确保 Monitor.toJSON()/toPublicJSON() 读取一致
+        cables.path = normalizedPath;
         const cablesJson = JSON.stringify(cables);
+        const linePathJson = JSON.stringify(normalizedPath);
 
         if (asset) {
-            await R.exec("UPDATE monitor_assets SET cables=? WHERE monitor_id=?", [cablesJson, monitorID]);
+            await R.exec(
+                "UPDATE monitor_assets SET cables = ?, line_path = ? WHERE monitor_id = ?",
+                [cablesJson, linePathJson, monitorID]
+            );
         } else {
-            await R.exec("INSERT INTO monitor_assets (monitor_id, cables) VALUES (?, ?)", [monitorID, cablesJson]);
+            await R.exec(
+                "INSERT INTO monitor_assets (monitor_id, cables, line_path) VALUES (?, ?, ?)",
+                [monitorID, cablesJson, linePathJson]
+            );
         }
 
         apicache.clear();
@@ -762,5 +846,8 @@ router.post("/api/monitor/:id/cable-path", async (request, response) => {
         response.status(500).json({ ok: false, msg: e.message });
     }
 });
+
+router.validateCablePath = validateCablePath;
+router.createMapWriteRateLimiter = createMapWriteRateLimiter;
 
 module.exports = router;

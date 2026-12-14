@@ -66,16 +66,20 @@ class GISService {
                 "UPDATE regional_mikrotik_roots SET latitude = ?, longitude = ?, updated_at = CURRENT_TIMESTAMP WHERE monitor_id = ?",
                 [parsedLat, parsedLng, monitorId]
             );
-        } catch (_) {
-            // Optional table in minimal test DBs
+        } catch (syncErr) {
+            if (!String(syncErr?.message || "").includes("no such table")) {
+                log.warn("GISService", `Sync regional_mikrotik_roots coords failed for monitor ${monitorId}: ${syncErr.message}`);
+            }
         }
         try {
             await R.exec(
-                "UPDATE inventory_assets SET latitude = ?, longitude = ?, updated_at = CURRENT_TIMESTAMP WHERE monitor_id = ?",
+                "UPDATE inventory_assets SET latitude = ?, longitude = ?, updated_at = CURRENT_TIMESTAMP WHERE current_monitor_id = ?",
                 [parsedLat, parsedLng, monitorId]
             );
-        } catch (_) {
-            // Optional table in minimal test DBs
+        } catch (syncErr) {
+            if (!String(syncErr?.message || "").includes("no such table")) {
+                log.warn("GISService", `Sync inventory_assets coords failed for monitor ${monitorId}: ${syncErr.message}`);
+            }
         }
 
         log.info("GISService", `updateCoords: monitor=${monitorId} lat=${parsedLat} lng=${parsedLng}`);

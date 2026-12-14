@@ -16,4 +16,5 @@ data/asset_backups/
 backups/
 *.sqlite
 *.log
+report.*.json
 .DS_Store

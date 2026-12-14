@@ -5,6 +5,7 @@ services:
     build:
       context: .
       dockerfile: docker/dockerfile
+      target: release
     image: xnet-ems:latest
     restart: unless-stopped
     volumes:

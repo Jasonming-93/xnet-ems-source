@@ -66,10 +66,19 @@ const DomainExpiry = require("./domain_expiry");
 
 const rootCertificates = rootCertificatesFingerprints();
 
-// [X-NET] Safe JSON parse for cable path; malformed data falls back instead of breaking the API.
+// [X-NET] Safe JSON parse for cable path; falls back to cables.path when line_path is empty or malformed.
 function safeParseLinePath(raw, fallback) {
-    if (!raw) return fallback ?? [];
-    try { return JSON.parse(raw); } catch (_) { return fallback ?? []; }
+    const fallbackArr = Array.isArray(fallback) ? fallback : [];
+    if (!raw) return fallbackArr;
+    try {
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed) && parsed.length === 0 && fallbackArr.length > 0) {
+            return fallbackArr;
+        }
+        return Array.isArray(parsed) ? parsed : fallbackArr;
+    } catch (_) {
+        return fallbackArr;
+    }
 }
 
 /**

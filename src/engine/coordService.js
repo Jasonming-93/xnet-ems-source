@@ -12,13 +12,28 @@
 const _cache = {};
 const _pathCache = {};
 
+function getAuthHeaders() {
+    const headers = { "Content-Type": "application/json" };
+    try {
+        if (typeof window !== "undefined") {
+            const token = window.localStorage?.getItem("token") || window.sessionStorage?.getItem("token");
+            if (token && token !== "autoLogin") {
+                headers.Authorization = `Bearer ${token}`;
+            }
+        }
+    } catch (_) {
+        // Ignore storage access restrictions
+    }
+    return headers;
+}
+
 /**
  * REST API 代理写入坐标，并缓存到本地
  */
 export async function patchCoords(monitorId, lat, lng) {
     const response = await fetch(`/api/monitor/${monitorId}/coords`, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: getAuthHeaders(),
         body: JSON.stringify({ lat, lng }),
     });
 
@@ -49,7 +64,7 @@ export async function patchCoords(monitorId, lat, lng) {
 export async function patchLinePath(monitorId, pathData) {
     const response = await fetch(`/api/monitor/${monitorId}/cable-path`, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: getAuthHeaders(),
         body: JSON.stringify({ path: pathData }),
     });
 

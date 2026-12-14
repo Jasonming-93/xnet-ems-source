@@ -142,4 +142,7 @@ router.all("/api/realtime/reconcile", authenticateRequest, async (req, res) => {
     }
 });
 
+router.authenticateRequest = authenticateRequest;
+router.verifyToken = verifyToken;
+
 module.exports = router;
