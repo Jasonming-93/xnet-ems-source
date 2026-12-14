@@ -169,13 +169,6 @@
                 </div>
             </div>
 
-            <!-- Lazy Load Trigger for Inventory Asset -->
-            <div v-if="!inventoryAssetLoaded && !inventoryAsset" class="shadow-box big-padding text-center py-3 my-3">
-                <button class="btn btn-sm btn-outline-secondary border-0" @click="loadInventoryAsset">
-                    <span class="me-1">📦</span> View Physical Asset Info
-                </button>
-            </div>
-
             <!-- Inventory Asset Info Panel (read-only) -->
             <div v-if="inventoryAsset" class="shadow-box inv-asset-panel">
                 <div class="inv-asset-panel-header d-flex align-items-center justify-content-between">

@@ -166,7 +166,7 @@
                                     </template>
                                 </div>
                             </div>
-                            <div class="d-flex align-items-center gap-1">
+                            <div v-if="$root.canWrite" class="d-flex align-items-center gap-1">
                                 <button
                                     type="button"
                                     class="btn btn-outline-primary btn-sm"
@@ -175,6 +175,7 @@
                                     <font-awesome-icon icon="edit" /> {{ $t("Edit") }}
                                 </button>
                                 <button
+                                    v-if="$root.isAdmin"
                                     type="button"
                                     class="btn btn-outline-danger btn-sm"
                                     :disabled="deletingId === item.id"

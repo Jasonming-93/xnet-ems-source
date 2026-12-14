@@ -126,8 +126,18 @@ function monitorSocketHandler(socket, server, io, {
 
             // Enforce regional scope for non-admin operators before creating/reusing monitor
             if (EmployeeAuthService.getActorContext(socket).role !== "admin") {
-                let targetRegion = autoBoundAsset?.region || autoBoundAsset?.site_name || physicalAssetData.district || null;
-                if (!targetRegion && monitor.parent) {
+                if (autoBoundAsset) {
+                    const assetRegion = EmployeeAuthService.extractAssetRegion(autoBoundAsset);
+                    EmployeeAuthService.assertRegionAllowed(socket, assetRegion);
+                }
+                if (monitor.parent != null) {
+                    await EmployeeAuthService.assertMonitorRegionAllowed(socket, monitor.parent);
+                }
+                let targetRegion =
+                    (autoBoundAsset ? EmployeeAuthService.extractAssetRegion(autoBoundAsset) : null) ||
+                    physicalAssetData.district ||
+                    null;
+                if (!targetRegion && monitor.parent != null) {
                     const parentRow = await R.getRow("SELECT name FROM monitor WHERE id = ?", [monitor.parent]);
                     if (parentRow && parentRow.name) targetRegion = parentRow.name;
                 }
@@ -271,6 +281,9 @@ function monitorSocketHandler(socket, server, io, {
             const existingRegion = await EmployeeAuthService.assertMonitorRegionAllowed(socket, bean.id);
             if (monitor.district) {
                 EmployeeAuthService.assertRegionAllowed(socket, monitor.district);
+            }
+            if (monitor.parent != null && Number(monitor.parent) !== Number(bean.parent)) {
+                await EmployeeAuthService.assertMonitorRegionAllowed(socket, monitor.parent);
             }
 
             // 检测父节点是否为自身的后代（避免循环）

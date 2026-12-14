@@ -125,6 +125,7 @@ module.exports.apiKeySocketHandler = (socket) => {
     socket.on("enableAPIKey", async (keyID, callback) => {
         try {
             checkLogin(socket);
+            EmployeeAuthService.assertAdmin(socket);
 
             log.debug("apikeys", `Enabled Key: ${keyID} User ID: ${socket.userID}`);
 

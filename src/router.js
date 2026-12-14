@@ -107,7 +107,7 @@ const routes = [
                             },
                             {
                                 path: "reverse-proxy",
-                                component: ReverseProxy,
+                                redirect: "/settings/general",
                             },
                             {
                                 path: "tags",
@@ -119,7 +119,7 @@ const routes = [
                             },
                             {
                                 path: "docker-hosts",
-                                component: DockerHosts,
+                                redirect: "/settings/general",
                             },
                             {
                                 path: "remote-browsers",
@@ -139,7 +139,7 @@ const routes = [
                             },
                             {
                                 path: "proxies",
-                                component: Proxies,
+                                redirect: "/settings/general",
                             },
                             {
                                 path: "about",
@@ -153,7 +153,7 @@ const routes = [
                     },
                     {
                         path: "/add-status-page",
-                        component: AddStatusPage,
+                        redirect: "/manage-status-page",
                     },
                     {
                         path: "/maintenance",
@@ -185,19 +185,19 @@ const routes = [
     },
     {
         path: "/topology",
-        redirect: "/status/xnet",
+        redirect: "/manage-status-page",
     },
     {
         path: "/status-page",
-        component: StatusPage,
+        redirect: "/manage-status-page",
     },
     {
         path: "/status",
-        component: StatusPage,
+        redirect: "/manage-status-page",
     },
     {
         path: "/status/:slug",
-        component: StatusPage,
+        redirect: "/manage-status-page",
     },
     {
         path: "/:pathMatch(.*)*",

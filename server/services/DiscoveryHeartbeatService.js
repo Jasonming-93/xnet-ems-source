@@ -306,8 +306,34 @@ class DiscoveryHeartbeatService {
 
         if (io && monitorBean.user_id) {
             try {
-                io.to(monitorBean.user_id).emit("heartbeat", bean.toJSON());
+                const hbJson = bean.toJSON();
+                io.to(monitorBean.user_id).emit("heartbeat", hbJson);
                 Monitor.sendStats(io, monitorBean.id, monitorBean.user_id);
+
+                // Fan out live heartbeat to connected scoped employee sockets authorized for this monitor's region
+                if (io.sockets && io.sockets.sockets) {
+                    const EmployeeAuthService = require("./EmployeeAuthService");
+                    let monRegions = null;
+                    for (const s of io.sockets.sockets.values()) {
+                        if (s && s.actorRole && s.actorRole !== "admin") {
+                            if (monRegions === null) {
+                                monRegions = await EmployeeAuthService.resolveMonitorRegionsById(monitorBean.id);
+                            }
+                            const ctx = EmployeeAuthService.getActorContext(s);
+                            let allowed = false;
+                            for (const r of monRegions) {
+                                if (ctx.allowedRegionsLower && ctx.allowedRegionsLower.has(r)) {
+                                    allowed = true;
+                                    break;
+                                }
+                            }
+                            if (allowed) {
+                                s.emit("heartbeat", hbJson);
+                                Monitor.sendStats(io, monitorBean.id, `employee:${s.actorUserId}`);
+                            }
+                        }
+                    }
+                }
             } catch (emitErr) {
                 log.debug("discovery-hb", `Socket heartbeat emit skipped for monitor ${monitorBean.id}: ${emitErr.message}`);
             }

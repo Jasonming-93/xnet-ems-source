@@ -21,6 +21,15 @@ const { monitorSocketHandler } = require("../../server/socket-handlers/monitor-s
 const { settingsSocketHandler } = require("../../server/socket-handlers/settings-socket-handler");
 const { checkLogin } = require("../../server/util-server");
 const apiRouter = require("../../server/routers/api-router");
+const statusPageRouter = require("../../server/routers/status-page-router");
+const { apiKeySocketHandler } = require("../../server/socket-handlers/api-key-socket-handler");
+const { proxySocketHandler } = require("../../server/socket-handlers/proxy-socket-handler");
+const { dockerSocketHandler } = require("../../server/socket-handlers/docker-socket-handler");
+const { remoteBrowserSocketHandler } = require("../../server/socket-handlers/remote-browser-socket-handler");
+const { maintenanceSocketHandler } = require("../../server/socket-handlers/maintenance-socket-handler");
+const { assetSocketHandler } = require("../../server/socket-handlers/asset-socket-handler");
+const { chartSocketHandler } = require("../../server/socket-handlers/chart-socket-handler");
+const { generalSocketHandler } = require("../../server/socket-handlers/general-socket-handler");
 
 function invokeExpress(app, { method = "POST", url, headers = {}, body = {} }) {
     return new Promise((resolve, reject) => {
@@ -230,6 +239,7 @@ describe("Employee Accounts, Regional RBAC & Operation Audit Log", () => {
         app = express();
         app.use(express.json());
         app.use(apiRouter);
+        app.use(statusPageRouter);
     });
 
     after(async () => {
@@ -516,5 +526,81 @@ describe("Employee Accounts, Regional RBAC & Operation Audit Log", () => {
         assert.strictEqual(delVw.ok, true);
         const deletedRow = await R.findOne("user", " id = ? ", [viewerUser.id]);
         assert.strictEqual(deletedRow, null);
+    });
+
+    it("5. P0/P1 hardening: all legacy admin handlers, chart/asset/bind cross-region, getSettings redaction, and status page auth/region filter", async () => {
+        const opSock = createMockSocket({
+            userID: adminUser.id,
+            actorUserId: operatorUser.id,
+            actorUsername: operatorUser.username,
+            actorRole: "operator",
+            allowedRegions: ["Brookside"],
+        });
+        bindHandlers(opSock);
+        apiKeySocketHandler(opSock);
+        proxySocketHandler(opSock);
+        dockerSocketHandler(opSock);
+        remoteBrowserSocketHandler(opSock);
+        maintenanceSocketHandler(opSock);
+        assetSocketHandler(opSock, { checkLogin, server: mockServer });
+        chartSocketHandler(opSock);
+        generalSocketHandler(opSock, mockServer);
+
+        // P0 #2, #3, #4, #5 & NEW P1 #1: non-admin rejected on all admin handlers + bulk CSV import
+        assert.strictEqual((await opSock.call("enableAPIKey", 1)).ok, false);
+        assert.strictEqual((await opSock.call("addProxy", {}, null)).ok, false);
+        assert.strictEqual((await opSock.call("addDockerHost", {}, null)).ok, false);
+        assert.strictEqual((await opSock.call("addRemoteBrowser", {}, null)).ok, false);
+        assert.strictEqual((await opSock.call("addMaintenance", {})).ok, false);
+        assert.strictEqual((await opSock.call("testChrome", "/bin/sh")).ok, false);
+        assert.strictEqual((await opSock.call("getAssetMetrics")).ok, false);
+        assert.strictEqual((await opSock.call("importInventoryAssetsCsv", { csvText: "asset_code,warehouse_location\nX1,ATHI RIVER", dryRun: false })).ok, false);
+
+        // P1 #6 & #7: cross-region chart & bind rejected
+        assert.strictEqual((await opSock.call("getMonitorChartData", athiMonitorId, 24)).ok, false);
+        assert.strictEqual((await opSock.call("getAsset", athiMonitorId)).ok, false);
+        assert.strictEqual((await opSock.call("bindInventoryAsset", { id: brooksideAssetId, monitor_id: athiMonitorId })).ok, false);
+
+        // P1 #11: getSettings strips sensitive keys for non-admin
+        await Settings.set("steamAPIKey", "TOP-SECRET-STEAM-KEY", "general");
+        const opSettings = await opSock.call("getSettings");
+        assert.strictEqual(opSettings.ok, true);
+        assert.strictEqual(opSettings.data.steamAPIKey, undefined);
+
+        // P1 #10: /api/status-page/xnet requires auth (401 when anonymous) and filters regions for employee
+        // Seed default status page xnet with both Brookside & ATHI RIVER groups
+        await R.exec("INSERT OR IGNORE INTO status_page (slug, title, published) VALUES ('xnet', 'X NET', 1)");
+        const spId = Number(await R.getCell("SELECT id FROM status_page WHERE slug = 'xnet'"));
+        await R.exec("INSERT INTO `group` (name, public, status_page_id, weight) VALUES ('Brookside', 1, ?, 1)", [spId]);
+        const gBrk = Number(await R.getCell("SELECT last_insert_rowid()"));
+        await R.exec("INSERT INTO `group` (name, public, status_page_id, weight) VALUES ('ATHI RIVER', 1, ?, 2)", [spId]);
+        const gAthi = Number(await R.getCell("SELECT last_insert_rowid()"));
+        await R.exec("INSERT INTO monitor_group (monitor_id, group_id, weight) VALUES (?, ?, 1)", [brooksideMonitorId, gBrk]);
+        await R.exec("INSERT INTO monitor_group (monitor_id, group_id, weight) VALUES (?, ?, 1)", [athiMonitorId, gAthi]);
+
+        const anonRes = await invokeExpress(app, { method: "GET", url: "/api/status-page/xnet" });
+        assert.strictEqual(anonRes.status, 401);
+
+        // Re-enable operatorUser with Brookside only for token check
+        await R.exec("UPDATE `user` SET active = 1, allowed_regions = ? WHERE id = ?", [JSON.stringify(["Brookside"]), operatorUser.id]);
+        const refreshedOp = await R.findOne("user", " id = ? ", [operatorUser.id]);
+        const freshOpToken = User.createJWT(refreshedOp, mockServer.jwtSecret);
+
+        const opSpRes = await invokeExpress(app, {
+            method: "GET",
+            url: "/api/status-page/xnet",
+            headers: { Authorization: `Bearer ${freshOpToken}` },
+        });
+        assert.strictEqual(opSpRes.status, 200);
+        assert.strictEqual(opSpRes.body.publicGroupList.length, 1);
+        assert.strictEqual(opSpRes.body.publicGroupList[0].name, "Brookside");
+
+        const adminSpRes = await invokeExpress(app, {
+            method: "GET",
+            url: "/api/status-page/xnet",
+            headers: { Authorization: `Bearer ${adminToken}` },
+        });
+        assert.strictEqual(adminSpRes.status, 200);
+        assert.strictEqual(adminSpRes.body.publicGroupList.length, 2);
     });
 });

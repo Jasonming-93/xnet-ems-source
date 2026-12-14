@@ -232,7 +232,12 @@ async function sendMonitorTypeList(socket) {
         ];
     });
 
-    io.to(socket.userID).emit("monitorTypeList", Object.fromEntries(result));
+    const payload = Object.fromEntries(result);
+    if (socket && socket.actorRole && socket.actorRole !== "admin") {
+        socket.emit("monitorTypeList", payload);
+    } else {
+        io.to(socket.userID).emit("monitorTypeList", payload);
+    }
 }
 
 module.exports = {

@@ -376,7 +376,11 @@ class StatusPage extends BeanModel {
             result[item.id] = await item.toJSON();
         }
 
-        io.to(socket.userID).emit("statusPageList", result);
+        if (socket && socket.actorRole && socket.actorRole !== "admin") {
+            socket.emit("statusPageList", result);
+        } else {
+            io.to(socket.userID).emit("statusPageList", result);
+        }
         return list;
     }
 

@@ -8,36 +8,38 @@ const { R } = require("redbean-node");
 const { badgeConstants } = require("../../src/util");
 const { makeBadge } = require("badge-maker");
 const { UptimeCalculator } = require("../uptime-calculator");
+const { authenticateRequest } = require("./api-realtime-router");
+const EmployeeAuthService = require("../services/EmployeeAuthService");
 
 let router = express.Router();
 
-let cache = apicache.middleware;
 const server = UptimeKumaServer.getInstance();
 
-router.get("/status/:slug", cache("5 minutes"), async (request, response) => {
-    let slug = request.params.slug;
-    slug = slug.toLowerCase();
-    await StatusPage.handleStatusPageResponse(response, server.indexHTML, slug);
+// Status pages are internal-only (authenticated front view at /manage-status-page)
+router.get("/status/:slug", async (request, response) => {
+    response.redirect("/manage-status-page");
 });
 
-router.get("/status/:slug/rss", cache("5 minutes"), async (request, response) => {
+router.get("/status/:slug/rss", authenticateRequest, async (request, response) => {
     let slug = request.params.slug;
     slug = slug.toLowerCase();
+    const actor = EmployeeAuthService.getActorContext(request.user);
+    if (!actor.isAdmin) {
+        return response.status(403).json({ ok: false, msg: "Permission denied: admin privileges required." });
+    }
     await StatusPage.handleStatusPageRSSResponse(response, slug, request);
 });
 
-router.get("/status", cache("5 minutes"), async (request, response) => {
-    let slug = "default";
-    await StatusPage.handleStatusPageResponse(response, server.indexHTML, slug);
+router.get("/status", async (request, response) => {
+    response.redirect("/manage-status-page");
 });
 
-router.get("/status-page", cache("5 minutes"), async (request, response) => {
-    let slug = "default";
-    await StatusPage.handleStatusPageResponse(response, server.indexHTML, slug);
+router.get("/status-page", async (request, response) => {
+    response.redirect("/manage-status-page");
 });
 
-// Status page config, incident, monitor list
-router.get("/api/status-page/:slug", cache("5 minutes"), async (request, response) => {
+// Status page config, incident, monitor list (Authenticated + Server-side Region Filtered)
+router.get("/api/status-page/:slug", authenticateRequest, async (request, response) => {
     allowDevAllOrigin(response);
     let slug = request.params.slug;
     slug = slug.toLowerCase();
@@ -60,6 +62,12 @@ router.get("/api/status-page/:slug", cache("5 minutes"), async (request, respons
         }
 
         let statusPageData = await StatusPage.getStatusPageData(statusPage);
+        const actor = EmployeeAuthService.getActorContext(request.user);
+        if (!actor.isAdmin && Array.isArray(statusPageData.publicGroupList)) {
+            statusPageData.publicGroupList = statusPageData.publicGroupList.filter((group) =>
+                EmployeeAuthService.isRegionAllowed(request.user, group?.name)
+            );
+        }
 
         // Response
         response.json(statusPageData);
@@ -68,9 +76,8 @@ router.get("/api/status-page/:slug", cache("5 minutes"), async (request, respons
     }
 });
 
-// Status Page Polling Data
-// Can fetch only if published
-router.get("/api/status-page/heartbeat/:slug", cache("1 minutes"), async (request, response) => {
+// Status Page Polling Data (Authenticated + Server-side Region Filtered)
+router.get("/api/status-page/heartbeat/:slug", authenticateRequest, async (request, response) => {
     allowDevAllOrigin(response);
 
     try {
@@ -80,16 +87,27 @@ router.get("/api/status-page/heartbeat/:slug", cache("1 minutes"), async (reques
         let slug = request.params.slug;
         slug = slug.toLowerCase();
         let statusPageID = await StatusPage.slugToID(slug);
+        if (!statusPageID) {
+            return response.json({ heartbeatList, uptimeList });
+        }
 
-        let monitorIDList = await R.getCol(
+        const actor = EmployeeAuthService.getActorContext(request.user);
+        let rows = await R.getAll(
             `
-            SELECT monitor_group.monitor_id FROM monitor_group, \`group\`
+            SELECT monitor_group.monitor_id, \`group\`.name AS group_name
+            FROM monitor_group, \`group\`
             WHERE monitor_group.group_id = \`group\`.id
             AND public = 1
             AND \`group\`.status_page_id = ?
         `,
             [statusPageID]
         );
+
+        if (!actor.isAdmin) {
+            rows = rows.filter((row) => EmployeeAuthService.isRegionAllowed(request.user, row.group_name));
+        }
+
+        const monitorIDList = rows.map((row) => row.monitor_id);
 
         for (let monitorID of monitorIDList) {
             let list = await R.getAll(
@@ -118,8 +136,8 @@ router.get("/api/status-page/heartbeat/:slug", cache("1 minutes"), async (reques
     }
 });
 
-// Status page's manifest.json
-router.get("/api/status-page/:slug/manifest.json", cache("1440 minutes"), async (request, response) => {
+// Status page's manifest.json (Authenticated)
+router.get("/api/status-page/:slug/manifest.json", authenticateRequest, async (request, response) => {
     allowDevAllOrigin(response);
     let slug = request.params.slug;
     slug = slug.toLowerCase();
@@ -151,7 +169,7 @@ router.get("/api/status-page/:slug/manifest.json", cache("1440 minutes"), async 
     }
 });
 
-router.get("/api/status-page/:slug/incident-history", cache("5 minutes"), async (request, response) => {
+router.get("/api/status-page/:slug/incident-history", authenticateRequest, async (request, response) => {
     allowDevAllOrigin(response);
 
     try {
@@ -175,8 +193,8 @@ router.get("/api/status-page/:slug/incident-history", cache("5 minutes"), async 
     }
 });
 
-// overall status-page status badge
-router.get("/api/status-page/:slug/badge", cache("5 minutes"), async (request, response) => {
+// overall status-page status badge (Authenticated)
+router.get("/api/status-page/:slug/badge", authenticateRequest, async (request, response) => {
     allowDevAllOrigin(response);
     let slug = request.params.slug;
     slug = slug.toLowerCase();
@@ -191,15 +209,21 @@ router.get("/api/status-page/:slug/badge", cache("5 minutes"), async (request, r
     } = request.query;
 
     try {
-        let monitorIDList = await R.getCol(
+        const actor = EmployeeAuthService.getActorContext(request.user);
+        let rows = await R.getAll(
             `
-            SELECT monitor_group.monitor_id FROM monitor_group, \`group\`
+            SELECT monitor_group.monitor_id, \`group\`.name AS group_name
+            FROM monitor_group, \`group\`
             WHERE monitor_group.group_id = \`group\`.id
             AND public = 1
             AND \`group\`.status_page_id = ?
         `,
             [statusPageID]
         );
+        if (!actor.isAdmin) {
+            rows = rows.filter((row) => EmployeeAuthService.isRegionAllowed(request.user, row.group_name));
+        }
+        let monitorIDList = rows.map((row) => row.monitor_id);
 
         let hasUp = false;
         let hasDown = false;

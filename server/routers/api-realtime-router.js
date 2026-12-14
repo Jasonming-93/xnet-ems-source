@@ -55,10 +55,11 @@ async function authenticateRequest(req, res, next) {
 
     try {
         if (await Settings.get("disableAuth")) {
-            const user = await R.findOne("user");
+            const ownerId = await EmployeeAuthService.getPrimaryOwnerUserId();
+            const user = (await R.findOne("user", " id = ? ", [ownerId])) || (await R.findOne("user"));
             if (user) {
                 req.user = user;
-                req.ownerUserId = (await EmployeeAuthService.getPrimaryOwnerUserId()) || user.id;
+                req.ownerUserId = ownerId || user.id;
                 return next();
             }
         }

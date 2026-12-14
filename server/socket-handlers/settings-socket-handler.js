@@ -36,6 +36,17 @@ function settingsSocketHandler(socket, { checkLogin, server, getSettings, setSet
             if (data[DiscoveryHeartbeatService.SETTING_KEY_REGION_OVERRIDES] === undefined) {
                 data[DiscoveryHeartbeatService.SETTING_KEY_REGION_OVERRIDES] = { ...DiscoveryHeartbeatService.DEFAULT_REGION_STALE_OVERRIDES };
             }
+            const actor = EmployeeAuthService.getActorContext(socket);
+            if (!actor.isAdmin) {
+                return callback({
+                    ok: true,
+                    data: {
+                        serverTimezone: data.serverTimezone,
+                        [DiscoveryHeartbeatService.SETTING_KEY_DEFAULT_SECONDS]: data[DiscoveryHeartbeatService.SETTING_KEY_DEFAULT_SECONDS],
+                        [DiscoveryHeartbeatService.SETTING_KEY_REGION_OVERRIDES]: data[DiscoveryHeartbeatService.SETTING_KEY_REGION_OVERRIDES],
+                    },
+                });
+            }
             callback({ ok: true, data });
         } catch (e) {
             callback({ ok: false, msg: e.message });
@@ -135,10 +146,7 @@ function settingsSocketHandler(socket, { checkLogin, server, getSettings, setSet
             let user = await doubleCheckPassword(socket, password.currentPassword);
             await user.resetPassword(password.newPassword);
 
-            EmployeeAuthService.disconnectEmployeeSockets(server.io, user.id, socket.id);
-            if (EmployeeAuthService.getActorContext(socket).role === "admin") {
-                server.disconnectAllSocketClients(socket.userID, socket.id);
-            }
+            EmployeeAuthService.disconnectEmployeeSockets(server, user.id, socket.id);
 
             await EmployeeAuditService.record({
                 actor: socket,

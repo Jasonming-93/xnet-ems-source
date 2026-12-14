@@ -2,6 +2,7 @@ const { sendDockerHostList } = require("../client");
 const { checkLogin } = require("../util-server");
 const { DockerHost } = require("../docker");
 const { log } = require("../../src/util");
+const EmployeeAuthService = require("../services/EmployeeAuthService");
 
 /**
  * Handlers for docker hosts
@@ -12,6 +13,7 @@ module.exports.dockerSocketHandler = (socket) => {
     socket.on("addDockerHost", async (dockerHost, dockerHostID, callback) => {
         try {
             checkLogin(socket);
+            EmployeeAuthService.assertAdmin(socket);
 
             let dockerHostBean = await DockerHost.save(dockerHost, dockerHostID, socket.userID);
             await sendDockerHostList(socket);
@@ -33,6 +35,7 @@ module.exports.dockerSocketHandler = (socket) => {
     socket.on("deleteDockerHost", async (dockerHostID, callback) => {
         try {
             checkLogin(socket);
+            EmployeeAuthService.assertAdmin(socket);
 
             await DockerHost.delete(dockerHostID, socket.userID);
             await sendDockerHostList(socket);
@@ -53,6 +56,7 @@ module.exports.dockerSocketHandler = (socket) => {
     socket.on("testDockerHost", async (dockerHost, callback) => {
         try {
             checkLogin(socket);
+            EmployeeAuthService.assertAdmin(socket);
 
             let amount = await DockerHost.testDockerHost(dockerHost);
             let msg;

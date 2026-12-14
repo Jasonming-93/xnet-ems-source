@@ -446,11 +446,13 @@ class EmployeeAuthService {
         return Array.from(seen.values()).sort((a, b) => a.localeCompare(b));
     }
 
-    static disconnectEmployeeSockets(server, actorUserId) {
-        if (!server?.io?.sockets?.sockets) return;
+    static disconnectEmployeeSockets(server, actorUserId, excludeSocketId = null) {
+        const io = server?.io || server;
+        if (!io?.sockets?.sockets) return;
         const targetId = Number(actorUserId);
-        for (const s of server.io.sockets.sockets.values()) {
-            if (Number(s.actorUserId) === targetId) {
+        for (const s of io.sockets.sockets.values()) {
+            const sActorId = Number(s.actorUserId || s.userID);
+            if (sActorId === targetId && (!excludeSocketId || s.id !== excludeSocketId)) {
                 try {
                     s.emit("refresh");
                     s.disconnect();

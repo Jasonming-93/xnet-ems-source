@@ -171,8 +171,8 @@ describe("Map Merge into Status Page & Mobile Touch Drag", () => {
 
         const routerSrc = fs.readFileSync(path.join(__dirname, "../../src/router.js"), "utf-8");
         assert.ok(
-            /path:\s*["']\/topology["'][\s\S]{0,80}redirect:\s*["']\/status\/xnet["']/.test(routerSrc),
-            "/topology route must redirect to /status/xnet"
+            /path:\s*["']\/topology["'][\s\S]{0,80}redirect:\s*["']\/manage-status-page["']/.test(routerSrc),
+            "/topology route must redirect to /manage-status-page"
         );
 
         const layoutSrc = fs.readFileSync(path.join(__dirname, "../../src/layouts/Layout.vue"), "utf-8");

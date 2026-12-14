@@ -1250,7 +1250,7 @@ export default {
         },
 
         isAdmin() {
-            return !this.loggedIn || (this.employeeProfile?.role || "admin") === "admin";
+            return Boolean(this.loggedIn && (this.employeeProfile?.role || "admin") === "admin");
         },
 
         isOperator() {

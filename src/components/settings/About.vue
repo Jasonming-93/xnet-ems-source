@@ -1,7 +1,7 @@
 <template>
     <div class="d-flex justify-content-center align-items-center">
         <div class="logo d-flex flex-column justify-content-center align-items-center">
-            <div class="my-4 px-3 py-2 rounded-3 bg-white">
+            <div class="my-4 px-4 py-3 rounded-3 bg-white shadow-sm border">
                 <img width="200" src="/logo-xnet-ems.svg" alt="X NET EMS" style="height: auto; display: block;" />
             </div>
             <div>{{ $t("versionIs", { version: $root.info.version }) }}</div>

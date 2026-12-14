@@ -161,8 +161,17 @@ function inventorySocketHandler(socket, server, io, { checkLogin, startMonitor }
             if (!existing) return callback({ ok: false, msg: "Asset not found" });
             const existingRegion = EmployeeAuthService.extractAssetRegion(existing);
             EmployeeAuthService.assertRegionAllowed(socket, existingRegion);
-            if (data.warehouse_location !== undefined || data.region !== undefined || data.site_name !== undefined) {
-                EmployeeAuthService.assertRegionAllowed(socket, EmployeeAuthService.extractAssetRegion(data));
+            if (
+                data.warehouse_location !== undefined ||
+                data.region !== undefined ||
+                data.site_name !== undefined ||
+                data.custom_json !== undefined
+            ) {
+                const candidateRegion = EmployeeAuthService.extractAssetRegion({
+                    ...existing,
+                    ...data,
+                });
+                EmployeeAuthService.assertRegionAllowed(socket, candidateRegion);
             }
             const actorLabel = socket.actorUsername || String(socket.userID);
             const bean = await InventoryAssetService.updateAsset(data.id, data, actorLabel);
@@ -279,6 +288,7 @@ function inventorySocketHandler(socket, server, io, { checkLogin, startMonitor }
             if (!asset) return callback({ ok: false, msg: "Asset not found" });
             const bindRegion = EmployeeAuthService.extractAssetRegion(asset);
             EmployeeAuthService.assertRegionAllowed(socket, bindRegion);
+            await EmployeeAuthService.assertMonitorRegionAllowed(socket, monitor_id);
             const oldMonitorId = asset?.current_monitor_id;
 
             const boundBean = await InventoryAssetService.bindMonitor(id, monitor_id, socket.actorUsername || String(socket.userID));
@@ -451,35 +461,17 @@ function inventorySocketHandler(socket, server, io, { checkLogin, startMonitor }
         }
     });
 
-    // ── BULK CSV IMPORT (Dry-Run & Execute, docs/USER_MANUAL.md §5.1) ────────
+    // ── BULK CSV IMPORT (Admin-Only; Dry-Run & Execute, docs/USER_MANUAL.md §5.1) ──
     socket.on("importInventoryAssetsCsv", async (payload, callback) => {
         const respond = typeof callback === "function" ? callback : () => {};
         try {
             checkLogin(socket);
-            EmployeeAuthService.assertCanWrite(socket);
+            EmployeeAuthService.assertAdmin(socket);
             const csvText = payload?.csvText;
             const dryRun = payload?.dryRun !== undefined ? Boolean(payload.dryRun) : true;
 
             if (typeof csvText !== "string" || !csvText.trim()) {
                 return respond({ ok: false, msg: "csvText is required" });
-            }
-
-            // For non-admin operators, pre-check CSV rows so no out-of-region row can be imported
-            const actor = EmployeeAuthService.getActorContext(socket);
-            if (actor.role !== "admin") {
-                const preview = await InventoryAssetService.importFromCsv(csvText, {
-                    dryRun: true,
-                    operator: socket.actorUsername || String(socket.userID),
-                    ip: socket.handshake?.address || null,
-                });
-                for (const row of (preview.rows || [])) {
-                    if (row && row.status !== "error") {
-                        EmployeeAuthService.assertRegionAllowed(socket, row.region || row.site_name);
-                    }
-                }
-                if (dryRun) {
-                    return respond({ ok: true, data: preview });
-                }
             }
 
             const result = await InventoryAssetService.importFromCsv(csvText, {
@@ -733,8 +725,9 @@ function inventorySocketHandler(socket, server, io, { checkLogin, startMonitor }
         const respond = typeof callback === "function" ? callback : () => {};
         try {
             checkLogin(socket);
+            const actor = EmployeeAuthService.getActorContext(socket);
             const { list, createdMonitorIds } = await RegionalMikrotikService.listRoots({
-                ensureMonitorsForUserId: socket.userID,
+                ensureMonitorsForUserId: actor.isAdmin ? socket.userID : null,
             });
             for (const mId of createdMonitorIds) {
                 try {

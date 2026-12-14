@@ -6,6 +6,7 @@ const { games } = require("gamedig");
 const { testChrome } = require("../monitor-types/real-browser-monitor-type");
 const fsAsync = require("fs").promises;
 const path = require("path");
+const EmployeeAuthService = require("../services/EmployeeAuthService");
 
 /**
  * Get a game list via GameDig
@@ -44,6 +45,7 @@ module.exports.generalSocketHandler = (socket, server) => {
     socket.on("initServerTimezone", async (timezone) => {
         try {
             checkLogin(socket);
+            EmployeeAuthService.assertAdmin(socket);
             log.debug("generalSocketHandler", "Timezone: " + timezone);
             await Settings.set("initServerTimezone", true);
             await server.setTimezone(timezone);
@@ -71,6 +73,7 @@ module.exports.generalSocketHandler = (socket, server) => {
     socket.on("testChrome", (executable, callback) => {
         try {
             checkLogin(socket);
+            EmployeeAuthService.assertAdmin(socket);
             // Just noticed that await call could block the whole socket.io server!!! Use pure promise instead.
             testChrome(executable)
                 .then((version) => {
@@ -132,11 +135,12 @@ module.exports.generalSocketHandler = (socket, server) => {
         });
     });
 
-    // Disconnect all other socket clients of the user
+    // Disconnect all other socket clients of the current actor only (never other accounts)
     socket.on("disconnectOtherSocketClients", async () => {
         try {
             checkLogin(socket);
-            server.disconnectAllSocketClients(socket.userID, socket.id);
+            const actorId = socket.actorUserId || socket.userID;
+            EmployeeAuthService.disconnectEmployeeSockets(server, actorId, socket.id);
         } catch (e) {
             log.warn("disconnectAllSocketClients", e.message);
         }

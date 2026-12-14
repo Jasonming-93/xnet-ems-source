@@ -279,15 +279,6 @@ class UptimeKumaServer {
             return filtered;
         }
         this.io.to(socket.userID).emit("monitorList", list);
-        // Also refresh any connected scoped employee sockets with their own filtered views
-        if (this.io && this.io.sockets && this.io.sockets.sockets) {
-            for (const s of this.io.sockets.sockets.values()) {
-                if (s && s.id !== socket.id && s.actorRole && s.actorRole !== "admin") {
-                    const filtered = EmployeeAuthService.filterMonitorListForActor(list, s);
-                    s.emit("monitorList", filtered);
-                }
-            }
-        }
         return list;
     }
 
@@ -307,6 +298,8 @@ class UptimeKumaServer {
                         const filtered = EmployeeAuthService.filterMonitorListForActor(list, s);
                         if (filtered[monitorID]) {
                             s.emit("updateMonitorIntoList", filtered);
+                        } else {
+                            s.emit("deleteMonitorFromList", monitorID);
                         }
                     }
                 }

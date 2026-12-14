@@ -108,10 +108,12 @@ function userAuthorizer(username, password, callback) {
     loginRateLimiter.pass(null, 0).then((pass) => {
         if (pass) {
             exports.login(username, password).then((user) => {
-                callback(null, user != null);
+                const role = user && user.role ? String(user.role).trim().toLowerCase() : "admin";
+                const isAdminUser = Boolean(user && role === "admin");
+                callback(null, isAdminUser);
 
-                if (user == null) {
-                    log.warn("basic-auth", "Failed basic auth attempt: invalid username/password");
+                if (!isAdminUser) {
+                    log.warn("basic-auth", "Failed basic auth attempt: invalid credentials or non-admin account");
                     loginRateLimiter.removeTokens(1);
                 }
             });

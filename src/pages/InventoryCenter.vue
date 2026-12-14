@@ -27,6 +27,7 @@
                     </span>
                 </button>
                 <button
+                    v-if="$root.canViewWinbox"
                     id="btn-regional-mikrotik"
                     type="button"
                     class="btn btn-outline-success btn-sm"
@@ -34,7 +35,7 @@
                 >
                     <font-awesome-icon icon="map-marked-alt" /> {{ $t('mikrotik_btn') }}
                 </button>
-                <button v-if="$root.canWrite" type="button" class="btn btn-outline-primary btn-sm" @click="showCsvImport = true">
+                <button v-if="$root.isAdmin" type="button" class="btn btn-outline-primary btn-sm" @click="showCsvImport = true">
                     <font-awesome-icon icon="upload" /> {{ $t('inv_csv_import_btn') }}
                 </button>
                 <button
@@ -338,7 +339,7 @@ ref="searchInput" v-model="searchQuery" type="text" class="form-control search-i
                     </div>
                 </div>
 
-                <div class="inv-card-actions">
+                <div v-if="$root.canWrite" class="inv-card-actions">
                     <button
                         v-if="['inventory', 'staging'].includes(asset.lifecycle_state)"
                         type="button"
@@ -348,7 +349,7 @@ ref="searchInput" v-model="searchQuery" type="text" class="form-control search-i
                         {{ $t('Deploy') }} →
                     </button>
                     <button
-                        v-else-if="asset.lifecycle_state === 'deployed'"
+                        v-else-if="asset.lifecycle_state === 'deployed' && $root.isAdmin"
                         type="button"
                         class="btn btn-outline-secondary btn-sm flex-fill"
                         @click="unbindAsset(asset)"
@@ -364,6 +365,7 @@ ref="searchInput" v-model="searchQuery" type="text" class="form-control search-i
                         <font-awesome-icon icon="edit" /> {{ $t('Edit') }}
                     </button>
                     <button
+                        v-if="$root.isAdmin"
                         type="button"
                         class="btn btn-outline-danger btn-sm"
                         :title="$t('Delete')"
@@ -500,7 +502,7 @@ v-if="getHostname(asset)"
 
                         <!-- Action -->
                         <td class="text-end pe-2 inv-col-actions">
-                            <div class="d-flex justify-content-end align-items-center gap-1 flex-nowrap">
+                            <div v-if="$root.canWrite" class="d-flex justify-content-end align-items-center gap-1 flex-nowrap">
                                 <!-- Deploy / Unbind -->
                                 <button
 v-if="['inventory', 'staging'].includes(asset.lifecycle_state)"
@@ -509,7 +511,7 @@ v-if="['inventory', 'staging'].includes(asset.lifecycle_state)"
                                     {{ $t('Deploy') }} →
                                 </button>
                                 <button
-v-else-if="asset.lifecycle_state === 'deployed'"
+v-else-if="asset.lifecycle_state === 'deployed' && $root.isAdmin"
                                         class="btn btn-outline-secondary btn-sm px-2 text-nowrap"
                                         @click="unbindAsset(asset)">
                                     {{ $t('Unbind') }}
@@ -523,7 +525,8 @@ class="btn btn-outline-primary btn-sm px-2"
                                 </button>
                                 <!-- Delete -->
                                 <button
-class="btn btn-outline-danger btn-sm px-2"
+v-if="$root.isAdmin"
+                                        class="btn btn-outline-danger btn-sm px-2"
                                         :title="$t('Delete')"
                                         @click="confirmDeleteAsset(asset)">
                                     <font-awesome-icon icon="trash" />

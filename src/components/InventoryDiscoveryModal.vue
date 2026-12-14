@@ -533,6 +533,9 @@ export default {
         },
 
         loadSecretInfo() {
+            if (!this.$root.isAdmin) {
+                return;
+            }
             this.$root.getSocket().emit("getDiscoverySecretInfo", (res) => {
                 if (res && res.ok && res.data) {
                     this.secretInfo = res.data;

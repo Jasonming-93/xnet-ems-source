@@ -105,6 +105,7 @@ module.exports.statusPageSocketHandler = (socket) => {
 
     socket.on("getIncidentHistory", async (slug, cursor, callback) => {
         try {
+            checkLogin(socket);
             let statusPageID = await StatusPage.slugToID(slug);
             if (!statusPageID) {
                 throw new Error("slug is not found");

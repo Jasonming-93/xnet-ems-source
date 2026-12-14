@@ -1,11 +1,13 @@
 const { checkLogin } = require("../util-server");
 const { UptimeCalculator } = require("../uptime-calculator");
 const { log } = require("../../src/util");
+const EmployeeAuthService = require("../services/EmployeeAuthService");
 
 module.exports.chartSocketHandler = (socket) => {
     socket.on("getMonitorChartData", async (monitorID, period, callback) => {
         try {
             checkLogin(socket);
+            await EmployeeAuthService.assertMonitorRegionAllowed(socket, monitorID);
 
             log.debug("monitor", `Get Monitor Chart Data: ${monitorID} User ID: ${socket.userID}`);
 

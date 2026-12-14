@@ -881,7 +881,9 @@ let needSetup = false;
         log.debug("auth", "check auto login");
         if (await setting("disableAuth")) {
             log.info("auth", "Disabled Auth: auto login to admin");
-            await afterLogin(socket, await R.findOne("user"));
+            const ownerId = await EmployeeAuthService.getPrimaryOwnerUserId();
+            const ownerUser = await R.findOne("user", " id = ? ", [ownerId]) || await R.findOne("user");
+            await afterLogin(socket, ownerUser);
             socket.emit("autoLogin");
         } else {
             socket.emit("loginRequired");
