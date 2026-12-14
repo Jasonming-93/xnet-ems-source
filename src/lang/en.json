@@ -1809,7 +1809,7 @@
     "Password reset successfully.": "Password reset successfully.",
     "Delete employee account {0}?": "Delete employee account {0}?",
     "employeeAdminOnly": "Administrator permission required.",
-    "employeeRoleAdmin": "Admin",
+    "employeeRoleAdmin": "Super Admin",
     "employeeRoleOperator": "Operator",
     "employeeRoleViewer": "Viewer",
     "employeeRoleAdminDesc": "Full access across all regions, system settings, deletion, and employee account management.",

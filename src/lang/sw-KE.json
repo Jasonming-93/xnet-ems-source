@@ -1809,7 +1809,7 @@
     "Password reset successfully.": "Nenosiri limewekwa upya.",
     "Delete employee account {0}?": "Futa akaunti ya mfanyakazi {0}?",
     "employeeAdminOnly": "Ruhusa ya msimamizi inahitajika.",
-    "employeeRoleAdmin": "Msimamizi",
+    "employeeRoleAdmin": "Msimamizi Mkuu",
     "employeeRoleOperator": "Mwendeshaji",
     "employeeRoleViewer": "Mtazamaji",
     "employeeRoleAdminDesc": "Ufikiaji kamili wa maeneo yote, mipangilio ya mfumo, kufuta data, na usimamizi wa akaunti za wafanyakazi.",

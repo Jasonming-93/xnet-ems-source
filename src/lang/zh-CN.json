@@ -1810,7 +1810,7 @@
     "Password reset successfully.": "密码已重置。",
     "Delete employee account {0}?": "确定删除员工账号「{0}」吗？",
     "employeeAdminOnly": "仅管理员可访问员工账号管理。",
-    "employeeRoleAdmin": "管理员",
+    "employeeRoleAdmin": "总管理员",
     "employeeRoleOperator": "运维人员",
     "employeeRoleViewer": "只读观察员",
     "employeeRoleAdminDesc": "拥有全部区域、系统设置、删除数据及员工账号管理权限。",
