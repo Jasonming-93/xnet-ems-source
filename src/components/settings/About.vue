@@ -1,8 +1,9 @@
 <template>
     <div class="d-flex justify-content-center align-items-center">
         <div class="logo d-flex flex-column justify-content-center align-items-center">
-            <div class="my-4 px-4 py-3 rounded-3 bg-white shadow-sm border">
-                <img width="200" src="/logo-xnet-ems.svg" alt="X NET EMS" style="height: auto; display: block;" />
+            <div class="xnet-about-brand my-4 d-flex flex-column align-items-center">
+                <img width="112" height="112" src="/icon.svg" alt="X NET EMS" class="xnet-about-dome" />
+                <div class="xnet-about-title mt-2">X NET EMS</div>
             </div>
             <div>{{ $t("versionIs", { version: $root.info.version }) }}</div>
             <div class="frontend-version">{{ $t("frontendVersionIs", { version: $root.frontendVersion }) }}</div>
@@ -57,6 +58,26 @@ export default {
 <style lang="scss" scoped>
 .logo {
     margin: 4em 1em;
+}
+
+.xnet-about-brand {
+    background: transparent;
+}
+
+.xnet-about-dome {
+    display: block;
+    object-fit: contain;
+}
+
+.xnet-about-title {
+    font-size: 1.5rem;
+    font-weight: 800;
+    letter-spacing: 0.14em;
+    color: #0d3b66;
+
+    .dark & {
+        color: #e6edf7;
+    }
 }
 
 .update-link {

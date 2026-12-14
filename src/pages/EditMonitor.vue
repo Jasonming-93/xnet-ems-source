@@ -29,28 +29,11 @@
                                     class="form-select"
                                     data-testid="monitor-type-select"
                                 >
-                                    <!-- Unsorted, since HTTP is commonly used -->
                                     <optgroup :label="$t('General Monitor Type')">
                                         <option value="http">HTTP(s)</option>
-                                        <option value="keyword">HTTP(s) - {{ $t("Keyword") }}</option>
                                         <option value="port">TCP Port</option>
                                         <option value="ping">Ping</option>
                                         <option value="dns">DNS</option>
-                                        <option value="docker">
-                                            {{ $t("Docker Container") }}
-                                        </option>
-                                        <option
-                                            v-if="
-                                                ['linux', 'win32'].includes($root.info.runtime.platform) &&
-                                                !$root.info.isContainer
-                                            "
-                                            value="system-service"
-                                        >
-                                            {{ $t("System Service") }}
-                                        </option>
-                                        <option value="real-browser">
-                                            HTTP(s) - Browser Engine (Chrome/Chromium) (Beta)
-                                        </option>
                                     </optgroup>
 
                                     <optgroup :label="$t('monitorTypeSpecial')">
@@ -63,46 +46,6 @@
                                         <option value="push">Push</option>
                                         <option value="manual">
                                             {{ $t("Manual") }}
-                                        </option>
-                                    </optgroup>
-
-                                    <!-- Should sort from A to Z in this category -->
-                                    <optgroup :label="$t('Specific Monitor Type')">
-                                        <option value="globalping">
-                                            {{ $t("Globalping - Access global monitoring probes") }}
-                                        </option>
-                                        <option value="grpc-keyword">gRPC(s) - {{ $t("Keyword") }}</option>
-                                        <option value="json-query">HTTP(s) - {{ $t("Json Query") }}</option>
-                                        <option value="kafka-producer">Kafka Producer</option>
-                                        <option value="mqtt">MQTT</option>
-                                        <option value="rabbitmq">RabbitMQ</option>
-                                        <option v-if="!$root.info.isContainer" value="sip-options">
-                                            SIP Options Ping
-                                        </option>
-                                        <option value="smtp">SMTP</option>
-                                        <option value="snmp">SNMP</option>
-                                        <option v-if="!$root.info.isContainer" value="tailscale-ping">
-                                            Tailscale Ping
-                                        </option>
-                                        <option value="websocket-upgrade">Websocket Upgrade</option>
-                                    </optgroup>
-
-                                    <!-- Should sort from A to Z in this category -->
-                                    <optgroup :label="$t('monitorTypeDatabase')">
-                                        <option value="sqlserver">Microsoft SQL Server</option>
-                                        <option value="mongodb">MongoDB</option>
-                                        <option value="mysql">MySQL/MariaDB</option>
-                                        <option value="oracledb">Oracle Database</option>
-                                        <option value="postgres">PostgreSQL</option>
-                                        <option value="radius">Radius</option>
-                                        <option value="redis">Redis</option>
-                                    </optgroup>
-
-                                    <!-- Should sort from A to Z in this category -->
-                                    <optgroup :label="$t('monitorTypeGameServer')">
-                                        <option value="gamedig">GameDig</option>
-                                        <option value="steam">
-                                            {{ $t("Steam Game Server") }}
                                         </option>
                                     </optgroup>
                                 </select>

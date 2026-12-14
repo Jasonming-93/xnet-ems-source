@@ -106,38 +106,6 @@
             </div>
 
             <template v-else>
-                <!-- Dedicated Collapsible Regional MikroTik Roots Section (Top, separate from ONUs) -->
-                <div v-if="mikrotikRootMonitors.length > 0" class="mikrotik-sidebar-section mb-2">
-                    <button
-                        type="button"
-                        class="mikrotik-sidebar-header w-100 d-flex align-items-center justify-content-between"
-                        @click="mikrotikExpanded = !mikrotikExpanded"
-                    >
-                        <span class="d-flex align-items-center gap-2">
-                            <font-awesome-icon
-                                :icon="mikrotikExpanded ? 'chevron-down' : 'chevron-right'"
-                                class="text-muted small"
-                            />
-                            <font-awesome-icon icon="server" class="text-primary small" />
-                            <span class="fw-semibold small">{{ $t("topo_group_mikrotik_roots") }}</span>
-                        </span>
-                        <span class="badge mikrotik-count-pill">{{ mikrotikRootMonitors.length }}</span>
-                    </button>
-                    <div v-show="mikrotikExpanded" class="mikrotik-sidebar-items">
-                        <MonitorListItem
-                            v-for="mk in mikrotikRootMonitors"
-                            :key="`mk-${mk.id}`"
-                            :monitor="mk"
-                            :isSelectMode="selectMode"
-                            :isSelected="isSelected"
-                            :select="select"
-                            :deselect="deselect"
-                            :filter-func="filterFunc"
-                            :sort-func="sortFunc"
-                        />
-                    </div>
-                </div>
-
                 <EMSVirtualList :items="sortedMonitorList" key-field="id" :item-height="64">
                     <template #default="{ item }">
                         <MonitorListItem
@@ -223,13 +191,6 @@ export default {
             }
         },
 
-        mikrotikRootMonitors() {
-            return Object.values(this.$root.monitorList || {})
-                .filter((m) => m && (m.isMikrotikRoot || m.device_role === "mikrotik_root" || m.role === "mikrotik_root"))
-                .filter(this.filterFunc)
-                .sort(this.sortFunc);
-        },
-
         /**
          * Returns a sorted list of monitors based on the applied filters and search text.
          * @returns {Array} The sorted list of monitors.
@@ -238,10 +199,6 @@ export default {
             let result = Object.values(this.$root.monitorList);
 
             result = result.filter((monitor) => {
-                // Exclude MikroTik roots (rendered in dedicated collapsible top section)
-                if (monitor.isMikrotikRoot || monitor.device_role === "mikrotik_root" || monitor.role === "mikrotik_root") {
-                    return false;
-                }
                 // The root list does not show children
                 if (monitor.parent !== null) {
                     return false;
@@ -633,6 +590,12 @@ export default {
          * @returns {number} -1, 0 or 1
          */
         sortFunc(m1, m2) {
+            const r1 = Boolean(m1.isMikrotikRoot || m1.device_role === "mikrotik_root" || m1.role === "mikrotik_root");
+            const r2 = Boolean(m2.isMikrotikRoot || m2.device_role === "mikrotik_root" || m2.role === "mikrotik_root");
+            if (r1 !== r2) {
+                return r1 ? -1 : 1;
+            }
+
             const p1 = getMonitorSortPriority(m1, this.$root.lastHeartbeatList, this.$root.monitorList);
             const p2 = getMonitorSortPriority(m2, this.$root.lastHeartbeatList, this.$root.monitorList);
             if (p1 !== p2) {
@@ -881,49 +844,6 @@ export default {
     display: flex;
     flex-wrap: wrap;
     gap: 0;
-}
-
-.mikrotik-sidebar-section {
-    border: 1px solid rgba(128, 128, 128, 0.2);
-    border-radius: 8px;
-    overflow: hidden;
-    background: rgba(92, 221, 139, 0.04);
-
-    .dark & {
-        border-color: $dark-border-color;
-        background: rgba(92, 221, 139, 0.05);
-    }
-}
-
-.mikrotik-sidebar-header {
-    background: transparent;
-    border: none;
-    padding: 8px 10px;
-    color: inherit;
-    cursor: pointer;
-    min-height: 38px;
-}
-
-.mikrotik-count-pill {
-    background: rgba(92, 221, 139, 0.16);
-    color: #146c43;
-    border: 1px solid rgba(92, 221, 139, 0.35);
-    font-size: 0.72rem;
-
-    .dark & {
-        background: rgba(92, 221, 139, 0.14);
-        color: $highlight;
-        border-color: rgba(92, 221, 139, 0.32);
-    }
-}
-
-.mikrotik-sidebar-items {
-    border-top: 1px solid rgba(128, 128, 128, 0.15);
-    padding: 2px 4px;
-
-    .dark & {
-        border-top-color: $dark-border-color;
-    }
 }
 
 @media (max-width: 549px), (min-width: 770px) and (max-width: 1149px), (min-width: 1200px) and (max-width: 1499px) {

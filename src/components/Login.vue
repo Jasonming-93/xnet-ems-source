@@ -3,7 +3,8 @@
         <div class="form">
             <form @submit.prevent="submit">
                 <div class="xnet-login-logo-wrap mb-4">
-                    <img src="/logo-xnet-ems.svg" alt="X NET EMS" class="xnet-login-logo" />
+                    <img src="/icon.svg" alt="X NET EMS" class="xnet-login-dome" width="96" height="96" />
+                    <div class="xnet-login-brand-title mt-2">X NET EMS</div>
                 </div>
                 <h1 class="h3 mb-3 fw-normal" />
 
@@ -158,17 +159,27 @@ export default {
 
 .xnet-login-logo-wrap {
     display: inline-flex;
+    flex-direction: column;
     align-items: center;
     justify-content: center;
-    padding: 12px 18px;
-    border-radius: 14px;
-    background: #ffffff;
+    background: transparent;
 }
 
-.xnet-login-logo {
-    width: 180px;
-    max-width: 100%;
-    height: auto;
+.xnet-login-dome {
+    width: 96px;
+    height: 96px;
     display: block;
+    object-fit: contain;
+}
+
+.xnet-login-brand-title {
+    font-size: 1.4rem;
+    font-weight: 800;
+    letter-spacing: 0.14em;
+    color: #0d3b66;
+
+    .dark & {
+        color: #e6edf7;
+    }
 }
 </style>

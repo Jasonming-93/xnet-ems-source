@@ -1,149 +1,26 @@
 <template>
     <transition name="slide-fade" appear>
         <div v-if="$route.name === 'DashboardHome'" class="dashboard-map-home pb-4">
-            <!-- Row 1 (Top): Compact Summary Stats + Refresh -->
-            <div class="map-stats-line d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2">
-                <div class="d-flex flex-wrap align-items-center gap-2">
-                    <span class="stat-chip stat-chip-up">
-                        <span class="stat-dot dot-up"></span>
-                        {{ $t("Up") }}: {{ summary.up }}
-                    </span>
-                    <span class="stat-chip" :class="summary.down > 0 ? 'stat-chip-down-alert' : 'stat-chip-muted'">
-                        <span class="stat-dot" :class="summary.down > 0 ? 'dot-down' : 'dot-unknown'"></span>
-                        {{ $t("Down") }}: {{ summary.down }}
-                    </span>
-                    <span class="stat-chip stat-chip-muted">
-                        {{ $t("Total") }}: {{ summary.total }}
-                    </span>
-                    <router-link
-                        v-if="undeployedCount > 0"
-                        :to="{ path: '/inventory', query: { filter: 'stock' } }"
-                        class="stat-chip stat-chip-warn text-decoration-none"
-                    >
-                        <font-awesome-icon icon="box" class="me-1" />
-                        {{ $t("xnet_undeployed_banner", { count: undeployedCount }) }} →
-                    </router-link>
-                </div>
-
-                <button
-                    type="button"
-                    class="btn btn-sm status-refresh-btn flex-shrink-0"
-                    :disabled="loading"
-                    @click="loadStatusData"
-                >
-                    <font-awesome-icon :icon="loading ? 'spinner' : 'sync'" :spin="loading" class="me-1" />
-                    {{ $t("Refresh") }}
-                </button>
-            </div>
-
-            <!-- Row 2 (Below stats, above map): Single Region Filter Bar -->
-            <div v-if="regionGroups.length > 1" class="region-pills mb-3">
-                <button
-                    type="button"
-                    class="region-pill"
-                    :class="{ active: selectedRegion === 'ALL' }"
-                    @click="selectedRegion = 'ALL'"
-                >
-                    {{ $t("All Regions") }} ({{ summary.total }})
-                </button>
-                <button
-                    v-for="group in regionGroups"
-                    :key="group.id || group.name"
-                    type="button"
-                    class="region-pill"
-                    :class="{ active: selectedRegion === group.name }"
-                    @click="selectedRegion = group.name"
-                >
-                    <span>{{ group.name }}</span>
-                    <span class="pill-count ms-1" :class="{ 'pill-down': group.downCount > 0 }">
-                        {{ group.upCount }}/{{ group.monitors.length }}
-                    </span>
-                </button>
-            </div>
-
-            <!-- Map Card -->
-            <div ref="mapCard" class="shadow-box status-map-card mb-4 p-2 p-md-3">
-                <GeoMap ref="geoMap" :monitors="filteredMapMonitors" />
-            </div>
-
-            <!-- Region Groups & Devices (Click any device -> Fly to Map) -->
-            <div v-if="loading && regionGroups.length === 0 && mikrotikRootMonitors.length === 0" class="text-center py-5 text-muted">
+            <!-- Row 1 (Top, above map): Region Groups & Devices (Click region -> filter map & expand; Click IP -> locate on map) -->
+            <div v-if="loading && regionGroups.length === 0" class="text-center py-4 text-muted">
                 <font-awesome-icon icon="spinner" spin size="2x" />
             </div>
 
-            <div v-else-if="visibleRegionGroups.length === 0 && mikrotikRootMonitors.length === 0" class="shadow-box p-4 text-center text-muted">
+            <div v-else-if="regionGroups.length === 0" class="shadow-box p-4 text-center text-muted mb-3">
                 {{ $t("No Monitors") }}
             </div>
 
-            <div v-else class="region-groups-stack">
-                <!-- Dedicated Collapsible Regional MikroTik Roots Section (Top, separate from ONUs) -->
-                <div v-if="mikrotikRootMonitors.length > 0" class="shadow-box region-card mikrotik-roots-card mb-3">
-                    <button
-                        type="button"
-                        class="region-card-header w-100 d-flex align-items-center justify-content-between"
-                        @click="mikrotikExpanded = !mikrotikExpanded"
-                    >
-                        <div class="d-flex align-items-center gap-2 text-start">
-                            <font-awesome-icon
-                                :icon="mikrotikExpanded ? 'angle-down' : 'angle-right'"
-                                class="text-muted"
-                            />
-                            <font-awesome-icon icon="server" class="text-primary" />
-                            <span class="fw-bold fs-6">{{ $t("topo_group_mikrotik_roots") }}</span>
-                        </div>
-                        <div class="d-flex align-items-center gap-2">
-                            <span class="badge group-count-badge">
-                                {{ mikrotikRootMonitors.length }}
-                            </span>
-                        </div>
-                    </button>
-
-                    <div v-show="mikrotikExpanded" class="region-device-list">
-                        <div
-                            v-for="mk in mikrotikRootMonitors"
-                            :key="mk.id"
-                            class="device-row"
-                            role="button"
-                            tabindex="0"
-                            @click="focusDeviceOnMap(mk)"
-                            @keydown.enter.prevent="focusDeviceOnMap(mk)"
-                        >
-                            <div class="d-flex align-items-center gap-2 min-w-0">
-                                <span class="status-dot" :class="statusDotClass(mk.status)"></span>
-                                <div class="min-w-0">
-                                    <div class="d-flex align-items-center flex-wrap gap-1">
-                                        <span class="device-name text-truncate">{{ mk.name }}</span>
-                                        <span v-if="mk.region" class="badge mk-region-badge">{{ mk.region }}</span>
-                                    </div>
-                                </div>
-                            </div>
-
-                            <div class="d-flex align-items-center gap-2 flex-shrink-0">
-                                <span class="badge" :class="statusBadgeClass(mk.status)">
-                                    {{ statusLabel(mk.status) }}
-                                </span>
-                                <router-link
-                                    :to="'/dashboard/' + mk.id"
-                                    class="device-detail-link text-muted ms-1"
-                                    :title="$t('Details')"
-                                    @click.stop
-                                >
-                                    <font-awesome-icon icon="angle-right" />
-                                </router-link>
-                            </div>
-                        </div>
-                    </div>
-                </div>
-
+            <div v-else class="region-groups-stack mb-3">
                 <div
-                    v-for="group in visibleRegionGroups"
+                    v-for="group in regionGroups"
                     :key="group.id || group.name"
-                    class="shadow-box region-card mb-3"
+                    class="shadow-box region-card mb-2"
+                    :class="{ 'region-card-active': selectedRegion === group.name }"
                 >
                     <button
                         type="button"
                         class="region-card-header w-100 d-flex align-items-center justify-content-between"
-                        @click="toggleGroup(group.name)"
+                        @click="selectAndToggleGroup(group.name)"
                     >
                         <div class="d-flex align-items-center gap-2 text-start">
                             <font-awesome-icon
@@ -167,6 +44,7 @@
                             v-for="mon in group.monitors"
                             :key="mon.id"
                             class="device-row"
+                            :class="{ 'device-row-mikrotik': mon.isMikrotikRoot }"
                             role="button"
                             tabindex="0"
                             @click="focusDeviceOnMap(mon)"
@@ -176,7 +54,13 @@
                                 <span class="status-dot" :class="statusDotClass(mon.status)"></span>
                                 <div class="min-w-0">
                                     <div class="d-flex align-items-center flex-wrap gap-1">
+                                        <font-awesome-icon
+                                            v-if="mon.isMikrotikRoot"
+                                            icon="server"
+                                            class="text-primary small flex-shrink-0"
+                                        />
                                         <span class="device-name text-truncate">{{ mon.name }}</span>
+                                        <span v-if="mon.isMikrotikRoot" class="badge mk-region-badge">MikroTik</span>
                                         <router-link
                                             v-if="mon.missingUpstream"
                                             :to="$root.canWrite ? '/edit/' + mon.id : '/dashboard/' + mon.id"
@@ -211,6 +95,54 @@
                         </div>
                     </div>
                 </div>
+            </div>
+
+            <!-- Row 2 (Right above map, replacing old region button row): Compact Summary Stats + Refresh -->
+            <div class="map-stats-line d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
+                <div class="d-flex flex-wrap align-items-center gap-2">
+                    <span class="stat-chip stat-chip-up">
+                        <span class="stat-dot dot-up"></span>
+                        {{ $t("Up") }}: {{ summary.up }}
+                    </span>
+                    <span class="stat-chip" :class="summary.down > 0 ? 'stat-chip-down-alert' : 'stat-chip-muted'">
+                        <span class="stat-dot" :class="summary.down > 0 ? 'dot-down' : 'dot-unknown'"></span>
+                        {{ $t("Down") }}: {{ summary.down }}
+                    </span>
+                    <span class="stat-chip stat-chip-muted">
+                        {{ $t("Total") }}: {{ summary.total }}
+                    </span>
+                    <button
+                        v-if="selectedRegion !== 'ALL'"
+                        type="button"
+                        class="stat-chip stat-chip-filter-reset"
+                        @click="selectedRegion = 'ALL'"
+                    >
+                        {{ selectedRegion }} ×
+                    </button>
+                    <router-link
+                        v-if="undeployedCount > 0"
+                        :to="{ path: '/inventory', query: { filter: 'stock' } }"
+                        class="stat-chip stat-chip-warn text-decoration-none"
+                    >
+                        <font-awesome-icon icon="box" class="me-1" />
+                        {{ $t("xnet_undeployed_banner", { count: undeployedCount }) }} →
+                    </router-link>
+                </div>
+
+                <button
+                    type="button"
+                    class="btn btn-sm status-refresh-btn flex-shrink-0"
+                    :disabled="loading"
+                    @click="loadStatusData"
+                >
+                    <font-awesome-icon :icon="loading ? 'spinner' : 'sync'" :spin="loading" class="me-1" />
+                    {{ $t("Refresh") }}
+                </button>
+            </div>
+
+            <!-- Row 3: Map Card -->
+            <div ref="mapCard" class="shadow-box status-map-card mb-4 p-2 p-md-3">
+                <GeoMap ref="geoMap" :monitors="filteredMapMonitors" />
             </div>
         </div>
     </transition>
@@ -297,98 +229,100 @@ export default {
             });
         },
 
-        mikrotikRootMonitors() {
+        regionGroups() {
+            const groupsByKey = new Map();
             const rootMonitors = this.$root.monitorList || {};
             const rootLastHb = this.$root.lastHeartbeatList || {};
-            const targetRegion = this.selectedRegion === "ALL" ? "" : this.selectedRegion.trim().toLowerCase();
-            const list = [];
+            const rootUptime = this.$root.uptimeList || {};
 
+            const buildRow = (id, liveMon, fallbackName) => {
+                const liveBeat = rootLastHb[id] || this.publicLastHeartbeatList[id] || null;
+                const status = liveBeat ? Number(liveBeat.status) : null;
+                const rawUptime = rootUptime[`${id}_24`] ?? this.publicUptimeList[`${id}_24`];
+                const uptime24 = rawUptime != null ? (Number(rawUptime) * 100).toFixed(1) : null;
+                const isRoot = Boolean(liveMon.isMikrotikRoot || liveMon.device_role === "mikrotik_root" || liveMon.role === "mikrotik_root");
+                const hasUpstream = Boolean(
+                    liveMon.upstream_data_id ||
+                    liveMon.upstream_power_id ||
+                    liveMon.upstream?.dataId ||
+                    liveMon.upstream?.powerId
+                );
+                return {
+                    id,
+                    name: liveMon.name || fallbackName || `#${id}`,
+                    subLabel: liveMon.hostname && liveMon.hostname !== liveMon.name ? liveMon.hostname : "",
+                    status,
+                    uptime24,
+                    isMikrotikRoot: isRoot,
+                    missingUpstream: !isRoot && !hasUpstream,
+                };
+            };
+
+            for (const g of (this.publicGroupList || [])) {
+                const key = String(g.name || "").trim().toLowerCase();
+                if (!key) continue;
+                const seenIds = new Set();
+                const monitors = [];
+                for (const item of (g.monitorList || [])) {
+                    const liveMon = rootMonitors[item.id] || item;
+                    if (liveMon.device_role === "pppoe_customer" || liveMon.role === "pppoe_customer") {
+                        continue;
+                    }
+                    seenIds.add(String(item.id));
+                    monitors.push(buildRow(item.id, liveMon, item.name));
+                }
+                groupsByKey.set(key, {
+                    id: g.id,
+                    name: g.name,
+                    seenIds,
+                    monitors,
+                });
+            }
+
+            // Merge regional MikroTik root monitors into their own region (placed first)
             for (const mon of Object.values(rootMonitors)) {
                 if (!mon) continue;
                 const isRoot = Boolean(mon.isMikrotikRoot || mon.device_role === "mikrotik_root" || mon.role === "mikrotik_root");
                 if (!isRoot) continue;
                 const region = String(mon.mikrotikRegion || mon.district || "").trim();
-                if (targetRegion && region.toLowerCase() !== targetRegion) continue;
-                const liveBeat = rootLastHb[mon.id] || this.publicLastHeartbeatList[mon.id] || null;
-                list.push({
-                    id: mon.id,
-                    name: mon.name || `#${mon.id}`,
-                    region,
-                    status: liveBeat ? Number(liveBeat.status) : null,
-                });
+                if (!region) continue;
+                const key = region.toLowerCase();
+                let entry = groupsByKey.get(key);
+                if (!entry) {
+                    entry = { id: `mk-region-${key}`, name: region, seenIds: new Set(), monitors: [] };
+                    groupsByKey.set(key, entry);
+                }
+                if (!entry.seenIds.has(String(mon.id))) {
+                    entry.seenIds.add(String(mon.id));
+                    entry.monitors.unshift(buildRow(mon.id, mon, mon.name));
+                }
             }
 
-            list.sort((a, b) => String(a.region || a.name).localeCompare(String(b.region || b.name)));
-            return list;
-        },
-
-        regionGroups() {
             const groups = [];
-            const rootMonitors = this.$root.monitorList || {};
-            const rootLastHb = this.$root.lastHeartbeatList || {};
-            const rootUptime = this.$root.uptimeList || {};
-
-            for (const g of (this.publicGroupList || [])) {
-                const monitors = (g.monitorList || []).filter((item) => {
-                    const liveMon = rootMonitors[item.id] || item;
-                    if (liveMon.device_role === "pppoe_customer" || liveMon.role === "pppoe_customer") {
-                        return false;
+            for (const entry of groupsByKey.values()) {
+                entry.monitors.sort((a, b) => {
+                    if (a.isMikrotikRoot !== b.isMikrotikRoot) {
+                        return a.isMikrotikRoot ? -1 : 1;
                     }
-                    if (liveMon.isMikrotikRoot || liveMon.device_role === "mikrotik_root" || liveMon.role === "mikrotik_root") {
-                        return false;
-                    }
-                    return true;
-                }).map((item) => {
-                    const id = item.id;
-                    const liveMon = rootMonitors[id] || item;
-                    const liveBeat = rootLastHb[id] || this.publicLastHeartbeatList[id] || null;
-                    const status = liveBeat ? Number(liveBeat.status) : null;
-                    const rawUptime = rootUptime[`${id}_24`] ?? this.publicUptimeList[`${id}_24`];
-                    const uptime24 = rawUptime != null ? (Number(rawUptime) * 100).toFixed(1) : null;
-                    const isRoot = Boolean(liveMon.isMikrotikRoot || liveMon.device_role === "mikrotik_root" || liveMon.role === "mikrotik_root");
-                    const hasUpstream = Boolean(
-                        liveMon.upstream_data_id ||
-                        liveMon.upstream_power_id ||
-                        liveMon.upstream?.dataId ||
-                        liveMon.upstream?.powerId
-                    );
-                    return {
-                        id,
-                        name: liveMon.name || item.name || `#${id}`,
-                        subLabel: liveMon.hostname && liveMon.hostname !== liveMon.name ? liveMon.hostname : "",
-                        status,
-                        uptime24,
-                        missingUpstream: !isRoot && !hasUpstream,
-                    };
-                });
-
-                monitors.sort((a, b) => {
                     const rank = (s) => (s === 0 ? 0 : s === 2 ? 1 : s == null ? 2 : 3);
                     const diff = rank(a.status) - rank(b.status);
                     if (diff !== 0) return diff;
                     return String(a.name).localeCompare(String(b.name));
                 });
 
-                const upCount = monitors.filter((m) => m.status === 1).length;
-                const downCount = monitors.filter((m) => m.status === 0).length;
+                const upCount = entry.monitors.filter((m) => m.status === 1).length;
+                const downCount = entry.monitors.filter((m) => m.status === 0).length;
 
                 groups.push({
-                    id: g.id,
-                    name: g.name,
-                    monitors,
+                    id: entry.id,
+                    name: entry.name,
+                    monitors: entry.monitors,
                     upCount,
                     downCount,
                 });
             }
 
             return groups;
-        },
-
-        visibleRegionGroups() {
-            if (this.selectedRegion === "ALL") {
-                return this.regionGroups;
-            }
-            return this.regionGroups.filter((g) => g.name === this.selectedRegion);
         },
 
         summary() {
@@ -470,8 +404,19 @@ export default {
             }
         },
 
+        selectAndToggleGroup(name) {
+            const wasExpanded = Boolean(this.expandedGroups[name]);
+            if (this.selectedRegion === name && wasExpanded) {
+                this.expandedGroups[name] = false;
+                this.selectedRegion = "ALL";
+            } else {
+                this.selectedRegion = name;
+                this.expandedGroups[name] = true;
+            }
+        },
+
         toggleGroup(name) {
-            this.expandedGroups[name] = !this.expandedGroups[name];
+            this.selectAndToggleGroup(name);
         },
 
         isGroupCollapsed(name) {
@@ -630,6 +575,24 @@ export default {
 
     .pill-down {
         font-weight: 700;
+    }
+}
+
+.region-card-active {
+    border-color: $primary !important;
+    box-shadow: 0 0 0 1px rgba(92, 221, 139, 0.35);
+}
+
+.stat-chip-filter-reset {
+    background: rgba(92, 221, 139, 0.16);
+    color: #146c43;
+    border-color: rgba(92, 221, 139, 0.45);
+    cursor: pointer;
+
+    .dark & {
+        background: rgba(92, 221, 139, 0.16);
+        color: $highlight;
+        border-color: rgba(92, 221, 139, 0.4);
     }
 }
 

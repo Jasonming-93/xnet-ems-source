@@ -196,10 +196,10 @@
                                     </span>
                                 </td>
                                 <td class="text-nowrap">
-                                    <code>{{ item.action }}</code>
+                                    <span class="badge audit-action-badge">{{ auditActionLabel(item.action) }}</span>
                                 </td>
-                                <td class="text-nowrap small">{{ item.region || "-" }}</td>
-                                <td class="small">{{ item.summary }}</td>
+                                <td class="text-nowrap small">{{ auditRegionLabel(item.region) }}</td>
+                                <td class="small">{{ auditSummaryText(item) }}</td>
                             </tr>
                         </tbody>
                     </table>
@@ -375,6 +375,8 @@
 </template>
 
 <script>
+import { formatAuditAction, formatAuditRegion, formatAuditSummary } from "../../utils/auditLogFormatter.js";
+
 export default {
     data() {
         return {
@@ -415,8 +417,11 @@ export default {
             return this.auditLogs.filter((item) =>
                 String(item.actor_username || "").toLowerCase().includes(q) ||
                 String(item.action || "").toLowerCase().includes(q) ||
+                this.auditActionLabel(item.action).toLowerCase().includes(q) ||
                 String(item.region || "").toLowerCase().includes(q) ||
-                String(item.summary || "").toLowerCase().includes(q)
+                this.auditRegionLabel(item.region).toLowerCase().includes(q) ||
+                String(item.summary || "").toLowerCase().includes(q) ||
+                this.auditSummaryText(item).toLowerCase().includes(q)
             );
         },
     },
@@ -474,6 +479,18 @@ export default {
             if (role === "admin") return "bg-danger";
             if (role === "viewer") return "bg-secondary";
             return "bg-primary";
+        },
+
+        auditActionLabel(action) {
+            return formatAuditAction(action, this.$t);
+        },
+
+        auditRegionLabel(region) {
+            return formatAuditRegion(region, this.$t, this.availableRegions);
+        },
+
+        auditSummaryText(item) {
+            return formatAuditSummary(item, this.$t, this.availableRegions);
         },
 
         formatTime(val) {
@@ -731,6 +748,19 @@ export default {
         background: $dark-header-bg;
         border-color: $dark-border-color;
         color: $dark-font-color;
+    }
+}
+
+.audit-action-badge {
+    background: rgba(13, 110, 253, 0.12);
+    color: #0d6efd;
+    border: 1px solid rgba(13, 110, 253, 0.28);
+    font-weight: 500;
+
+    .dark & {
+        background: rgba(92, 221, 139, 0.14);
+        color: $highlight;
+        border-color: rgba(92, 221, 139, 0.32);
     }
 }
 
