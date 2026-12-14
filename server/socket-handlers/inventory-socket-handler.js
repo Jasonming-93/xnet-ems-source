@@ -7,6 +7,7 @@ const GISService = require("../services/GISService");
 const TestDataService = require("../services/TestDataService");
 const MonitoringOverviewService = require("../services/MonitoringOverviewService");
 const RegionalMikrotikService = require("../services/RegionalMikrotikService");
+const LifecycleOrchestrator = require("../core/LifecycleOrchestrator");
 const StatusPage = require("../model/status_page");
 const { sendHeartbeatList } = require("../client");
 
@@ -250,7 +251,7 @@ function inventorySocketHandler(socket, server, io, { checkLogin, startMonitor }
         }
     });
 
-    // ── UNBIND (only unlinks, never deletes) ────────────────────────────────
+    // ── UNBIND (unlinks asset and removes linked monitor & status page entry; keeps asset undeployed) ──
     socket.on("unbindInventoryAsset", async (data, callback) => {
         try {
             checkLogin(socket);
@@ -263,16 +264,33 @@ function inventorySocketHandler(socket, server, io, { checkLogin, startMonitor }
             await InventoryAssetService.unbindMonitor(id, String(socket.userID));
 
             if (monitorID) {
+                let deletedChildren = [];
                 try {
-                    await StatusPageService.removeMonitorFromDefaultStatusPage(monitorID);
-                } catch (spErr) {
-                    log.warn("inventory", `Status page cleanup on unbind failed: ${spErr.message}`);
+                    const delRes = await LifecycleOrchestrator.deleteMonitorOrchestrated(
+                        monitorID,
+                        socket.userID,
+                        { deleteChildren: false, io, socket }
+                    );
+                    deletedChildren = delRes?.deletedChildren || [];
+                } catch (delErr) {
+                    log.warn("inventory", `Monitor delete on unbind warning for monitor ${monitorID}: ${delErr.message}`);
+                    try {
+                        await StatusPageService.removeMonitorFromDefaultStatusPage(monitorID);
+                    } catch (spErr) {
+                        log.warn("inventory", `Status page cleanup on unbind failed: ${spErr.message}`);
+                    }
                 }
-                // The monitor is now unbound (no asset), so it is visible.
-                await server.sendUpdateMonitorIntoList(socket, monitorID);
+                for (const childId of deletedChildren) {
+                    await server.sendDeleteMonitorFromList(socket, childId);
+                }
+                await server.sendDeleteMonitorFromList(socket, monitorID);
             }
 
-            callback({ ok: true, msg: "Monitor unbound from asset. Asset and GIS coordinates are preserved." });
+            callback({
+                ok: true,
+                deletedMonitorId: monitorID || null,
+                msg: "Asset unbound and monitor deleted. Asset kept in inventory.",
+            });
             emitMonitoringOverview();
         } catch (e) {
             log.error("inventory", e);

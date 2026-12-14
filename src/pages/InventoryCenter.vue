@@ -1172,7 +1172,7 @@ export default {
                 }
                 this.$root.getSocket().emit("unbindInventoryAsset", { id: asset.id }, (res) => {
                     if (res.ok) {
-                        this.$root.toastSuccess && this.$root.toastSuccess("Asset unbound. Monitor and history preserved.");
+                        this.$root.toastSuccess && this.$root.toastSuccess("Asset unbound and monitor removed. Asset kept as undeployed.");
                         this.loadAssets();
                     } else {
                         this.$root.toastError(res.msg);

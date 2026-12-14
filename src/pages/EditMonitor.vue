@@ -2256,7 +2256,10 @@ export default {
             }
 
             if (this.isAdd || this.isClone) {
-                this.$root.add(this.monitor, async (res) => {
+                const addPayload = this.inventoryAssetId
+                    ? { ...this.monitor, inventoryAssetId: this.inventoryAssetId }
+                    : this.monitor;
+                this.$root.add(addPayload, async (res) => {
                     if (res.ok) {
                         // Guard: tagsManager 在 advanced tab 外可能未挂载
                         if (this.$refs.tagsManager) {

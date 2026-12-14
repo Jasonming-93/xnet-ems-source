@@ -21,6 +21,7 @@ const {
 } = require("../service/MonitorAssetsService");
 const apicache = require("../modules/apicache");
 const InventoryAssetService = require("../services/InventoryAssetService");
+const OrphanMonitorMatcher = require("../services/OrphanMonitorMatcher");
 const StatusPage = require("../model/status_page");
 // ─── [Domain Isolation] 生命周期编排器 ───────────────────────────────
 const LifecycleOrchestrator = require("../core/LifecycleOrchestrator");
@@ -66,7 +67,10 @@ function monitorSocketHandler(socket, server, io, {
     socket.on("add", async (monitor, callback) => {
         try {
             checkLogin(socket);
-            let bean = R.dispense("monitor");
+
+            // Extract optional inventoryAssetId passed by inventory deploy flow (never stored on monitor table)
+            const requestedInventoryAssetId = monitor.inventoryAssetId ? Number(monitor.inventoryAssetId) : null;
+            delete monitor.inventoryAssetId;
 
             let notificationIDList = monitor.notificationIDList;
             delete monitor.notificationIDList;
@@ -83,11 +87,97 @@ function monitorSocketHandler(socket, server, io, {
             monitor.conditions = JSON.stringify(monitor.conditions);
             monitor.rabbitmqNodes = JSON.stringify(monitor.rabbitmqNodes);
 
+            // Snapshot raw payload (with physical fields) for upsertMonitorAsset if reusing an orphan monitor
+            const rawMonitorForAssets = { ...monitor };
+
             // 提取物理资产字段（在 ORM import 前）
             const physicalAssetData = extractPhysicalAssetData(monitor);
             // 清洗物理资产字段（防止 ORM 写入 monitor 主表）
             cleanPhysicalFieldsFromMonitor(monitor);
 
+            // Locate target unbound inventory asset (explicit inventoryAssetId first, then MAC/hostname auto-match)
+            let autoBoundAsset = null;
+            if (requestedInventoryAssetId) {
+                const requestedAsset = await R.findOne("inventory_assets", " id = ? ", [requestedInventoryAssetId]);
+                if (requestedAsset && !requestedAsset.current_monitor_id) {
+                    autoBoundAsset = requestedAsset;
+                }
+            }
+            if (!autoBoundAsset && physicalAssetData.macAddress) {
+                autoBoundAsset = await R.findOne("inventory_assets", " mac_address = ? AND lifecycle_state IN ('inventory', 'staging') ", [physicalAssetData.macAddress]);
+            }
+            if (!autoBoundAsset && monitor.hostname) {
+                let potentialAssets = await R.find("inventory_assets", " lifecycle_state IN ('inventory', 'staging') ");
+                for (const asset of potentialAssets) {
+                    try {
+                        let custom = typeof asset.custom_json === "string" ? JSON.parse(asset.custom_json) : asset.custom_json;
+                        if (custom && (custom.hostname === monitor.hostname || custom.ip === monitor.hostname)) {
+                            autoBoundAsset = asset;
+                            break;
+                        }
+                    } catch (e) {
+                        // ignore malformed json
+                    }
+                }
+            }
+
+            // If deploying an unbound inventory asset and a same-region same-IP orphan monitor exists,
+            // reuse and take over that monitor instead of creating a duplicate.
+            if (autoBoundAsset && !autoBoundAsset.current_monitor_id) {
+                const reusableOrphan = await OrphanMonitorMatcher.findReusableOrphanMonitor({
+                    userId: socket.userID,
+                    asset: autoBoundAsset,
+                    monitorPayload: rawMonitorForAssets,
+                });
+
+                if (reusableOrphan) {
+                    const existingBean = await R.findOne("monitor", " id = ? AND user_id = ? ", [reusableOrphan.id, socket.userID]);
+                    if (existingBean) {
+                        log.info("monitor", `Reusing orphan monitor ${existingBean.id} for inventory asset ${autoBoundAsset.id} (${monitor.hostname || monitor.name})`);
+                        delete monitor.id;
+                        existingBean.import(monitor);
+                        if (monitor.retryOnlyOnStatusCodeFailure !== undefined) {
+                            existingBean.retry_only_on_status_code_failure = monitor.retryOnlyOnStatusCodeFailure;
+                        }
+                        existingBean.user_id = socket.userID;
+                        existingBean.validate();
+                        await R.store(existingBean);
+
+                        await upsertMonitorAsset(existingBean.id, rawMonitorForAssets);
+                        await InventoryAssetService.bindMonitor(autoBoundAsset.id, existingBean.id, String(socket.userID));
+                        try {
+                            const spRes = await StatusPageService.syncDeployedMonitorToDefaultStatusPage(existingBean.id);
+                            if (spRes.createdStatusPage) {
+                                await StatusPage.sendStatusPageList(io, socket);
+                            }
+                        } catch (spErr) {
+                            log.warn("monitor", `Status page sync on orphan reuse failed: ${spErr.message}`);
+                        }
+
+                        await updateMonitorNotification(existingBean.id, notificationIDList);
+                        await server.sendUpdateMonitorIntoList(socket, existingBean.id);
+
+                        if (monitor.active !== false) {
+                            if (restartMonitor) {
+                                await restartMonitor(socket.userID, existingBean.id);
+                            } else if (startMonitor) {
+                                await startMonitor(socket.userID, existingBean.id);
+                            }
+                        }
+
+                        callback({
+                            ok: true,
+                            msg: "successAdded",
+                            msgi18n: true,
+                            monitorID: existingBean.id,
+                            reusedExistingMonitor: true,
+                        });
+                        return;
+                    }
+                }
+            }
+
+            let bean = R.dispense("monitor");
             bean.import(monitor);
             if (monitor.retryOnlyOnStatusCodeFailure !== undefined) {
                 bean.retry_only_on_status_code_failure = monitor.retryOnlyOnStatusCodeFailure;
@@ -104,26 +194,6 @@ function monitorSocketHandler(socket, server, io, {
 
             // 写入物理资产数据到 monitor_assets 表
             await insertMonitorAsset(bean.id, physicalAssetData);
-
-            // Auto-bind hook: Look up matching asset (by MAC address first, then hostname) in inventory_assets (in-stock states: inventory, staging)
-            let autoBoundAsset = null;
-            if (physicalAssetData.macAddress) {
-                autoBoundAsset = await R.findOne("inventory_assets", " mac_address = ? AND lifecycle_state IN ('inventory', 'staging') ", [physicalAssetData.macAddress]);
-            }
-            if (!autoBoundAsset && bean.hostname) {
-                let potentialAssets = await R.find("inventory_assets", " lifecycle_state IN ('inventory', 'staging') ");
-                for (const asset of potentialAssets) {
-                    try {
-                        let custom = typeof asset.custom_json === "string" ? JSON.parse(asset.custom_json) : asset.custom_json;
-                        if (custom && custom.hostname === bean.hostname) {
-                            autoBoundAsset = asset;
-                            break;
-                        }
-                    } catch (e) {
-                        // ignore malformed json
-                    }
-                }
-            }
 
             if (autoBoundAsset) {
                 log.info("monitor", `Auto-binding monitor ${bean.id} to inventory asset ${autoBoundAsset.id}`);
