@@ -1849,5 +1849,6 @@
     "employeeExtraPermissions": "Extra Permissions",
     "employeePermPushUrl": "Push URL & Token Reset",
     "employeePermOfflineDefaults": "Global Offline Threshold Defaults",
-    "employeePermNone": "None"
+    "employeePermNone": "None",
+    "xnet_no_upstream_hint": "No upstream, please set"
 }

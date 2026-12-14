@@ -34,6 +34,14 @@ export default {
             localStorage.locale = lang;
             setPageLocale();
             timeDurationFormatter.updateLocale(lang);
+
+            if (this.loggedIn && typeof this.getSocket === "function" && this.employeeProfile?.preferredLanguage !== lang) {
+                this.getSocket().emit("setMyLanguage", lang, (res) => {
+                    if (res && res.ok && this.employeeProfile) {
+                        this.employeeProfile.preferredLanguage = lang;
+                    }
+                });
+            }
         },
     },
 };

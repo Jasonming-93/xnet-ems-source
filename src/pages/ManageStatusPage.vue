@@ -36,36 +36,6 @@
                 </div>
             </div>
 
-            <!-- X-NET Whole-Region Silent Reporting Alert -->
-            <div
-                v-if="staleRegions.length > 0"
-                class="alert alert-danger xnet-stale-banner mb-3"
-                role="alert"
-            >
-                <div class="d-flex align-items-start gap-2">
-                    <font-awesome-icon icon="exclamation-triangle" class="mt-1 flex-shrink-0" />
-                    <div class="flex-fill">
-                        <div class="fw-bold">
-                            {{ $t("xnet_stale_region_title") }} ({{ staleRegions.length }})
-                        </div>
-                        <div class="small mb-2">
-                            {{ $t("xnet_stale_region_desc", { minutes: staleThresholdMinutes }) }}
-                        </div>
-                        <div class="d-flex flex-wrap gap-2">
-                            <router-link
-                                v-for="item in staleRegions"
-                                :key="item.region"
-                                :to="{ path: '/inventory', query: { region: item.region } }"
-                                class="badge bg-danger text-white text-decoration-none xnet-stale-pill"
-                            >
-                                <font-awesome-icon icon="clock" class="me-1" />
-                                {{ $t("xnet_stale_region_item", { region: item.region, minutes: item.staleMinutes, count: item.deviceCount }) }}
-                            </router-link>
-                        </div>
-                    </div>
-                </div>
-            </div>
-
             <!-- X-NET Undeployed Inventory Quick Notice -->
             <div
                 v-if="undeployedCount > 0"

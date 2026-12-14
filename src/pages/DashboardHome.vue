@@ -1,36 +1,6 @@
 <template>
     <transition name="slide-fade" appear>
         <div v-if="$route.name === 'DashboardHome'" class="dashboard-map-home pb-4">
-            <!-- X-NET Whole-Region Silent Reporting Alert -->
-            <div
-                v-if="staleRegions.length > 0"
-                class="alert alert-danger xnet-stale-banner mb-3"
-                role="alert"
-            >
-                <div class="d-flex align-items-start gap-2">
-                    <font-awesome-icon icon="exclamation-triangle" class="mt-1 flex-shrink-0" />
-                    <div class="flex-fill">
-                        <div class="fw-bold">
-                            {{ $t("xnet_stale_region_title") }} ({{ staleRegions.length }})
-                        </div>
-                        <div class="small mb-2">
-                            {{ $t("xnet_stale_region_desc", { minutes: staleThresholdMinutes }) }}
-                        </div>
-                        <div class="d-flex flex-wrap gap-2">
-                            <router-link
-                                v-for="item in staleRegions"
-                                :key="item.region"
-                                :to="{ path: '/inventory', query: { region: item.region } }"
-                                class="badge bg-danger text-white text-decoration-none xnet-stale-pill"
-                            >
-                                <font-awesome-icon icon="clock" class="me-1" />
-                                {{ $t("xnet_stale_region_item", { region: item.region, minutes: item.staleMinutes, count: item.deviceCount }) }}
-                            </router-link>
-                        </div>
-                    </div>
-                </div>
-            </div>
-
             <!-- Row 1 (Top): Compact Summary Stats + Refresh -->
             <div class="map-stats-line d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2">
                 <div class="d-flex flex-wrap align-items-center gap-2">
@@ -146,7 +116,17 @@
                             <div class="d-flex align-items-center gap-2 min-w-0">
                                 <span class="status-dot" :class="statusDotClass(mon.status)"></span>
                                 <div class="min-w-0">
-                                    <div class="device-name text-truncate">{{ mon.name }}</div>
+                                    <div class="d-flex align-items-center flex-wrap gap-1">
+                                        <span class="device-name text-truncate">{{ mon.name }}</span>
+                                        <router-link
+                                            v-if="mon.missingUpstream"
+                                            :to="$root.canWrite ? '/edit/' + mon.id : '/dashboard/' + mon.id"
+                                            class="badge no-upstream-badge text-decoration-none"
+                                            @click.stop
+                                        >
+                                            {{ $t("xnet_no_upstream_hint") }}
+                                        </router-link>
+                                    </div>
                                     <div v-if="mon.subLabel" class="device-sub small text-muted text-truncate">
                                         {{ mon.subLabel }}
                                     </div>
@@ -274,12 +254,20 @@ export default {
                     const status = liveBeat ? Number(liveBeat.status) : null;
                     const rawUptime = rootUptime[`${id}_24`] ?? this.publicUptimeList[`${id}_24`];
                     const uptime24 = rawUptime != null ? (Number(rawUptime) * 100).toFixed(1) : null;
+                    const isRoot = Boolean(liveMon.isMikrotikRoot || liveMon.device_role === "mikrotik_root" || liveMon.role === "mikrotik_root");
+                    const hasUpstream = Boolean(
+                        liveMon.upstream_data_id ||
+                        liveMon.upstream_power_id ||
+                        liveMon.upstream?.dataId ||
+                        liveMon.upstream?.powerId
+                    );
                     return {
                         id,
                         name: liveMon.name || item.name || `#${id}`,
                         subLabel: liveMon.hostname && liveMon.hostname !== liveMon.name ? liveMon.hostname : "",
                         status,
                         uptime24,
+                        missingUpstream: !isRoot && !hasUpstream,
                     };
                 });
 
@@ -734,6 +722,20 @@ export default {
 .device-name {
     font-weight: 600;
     font-size: 0.93rem;
+}
+
+.no-upstream-badge {
+    font-size: 0.72rem;
+    font-weight: 600;
+    background: rgba(245, 158, 11, 0.16);
+    color: #996404;
+    border: 1px solid rgba(245, 158, 11, 0.42);
+
+    .dark & {
+        background: rgba(245, 158, 11, 0.18);
+        color: #fbbf24;
+        border-color: rgba(245, 158, 11, 0.45);
+    }
 }
 
 .uptime-badge {

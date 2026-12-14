@@ -1849,5 +1849,6 @@
     "employeeExtraPermissions": "Ruhusa za Ziada",
     "employeePermPushUrl": "URL ya Kusukuma na Kuweka Upya Tokeni",
     "employeePermOfflineDefaults": "Mipangilio Chaguo-msingi ya Kukatika",
-    "employeePermNone": "Hakuna"
+    "employeePermNone": "Hakuna",
+    "xnet_no_upstream_hint": "Hakuna kifaa cha juu, weka"
 }

@@ -1849,5 +1849,6 @@
     "employeeExtraPermissions": "扩展权限",
     "employeePermPushUrl": "推送 URL / 令牌重置",
     "employeePermOfflineDefaults": "全局下线默认配置",
-    "employeePermNone": "无"
+    "employeePermNone": "无",
+    "xnet_no_upstream_hint": "无上级，请设置"
 }

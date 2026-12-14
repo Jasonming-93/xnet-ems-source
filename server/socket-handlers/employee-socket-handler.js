@@ -4,9 +4,12 @@
  * X-NET EMS — Employee Accounts & Audit Log Socket Handler (Admin-only)
  */
 
+const { R } = require("redbean-node");
 const { log } = require("../../src/util");
 const EmployeeAuthService = require("../services/EmployeeAuthService");
 const EmployeeAuditService = require("../services/EmployeeAuditService");
+
+const ALLOWED_LANGUAGES = new Set(["en", "zh-CN", "sw-KE"]);
 
 function employeeSocketHandler(socket, server, io, { checkLogin }) {
     socket.on("listEmployees", async (callback) => {
@@ -83,6 +86,27 @@ function employeeSocketHandler(socket, server, io, { checkLogin }) {
             respond({ ok: true, data: logs });
         } catch (e) {
             log.warn("employee", `listEmployeeAuditLogs error: ${e.message}`);
+            respond({ ok: false, msg: e.message });
+        }
+    });
+
+    // Any logged-in user (admin / operator / viewer) can set their OWN account language
+    socket.on("setMyLanguage", async (lang, callback) => {
+        const respond = typeof callback === "function" ? callback : () => {};
+        try {
+            checkLogin(socket);
+            const cleanLang = String(lang || "").trim();
+            if (!ALLOWED_LANGUAGES.has(cleanLang)) {
+                throw new Error("Unsupported language.");
+            }
+            const selfId = Number(socket.actorUserId || socket.userID);
+            if (!selfId) {
+                throw new Error("User account not identified.");
+            }
+            await R.exec("UPDATE `user` SET preferred_language = ? WHERE id = ?", [cleanLang, selfId]);
+            respond({ ok: true, language: cleanLang });
+        } catch (e) {
+            log.warn("employee", `setMyLanguage error: ${e.message}`);
             respond({ ok: false, msg: e.message });
         }
     });

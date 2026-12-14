@@ -322,6 +322,28 @@ function drawDeviceMarker(ctx, x, y, m, zoom) {
             break;
     }
 
+    // 3b. 无上级设备告警小角标（非 MikroTik 根节点且未设任何数据/供电上级）
+    const isRootNode = Boolean(m.isMikrotikRoot || role === 'mikrotik_root');
+    const hasUpstream = Boolean(m.upstream?.dataId || m.upstream?.powerId || m.upstream_data_id || m.upstream_power_id);
+    if (!isRootNode && !hasUpstream) {
+        const bx = x + 9;
+        const by = cy - 9;
+        ctx.save();
+        ctx.beginPath();
+        ctx.arc(bx, by, 5.5, 0, Math.PI * 2);
+        ctx.fillStyle = '#f59e0b';
+        ctx.fill();
+        ctx.lineWidth = 1.2;
+        ctx.strokeStyle = '#ffffff';
+        ctx.stroke();
+        ctx.fillStyle = '#111827';
+        ctx.font = 'bold 8px sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText('!', bx, by + 0.5);
+        ctx.restore();
+    }
+
     // 4. 绘制标签 (Hide at zoom < 14)
     if (zoom >= 14 && m.name) {
         let labelX = x;

@@ -14,6 +14,19 @@
             </div>
         </div>
 
+        <!-- Missing Upstream Warning -->
+        <div v-if="isMissingUpstream" class="popup-missing-upstream">
+            <span>⚠️ {{ $t("xnet_no_upstream_hint") }}</span>
+            <a
+                v-if="$root?.canWrite !== false && monitor.id"
+                :href="editUrl"
+                class="popup-missing-upstream-link"
+                @click.prevent="goEdit"
+            >
+                {{ $t("Edit") }} →
+            </a>
+        </div>
+
         <!-- Body -->
         <div class="popup-body">
             <table class="info-table">
@@ -287,6 +300,18 @@ export default {
         hasPowerLink() {
             return hasConfiguredLink(this.monitor?.links?.power);
         },
+        isMissingUpstream() {
+            if (!this.monitor) return false;
+            if (this.monitor.isMikrotikRoot || this.monitor.role === "mikrotik_root" || this.monitor.device_role === "mikrotik_root") {
+                return false;
+            }
+            const hasData = Boolean(this.monitor.upstream?.dataId || this.monitor.upstream_data_id);
+            const hasPower = Boolean(this.monitor.upstream?.powerId || this.monitor.upstream_power_id);
+            return !hasData && !hasPower;
+        },
+        editUrl() {
+            return `/edit/${this.monitor?.id}`;
+        },
         dataCableDisplay() {
             const key = (this.monitor.links || {}).data;
             if (!key) return this.$t("none");
@@ -332,6 +357,14 @@ export default {
                     if (this.onSaved) this.onSaved(id, lat, lng);
                 },
             };
+        },
+
+        goEdit() {
+            if (this.$router && this.monitor?.id) {
+                this.$router.push(`/edit/${this.monitor.id}`);
+            } else if (this.monitor?.id) {
+                window.location.href = `/edit/${this.monitor.id}`;
+            }
         },
 
         /** 点击定位图标：① 蓝点 → ② GPS → ③ IP 三级兜底 */
@@ -510,6 +543,30 @@ export default {
 }
 
 /* ─── Body ─── */
+.popup-missing-upstream {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 6px 12px;
+    font-size: 12px;
+    font-weight: 600;
+    background: rgba(245, 158, 11, 0.16);
+    color: #b45309;
+    border-bottom: 1px solid rgba(245, 158, 11, 0.35);
+
+    .dark & {
+        background: rgba(245, 158, 11, 0.18);
+        color: #fbbf24;
+    }
+}
+
+.popup-missing-upstream-link {
+    color: inherit;
+    text-decoration: underline;
+    white-space: nowrap;
+}
+
 .popup-body {
     padding: 8px 14px 10px;
     box-sizing: border-box;
@@ -784,7 +841,31 @@ export default {
         font-size: 12px;
     }
 
-    .popup-body {
+    .popup-missing-upstream {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 6px 12px;
+    font-size: 12px;
+    font-weight: 600;
+    background: rgba(245, 158, 11, 0.16);
+    color: #b45309;
+    border-bottom: 1px solid rgba(245, 158, 11, 0.35);
+
+    .dark & {
+        background: rgba(245, 158, 11, 0.18);
+        color: #fbbf24;
+    }
+}
+
+.popup-missing-upstream-link {
+    color: inherit;
+    text-decoration: underline;
+    white-space: nowrap;
+}
+
+.popup-body {
         padding: 8px 14px;
     }
 

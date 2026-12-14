@@ -47,37 +47,6 @@
             </div>
         </div>
 
-        <!-- ── Whole-Region Silent Reporting Alert ──────────────────────────── -->
-        <div
-            v-if="staleRegions.length > 0"
-            class="alert alert-danger inv-stale-banner mb-3"
-            role="alert"
-        >
-            <div class="d-flex align-items-start gap-2">
-                <font-awesome-icon icon="exclamation-triangle" class="mt-1 flex-shrink-0" />
-                <div class="flex-fill">
-                    <div class="fw-bold">
-                        {{ $t('xnet_stale_region_title') }} ({{ staleRegions.length }})
-                    </div>
-                    <div class="small mb-2">
-                        {{ $t('xnet_stale_region_desc', { minutes: 11 }) }}
-                    </div>
-                    <div class="d-flex flex-wrap gap-2">
-                        <button
-                            v-for="item in staleRegions"
-                            :key="item.region"
-                            type="button"
-                            class="btn btn-danger btn-sm xnet-stale-region-btn"
-                            @click="selectRegionByName(item.region)"
-                        >
-                            <font-awesome-icon icon="clock" class="me-1" />
-                            {{ $t('xnet_stale_region_item', { region: item.region, minutes: item.staleMinutes, count: item.deviceCount }) }}
-                        </button>
-                    </div>
-                </div>
-            </div>
-        </div>
-
         <div class="shadow-box big-padding mb-3">
             <!-- ── Quick Register Panel ─────────────────────────────────────────── -->
         <div v-if="showQuickAdd" class="register-panel mb-3">

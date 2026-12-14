@@ -39,6 +39,13 @@
                                 <div class="d-flex align-items-center gap-1" style="min-width: 0">
                                     <span class="text-truncate">{{ monitor.name }}</span>
                                     <span
+                                        v-if="isMissingUpstream"
+                                        class="xnet-no-upstream-pill flex-shrink-0"
+                                        :title="$t('xnet_no_upstream_hint')"
+                                    >
+                                        {{ $t("xnet_no_upstream_hint") }}
+                                    </span>
+                                    <span
                                         v-if="lastReportMeta"
                                         class="xnet-last-report-pill flex-shrink-0"
                                         :class="lastReportMeta.isAlert ? 'is-alert' : 'is-fresh'"
@@ -172,6 +179,15 @@ export default {
         },
         hasChildren() {
             return this.sortedChildMonitorList.length > 0;
+        },
+
+        isMissingUpstream() {
+            if (!this.monitor) return false;
+            if (this.monitor.type === "group") return false;
+            if (this.monitor.isMikrotikRoot || this.monitor.device_role === "mikrotik_root" || this.monitor.role === "mikrotik_root") {
+                return false;
+            }
+            return !this.monitor.upstream_data_id && !this.monitor.upstream_power_id;
         },
         depthMargin() {
             return {
@@ -430,6 +446,24 @@ export default {
 .bottom-style {
     margin-left: -10px;
     margin-top: 5px;
+}
+
+.xnet-no-upstream-pill {
+    font-size: 10px;
+    line-height: 1.2;
+    padding: 1px 6px;
+    border-radius: 999px;
+    font-weight: 600;
+    background: rgba(245, 158, 11, 0.16);
+    color: #996404;
+    border: 1px solid rgba(245, 158, 11, 0.42);
+    white-space: nowrap;
+
+    .dark & {
+        background: rgba(245, 158, 11, 0.18);
+        color: #fbbf24;
+        border-color: rgba(245, 158, 11, 0.45);
+    }
 }
 
 .xnet-last-report-pill {

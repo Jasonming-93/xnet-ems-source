@@ -1032,6 +1032,7 @@ async function afterLogin(socket, user) {
         role: actorRole,
         allowedRegions,
         permissions: actorPermissions,
+        preferredLanguage: user.preferred_language || null,
     });
 
     let monitorList = await server.sendMonitorList(socket);

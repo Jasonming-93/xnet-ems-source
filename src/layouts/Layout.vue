@@ -48,6 +48,17 @@
                         </span>
                     </router-link>
                 </li>
+                <li v-if="$root.loggedIn && staleRegions.length > 0" class="nav-item me-2 position-relative">
+                    <button
+                        type="button"
+                        class="nav-link stale-bell-btn position-relative"
+                        :title="$t('xnet_stale_region_title')"
+                        @click.stop="toggleStaleDetail"
+                    >
+                        <font-awesome-icon icon="exclamation-triangle" class="text-danger" />
+                        <span class="stale-red-dot">{{ staleRegions.length }}</span>
+                    </button>
+                </li>
                 <li v-if="$root.loggedIn" class="nav-item">
                     <div class="dropdown dropdown-profile-pic">
                         <div class="nav-link" data-bs-toggle="dropdown">
@@ -110,12 +121,57 @@
         </header>
 
         <!-- Mobile header -->
-        <header v-else class="d-flex flex-wrap justify-content-center pt-2 pb-2 mb-3">
+        <header v-else class="d-flex flex-wrap align-items-center justify-content-center pt-2 pb-2 mb-3 position-relative">
             <router-link to="/dashboard" class="d-flex align-items-center text-dark text-decoration-none">
                 <img class="bi" width="36" height="36" src="/icon.svg" alt="X NET EMS" />
                 <span class="fs-4 title ms-2">X NET EMS</span>
             </router-link>
+            <button
+                v-if="$root.loggedIn && staleRegions.length > 0"
+                type="button"
+                class="stale-bell-btn stale-bell-mobile position-absolute"
+                :title="$t('xnet_stale_region_title')"
+                @click.stop="toggleStaleDetail"
+            >
+                <font-awesome-icon icon="exclamation-triangle" class="text-danger" />
+                <span class="stale-red-dot">{{ staleRegions.length }}</span>
+            </button>
         </header>
+
+        <!-- One-time Dismissible Stale Region Alert Popup (auto-disappears on recovery) -->
+        <div
+            v-if="$root.loggedIn && staleRegions.length > 0 && (showStalePopup || showStaleDetail)"
+            class="stale-popover-card shadow"
+            role="alert"
+        >
+            <div class="d-flex align-items-center justify-content-between gap-2 mb-1">
+                <div class="fw-bold small text-danger d-flex align-items-center gap-1">
+                    <font-awesome-icon icon="exclamation-triangle" />
+                    <span>{{ $t("xnet_stale_region_title") }} ({{ staleRegions.length }})</span>
+                </div>
+                <button
+                    type="button"
+                    class="btn-close btn-close-sm"
+                    :aria-label="$t('Close')"
+                    @click="dismissStaleAlert"
+                ></button>
+            </div>
+            <div class="small text-muted mb-2">
+                {{ $t("xnet_stale_region_desc", { minutes: staleThresholdMinutes }) }}
+            </div>
+            <div class="d-flex flex-wrap gap-1">
+                <router-link
+                    v-for="item in staleRegions"
+                    :key="item.region"
+                    :to="{ path: '/inventory', query: { region: item.region } }"
+                    class="badge bg-danger text-white text-decoration-none stale-item-pill"
+                    @click="dismissStaleAlert"
+                >
+                    <font-awesome-icon icon="clock" class="me-1" />
+                    {{ $t("xnet_stale_region_item", { region: item.region, minutes: item.staleMinutes, count: item.deviceCount }) }}
+                </router-link>
+            </div>
+        </div>
 
         <main>
             <router-view v-if="$root.loggedIn" />
@@ -187,6 +243,9 @@ export default {
             toastContainer: null,
             numActiveToasts: 0,
             toastContainerObserver: null,
+            showStalePopup: false,
+            showStaleDetail: false,
+            dismissedStaleSig: (typeof sessionStorage !== "undefined" && sessionStorage.getItem("xnet_dismissed_stale_sig")) || "",
         };
     },
 
@@ -217,9 +276,43 @@ export default {
             }
             return this.undeployedCount > 99 ? "99+" : String(this.undeployedCount);
         },
+
+        staleRegions() {
+            return this.$root.xnetMonitoringOverview?.staleRegions || [];
+        },
+
+        staleThresholdMinutes() {
+            return Number(this.$root.xnetMonitoringOverview?.thresholdMinutes || 11);
+        },
+
+        staleOutageSig() {
+            if (!this.staleRegions.length) {
+                return "";
+            }
+            return this.staleRegions.map((r) => String(r.region || "").trim().toLowerCase()).sort().join("|");
+        },
     },
 
-    watch: {},
+    watch: {
+        staleOutageSig: {
+            immediate: true,
+            handler(sig) {
+                if (!sig) {
+                    // Auto-clear when all regions recover
+                    this.showStalePopup = false;
+                    this.showStaleDetail = false;
+                    this.dismissedStaleSig = "";
+                    try {
+                        sessionStorage.removeItem("xnet_dismissed_stale_sig");
+                    } catch { /* ignore */ }
+                    return;
+                }
+                if (sig !== this.dismissedStaleSig) {
+                    this.showStalePopup = true;
+                }
+            },
+        },
+    },
 
     mounted() {
         this.toastContainer = document.querySelector(".bottom-right.toast-container");
@@ -249,6 +342,25 @@ export default {
          */
         clearToasts() {
             toast.clear();
+        },
+
+        toggleStaleDetail() {
+            if (this.showStalePopup) {
+                this.dismissStaleAlert();
+                return;
+            }
+            this.showStaleDetail = !this.showStaleDetail;
+        },
+
+        dismissStaleAlert() {
+            this.showStalePopup = false;
+            this.showStaleDetail = false;
+            if (this.staleOutageSig) {
+                this.dismissedStaleSig = this.staleOutageSig;
+                try {
+                    sessionStorage.setItem("xnet_dismissed_stale_sig", this.staleOutageSig);
+                } catch { /* ignore */ }
+            }
         },
     },
 };
@@ -494,5 +606,74 @@ main {
         bottom: calc(74px + env(safe-area-inset-bottom));
         right: 12px;
     }
+}
+
+.stale-bell-btn {
+    border: none;
+    background: transparent;
+    padding: 6px 10px;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 38px;
+    min-height: 38px;
+    border-radius: 8px;
+
+    &:hover {
+        background: rgba(220, 53, 69, 0.12);
+    }
+}
+
+.stale-bell-mobile {
+    right: 12px;
+    top: 50%;
+    transform: translateY(-50%);
+}
+
+.stale-red-dot {
+    position: absolute;
+    top: 2px;
+    right: 2px;
+    min-width: 16px;
+    height: 16px;
+    padding: 0 4px;
+    border-radius: 999px;
+    background: #dc3545;
+    color: #fff;
+    font-size: 10px;
+    font-weight: 700;
+    line-height: 16px;
+    text-align: center;
+    box-shadow: 0 0 0 2px #fff;
+
+    .dark & {
+        box-shadow: 0 0 0 2px $dark-bg2;
+    }
+}
+
+.stale-popover-card {
+    position: fixed;
+    top: 66px;
+    right: 16px;
+    width: min(360px, calc(100vw - 24px));
+    padding: 12px 14px;
+    border-radius: 10px;
+    background: #fff;
+    border: 1px solid rgba(220, 53, 69, 0.4);
+    z-index: 1055;
+
+    .dark & {
+        background: $dark-header-bg;
+        border-color: rgba(220, 53, 69, 0.55);
+        color: $dark-font-color;
+    }
+}
+
+.stale-item-pill {
+    padding: 5px 9px;
+    font-size: 11.5px;
+    font-weight: 600;
+    border-radius: 999px;
 }
 </style>

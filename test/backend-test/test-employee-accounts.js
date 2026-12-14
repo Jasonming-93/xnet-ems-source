@@ -770,4 +770,61 @@ describe("Employee Accounts, Regional RBAC & Operation Audit Log", () => {
         });
         assert.strictEqual(vwWriteDenied.ok, false);
     });
+
+    it("8. Per-account language preference: employees can set own language without affecting other accounts", async () => {
+        const adminSock = createMockSocket({
+            userID: adminUser.id,
+            actorUserId: adminUser.id,
+            actorUsername: adminUser.username,
+            actorRole: "admin",
+            allowedRegions: null,
+        });
+        bindHandlers(adminSock);
+
+        const vw2Res = await adminSock.call("createEmployee", {
+            username: "viewer_lang_test",
+            password: "VwPassword123",
+            role: "viewer",
+            allowedRegions: ["Brookside"],
+        });
+        assert.strictEqual(vw2Res.ok, true);
+        const viewer2Id = vw2Res.data.id;
+
+        const opSock = createMockSocket({
+            userID: adminUser.id,
+            actorUserId: operatorUser.id,
+            actorUsername: operatorUser.username,
+            actorRole: "operator",
+            allowedRegions: ["Brookside"],
+        });
+        bindHandlers(opSock);
+
+        const vwSock = createMockSocket({
+            userID: adminUser.id,
+            actorUserId: viewer2Id,
+            actorUsername: "viewer_lang_test",
+            actorRole: "viewer",
+            allowedRegions: ["Brookside"],
+        });
+        bindHandlers(vwSock);
+
+        // Operator sets sw-KE, Viewer sets zh-CN; unsupported lang rejected
+        const opSet = await opSock.call("setMyLanguage", "sw-KE");
+        assert.strictEqual(opSet.ok, true);
+        assert.strictEqual(opSet.language, "sw-KE");
+
+        const vwSet = await vwSock.call("setMyLanguage", "zh-CN");
+        assert.strictEqual(vwSet.ok, true);
+
+        const invalidSet = await opSock.call("setMyLanguage", "fr-FR");
+        assert.strictEqual(invalidSet.ok, false);
+
+        // Verify isolation in DB: admin untouched, operator=sw-KE, viewer2=zh-CN
+        const adminLang = await R.getCell("SELECT preferred_language FROM `user` WHERE id = ?", [adminUser.id]);
+        const opLang = await R.getCell("SELECT preferred_language FROM `user` WHERE id = ?", [operatorUser.id]);
+        const vwLang = await R.getCell("SELECT preferred_language FROM `user` WHERE id = ?", [viewer2Id]);
+        assert.strictEqual(adminLang, null);
+        assert.strictEqual(opLang, "sw-KE");
+        assert.strictEqual(vwLang, "zh-CN");
+    });
 });

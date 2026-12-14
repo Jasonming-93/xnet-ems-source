@@ -61,6 +61,7 @@ export default {
                 role: "admin",
                 allowedRegions: null,
                 permissions: [],
+                preferredLanguage: null,
             },
             remember: localStorage.remember !== "0",
             allowLoginDialog: false, // Allowed to show login dialog, but "loggedIn" have to be true too. This exists because prevent the login dialog show 0.1s in first before the socket server auth-ed.
@@ -238,13 +239,18 @@ export default {
 
             socket.on("employeeProfile", (profile) => {
                 if (profile && typeof profile === "object") {
+                    const prefLang = profile.preferredLanguage || null;
                     this.employeeProfile = {
                         id: profile.id ?? null,
                         username: profile.username ?? null,
                         role: profile.role || "admin",
                         allowedRegions: Array.isArray(profile.allowedRegions) ? profile.allowedRegions : null,
                         permissions: Array.isArray(profile.permissions) ? profile.permissions : [],
+                        preferredLanguage: prefLang,
                     };
+                    if (prefLang && ["en", "zh-CN", "sw-KE"].includes(prefLang) && this.language !== prefLang) {
+                        this.language = prefLang;
+                    }
                 }
             });
 
@@ -1348,6 +1354,7 @@ export default {
                     role: "admin",
                     allowedRegions: null,
                     permissions: [],
+                    preferredLanguage: null,
                 };
             }
         },
