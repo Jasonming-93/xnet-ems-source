@@ -38,6 +38,9 @@
                 <button v-if="$root.isAdmin" type="button" class="btn btn-outline-primary btn-sm" @click="showCsvImport = true">
                     <font-awesome-icon icon="upload" /> {{ $t('inv_csv_import_btn') }}
                 </button>
+                <button v-if="$root.canWrite" id="btn-kml-import" type="button" class="btn btn-outline-primary btn-sm" @click="showKmlImport = true">
+                    <font-awesome-icon icon="globe" /> {{ $t('kml_import_btn') }}
+                </button>
                 <button
                     v-if="$root.isAdmin"
                     id="btn-generate-test-data"
@@ -663,6 +666,14 @@ v-model="editModal.data.friendly_name"
         @imported="loadAssets"
     />
 
+    <!-- ── Google Earth KML/KMZ Import Modal ──────────────────────────────── -->
+    <InventoryKmlImportModal
+        v-if="showKmlImport"
+        :region-options="regionFilterOptions"
+        @close="showKmlImport = false"
+        @imported="loadAssets"
+    />
+
     <!-- ── ONU Auto-Discovery Pending Review Modal ────────────────────────── -->
     <InventoryDiscoveryModal
         v-if="showDiscoveryModal"
@@ -683,6 +694,7 @@ v-model="editModal.data.friendly_name"
 import Tag from "../components/Tag.vue";
 import GeoLocationForm from "../components/GeoLocationForm.vue";
 import InventoryCsvImportModal from "../components/InventoryCsvImportModal.vue";
+import InventoryKmlImportModal from "../components/InventoryKmlImportModal.vue";
 import InventoryDiscoveryModal from "../components/InventoryDiscoveryModal.vue";
 import RegionalMikrotikModal from "../components/RegionalMikrotikModal.vue";
 import {
@@ -695,7 +707,7 @@ import {
 
 export default {
     name: "InventoryCenter",
-    components: { Tag, GeoLocationForm, InventoryCsvImportModal, InventoryDiscoveryModal, RegionalMikrotikModal },
+    components: { Tag, GeoLocationForm, InventoryCsvImportModal, InventoryKmlImportModal, InventoryDiscoveryModal, RegionalMikrotikModal },
 
     data() {
         return {
@@ -711,6 +723,7 @@ export default {
             // Quick Register
             showQuickAdd: false,
             showCsvImport: false,
+            showKmlImport: false,
             showDiscoveryModal: false,
             showMikrotikModal: false,
             discoverySummary: {

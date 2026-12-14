@@ -13,6 +13,7 @@ import Setup from "./pages/Setup.vue";
 import StatusPage from "./pages/StatusPage.vue";
 import Entry from "./pages/Entry.vue";
 const InventoryCenter = () => import("./pages/InventoryCenter.vue");
+const Help = () => import("./pages/Help.vue");
 import ManageStatusPage from "./pages/ManageStatusPage.vue";
 import AddStatusPage from "./pages/AddStatusPage.vue";
 import NotFound from "./pages/NotFound.vue";
@@ -156,20 +157,24 @@ const routes = [
                         redirect: "/manage-status-page",
                     },
                     {
+                        path: "/help",
+                        component: Help,
+                    },
+                    {
                         path: "/maintenance",
-                        component: ManageMaintenance,
+                        redirect: "/dashboard",
                     },
                     {
                         path: "/add-maintenance",
-                        component: EditMaintenance,
+                        redirect: "/dashboard",
                     },
                     {
                         path: "/maintenance/edit/:id",
-                        component: EditMaintenance,
+                        redirect: "/dashboard",
                     },
                     {
                         path: "/maintenance/clone/:id",
-                        component: EditMaintenance,
+                        redirect: "/dashboard",
                     },
                 ],
             },

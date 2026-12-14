@@ -1830,5 +1830,17 @@
     "Total": "总计",
     "Wireless": "无线设备",
     "wireless_link": "无线链路",
-    "monitor_type_xnet_report": "X-NET 上报 (Hotspot ONU)"
+    "monitor_type_xnet_report": "X-NET 上报 (Hotspot ONU)",
+    "kml_import_btn": "KML/KMZ 导入",
+    "kml_import_title": "Google Earth KML / KMZ 批量导入",
+    "kml_import_desc": "选择目标区域并上传 Google Earth 导出的 .kml 或 .kmz 文件。同区域已存在设备（按 MAC / IP / 名称匹配）将自动更新坐标并同步监控，未匹配点位将批量新建 ONU 台账。",
+    "kml_file_label": "KML / KMZ 文件",
+    "kml_preview_btn": "预校验预览 (Dry-Run)",
+    "kml_confirm_btn": "确认批量导入",
+    "kml_stat_create": "新建资产",
+    "kml_stat_update": "更新坐标",
+    "kml_stat_error": "异常",
+    "kml_import_done": "KML/KMZ 导入完成：新建 {created} 台，更新坐标 {updated} 台。",
+    "help_page_title": "X-NET EMS 使用教程与帮助",
+    "help_page_subtitle": "面向管理员、区域运维人员与只读观察员的快速操作指南。"
 }

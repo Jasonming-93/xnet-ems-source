@@ -1830,5 +1830,17 @@
     "Wireless": "Isiyo na Waya",
     "inv_notes": "Maelezo",
     "wireless_link": "Kiungo kisicho na Waya",
-    "monitor_type_xnet_report": "Ripoti ya X-NET (Hotspot ONU)"
+    "monitor_type_xnet_report": "Ripoti ya X-NET (Hotspot ONU)",
+    "kml_import_btn": "Leta KML/KMZ",
+    "kml_import_title": "Kuleta KML / KMZ ya Google Earth",
+    "kml_import_desc": "Chagua eneo lengwa na upakie faili ya .kml au .kmz kutoka Google Earth. Vifaa vilivyopo (kwa MAC, IP au Jina) vitasasishwa kuratibu; vingine vitaundwa upya.",
+    "kml_file_label": "Faili ya KML / KMZ",
+    "kml_preview_btn": "Hakiki (Dry-Run)",
+    "kml_confirm_btn": "Thibitisha Kuleta",
+    "kml_stat_create": "Unda Mpya",
+    "kml_stat_update": "Sasisha Kuratibu",
+    "kml_stat_error": "Hitilafu",
+    "kml_import_done": "Kuleta KML/KMZ kumekamilika: zimeundwa {created}, zimesasishwa {updated}.",
+    "help_page_title": "Mwongozo na Mafunzo ya X-NET EMS",
+    "help_page_subtitle": "Mwongozo wa haraka kwa wasimamizi, waendeshaji wa maeneo na watazamaji."
 }

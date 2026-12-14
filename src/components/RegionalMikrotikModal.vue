@@ -16,7 +16,7 @@
                 </span>
                 <div class="d-flex align-items-center gap-2">
                     <button
-                        v-if="!showForm"
+                        v-if="!showForm && $root.canWrite"
                         id="btn-add-mikrotik-root"
                         type="button"
                         class="btn btn-primary btn-sm"
@@ -65,7 +65,7 @@
                                 type="text"
                                 class="form-control form-control-sm"
                                 list="mk-region-datalist"
-                                placeholder="ATHI RIVER"
+                                placeholder="e.g. Brookside"
                                 required
                             />
                             <datalist id="mk-region-datalist">
@@ -82,7 +82,7 @@
                                 v-model="form.name"
                                 type="text"
                                 class="form-control form-control-sm"
-                                placeholder="XNET3-Mikrotik"
+                                placeholder="e.g. XNET-Mikrotik"
                                 required
                             />
                         </div>
@@ -96,7 +96,7 @@
                                 v-model="form.winbox_addr"
                                 type="text"
                                 class="form-control form-control-sm font-monospace"
-                                placeholder="mikrotik.ispledger.com:19179"
+                                placeholder="e.g. router.example.com:8291"
                             />
                         </div>
 
@@ -109,7 +109,7 @@
                                 v-model="form.webfig_url"
                                 type="text"
                                 class="form-control form-control-sm font-monospace"
-                                placeholder="http://mikrotik.ispledger.com:19180"
+                                placeholder="e.g. http://router.example.com:8080"
                             />
                         </div>
 

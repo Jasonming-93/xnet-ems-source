@@ -1830,5 +1830,17 @@
     "Wireless": "Wireless",
     "inv_notes": "Notes",
     "wireless_link": "Wireless Link",
-    "monitor_type_xnet_report": "X-NET Report (Hotspot ONU)"
+    "monitor_type_xnet_report": "X-NET Report (Hotspot ONU)",
+    "kml_import_btn": "KML/KMZ Import",
+    "kml_import_title": "Google Earth KML / KMZ Import",
+    "kml_import_desc": "Select a target region and upload a Google Earth .kml or .kmz file. Existing devices in that region (matched by MAC, IP, or Name) will update coordinates; unmatched points will create new ONU assets.",
+    "kml_file_label": "KML / KMZ File",
+    "kml_preview_btn": "Preview (Dry-Run)",
+    "kml_confirm_btn": "Confirm Import",
+    "kml_stat_create": "Create",
+    "kml_stat_update": "Update Coords",
+    "kml_stat_error": "Error",
+    "kml_import_done": "KML/KMZ import complete: created {created}, updated {updated}.",
+    "help_page_title": "X-NET EMS Guide & Tutorial",
+    "help_page_subtitle": "Quick operational handbook for administrators, regional operators, and viewers."
 }

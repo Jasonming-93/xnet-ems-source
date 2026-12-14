@@ -12,6 +12,7 @@ const StatusPage = require("../model/status_page");
 const { sendHeartbeatList } = require("../client");
 const EmployeeAuthService = require("../services/EmployeeAuthService");
 const EmployeeAuditService = require("../services/EmployeeAuditService");
+const KmlImportService = require("../services/KmlImportService");
 
 /**
  * Inventory Socket Handler (Phase 2)
@@ -494,6 +495,53 @@ function inventorySocketHandler(socket, server, io, { checkLogin, startMonitor }
             if (!dryRun) {
                 emitMonitoringOverview();
             }
+        } catch (e) {
+            log.error("inventory", e);
+            respond({ ok: false, msg: e.message });
+        }
+    });
+
+    // ── GOOGLE EARTH KML / KMZ IMPORT (Dry-Run & Execute, region-scoped) ────
+    socket.on("importInventoryKml", async (payload, callback) => {
+        const respond = typeof callback === "function" ? callback : () => {};
+        try {
+            checkLogin(socket);
+            EmployeeAuthService.assertCanWrite(socket);
+            const region = String(payload?.region || "").trim();
+            if (!region) {
+                return respond({ ok: false, msg: "Target region is required." });
+            }
+            EmployeeAuthService.assertRegionAllowed(socket, region);
+            const dryRun = payload?.dryRun !== undefined ? Boolean(payload.dryRun) : true;
+
+            const result = await KmlImportService.importKml({
+                region,
+                kmlText: payload?.kmlText,
+                kmzBase64: payload?.kmzBase64,
+                dryRun,
+                userId: socket.userID,
+                operator: socket.actorUsername || String(socket.userID),
+                ip: socket.handshake?.address || null,
+            });
+
+            if (!dryRun) {
+                for (const mId of (result.updatedMonitorIds || [])) {
+                    try {
+                        await server.sendUpdateMonitorIntoList(socket, mId);
+                    } catch { /* ignore */ }
+                }
+                await EmployeeAuditService.record({
+                    actor: socket,
+                    action: "inventory.kml_import",
+                    targetType: "inventory_asset",
+                    region,
+                    summary: `KML/KMZ import (${region}): created=${result.created}, updated=${result.updated}, errors=${result.errors}`,
+                    after: { region, created: result.created, updated: result.updated, errors: result.errors },
+                });
+                emitMonitoringOverview();
+            }
+
+            respond({ ok: true, data: result });
         } catch (e) {
             log.error("inventory", e);
             respond({ ok: false, msg: e.message });

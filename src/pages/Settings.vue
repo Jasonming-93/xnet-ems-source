@@ -5,9 +5,9 @@
                 <font-awesome-icon icon="stream" fixed-width />
                 <span>{{ $t("Status Pages") }}</span>
             </router-link>
-            <router-link to="/maintenance" class="nav-link mobile-quick-link">
-                <font-awesome-icon icon="wrench" fixed-width />
-                <span>{{ $t("Maintenance") }}</span>
+            <router-link to="/help" class="nav-link mobile-quick-link">
+                <font-awesome-icon icon="info-circle" fixed-width />
+                <span>{{ $t("Help") }}</span>
             </router-link>
         </div>
 

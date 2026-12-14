@@ -77,17 +77,6 @@
                             <!-- Functions -->
                             <li>
                                 <router-link
-                                    to="/maintenance"
-                                    class="dropdown-item"
-                                    :class="{ active: $route.path.includes('manage-maintenance') }"
-                                >
-                                    <font-awesome-icon icon="wrench" />
-                                    {{ $t("Maintenance") }}
-                                </router-link>
-                            </li>
-
-                            <li>
-                                <router-link
                                     to="/settings/general"
                                     class="dropdown-item"
                                     :class="{ active: $route.path.includes('settings') }"
@@ -98,15 +87,14 @@
                             </li>
 
                             <li>
-                                <a
-                                    href="https://github.com/Jasonming-93/xnet-ems-source"
+                                <router-link
+                                    to="/help"
                                     class="dropdown-item"
-                                    target="_blank"
-                                    rel="noopener noreferrer"
+                                    :class="{ active: $route.path === '/help' }"
                                 >
                                     <font-awesome-icon icon="info-circle" />
                                     {{ $t("Help") }}
-                                </a>
+                                </router-link>
                             </li>
 
                             <li v-if="$root.loggedIn && $root.socket.token !== 'autoLogin'">
