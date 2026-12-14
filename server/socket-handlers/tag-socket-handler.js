@@ -70,8 +70,20 @@ function tagSocketHandler(socket, { checkLogin, server }) {
     socket.on("addMonitorTag", async (tagID, monitorID, value, callback) => {
         try {
             checkLogin(socket);
-            EmployeeAuthService.assertCanWrite(socket);
+            const actor = EmployeeAuthService.assertCanWrite(socket);
             await EmployeeAuthService.assertMonitorRegionAllowed(socket, monitorID);
+            if (!actor.isAdmin) {
+                const tagName = await R.getCell("SELECT name FROM tag WHERE id = ?", [tagID]);
+                if (!tagName) {
+                    throw new Error("Tag not found.");
+                }
+                const knownRegions = await EmployeeAuthService.listAvailableRegions();
+                const knownSet = new Set(knownRegions.map((r) => String(r).trim().toLowerCase()));
+                const normTag = String(tagName).trim().toLowerCase();
+                if (knownSet.has(normTag) && !EmployeeAuthService.isRegionAllowed(socket, tagName)) {
+                    throw new Error(`Permission denied: cannot attach region tag '${tagName}' outside your allowed regions.`);
+                }
+            }
             const val = (value === undefined || value === "") ? null : value;
             const exists = await R.getCell("SELECT 1 FROM monitor_tag WHERE tag_id = ? AND monitor_id = ?", [tagID, monitorID]);
             if (!exists) {

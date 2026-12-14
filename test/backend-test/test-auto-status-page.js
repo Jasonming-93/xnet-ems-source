@@ -64,6 +64,8 @@ function createMockInventorySocket(userId) {
     const emittedStatusPages = [];
     const socket = {
         userID: userId,
+        actorUserId: userId,
+        actorRole: "admin",
         handshake: { address: "127.0.0.1" },
         on(event, fn) {
             handlers[event] = fn;

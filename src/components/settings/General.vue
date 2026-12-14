@@ -271,7 +271,7 @@ export default {
             const raw = this.settings.xnetStaleRegionOverrides;
             const obj = (raw && typeof raw === "object" && !Array.isArray(raw))
                 ? raw
-                : { Brookside: 90 };
+                : { Brookside: 90, KAWANGWARE: 90 };
             this.regionOverrideRows = Object.entries(obj).map(([region, seconds]) => ({
                 region,
                 seconds: Number(seconds) || 90,

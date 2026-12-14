@@ -311,6 +311,11 @@ function monitorSocketHandler(socket, server, io, {
                 }
             }
 
+            if (bean.type === "group" || monitor.type === "group") {
+                if (oldName !== monitor.name || bean.type !== monitor.type) {
+                    EmployeeAuthService.assertAdmin(socket);
+                }
+            }
             if (bean.type === "group" && monitor.type !== bean.type) {
                 removeGroupChildren = true;
             }

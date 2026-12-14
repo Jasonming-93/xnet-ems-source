@@ -16,6 +16,8 @@ function createMockSocket(userID) {
     const handlers = {};
     return {
         userID,
+        actorUserId: userID,
+        actorRole: "admin",
         on(event, fn) {
             handlers[event] = fn;
         },

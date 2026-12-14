@@ -285,6 +285,8 @@ describe("ONU Auto-Discovery, Auto-Ledger (In-Stock), Conflict Review & Manual D
         assert.strictEqual(unauth.ok, false);
 
         mockSocket.userID = 1;
+        mockSocket.actorUserId = 1;
+        mockSocket.actorRole = "admin";
         const listRes = await new Promise((resolve) => handlers.get("listDiscoveredAssets")({}, resolve));
         assert.strictEqual(listRes.ok, true);
         assert.strictEqual(listRes.summary.ignored, 1);

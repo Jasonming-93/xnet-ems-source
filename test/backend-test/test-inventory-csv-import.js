@@ -131,6 +131,7 @@ describe("Inventory CSV Bulk Import (Manual §5.1)", () => {
         const handlers = new Map();
         const mockSocket = {
             userID: null,
+            actorRole: "admin",
             handshake: { address: "127.0.0.1" },
             on(event, fn) {
                 handlers.set(event, fn);

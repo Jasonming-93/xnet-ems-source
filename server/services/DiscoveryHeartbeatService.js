@@ -51,10 +51,12 @@ const SETTING_KEY_REGION_OVERRIDES = "xnetStaleRegionOverrides";
 const MIN_STALE_THRESHOLD_SECONDS = 30;
 const MAX_STALE_THRESHOLD_SECONDS = 86400;
 const DEFAULT_REGION_STALE_OVERRIDES = Object.freeze({
-    Brookside: 90, // Brookside MikroTik reports every 30s -> 90s default threshold
+    Brookside: 90,   // Brookside MikroTik reports every 30s -> 90s default threshold
+    KAWANGWARE: 90,  // KAWANGWARE MikroTik reports every 30s -> 90s default threshold
 });
 const REGION_STALE_THRESHOLDS_SECONDS = Object.freeze({
     brookside: 90,
+    kawangware: 90,
 });
 const WATCHDOG_INTERVAL_MS = 15 * 1000; // Sweep every 15s (<= 30s) so 90s stale regions trigger promptly
 const PPPOE_DEVICE_TYPE = "pppoe_customer";

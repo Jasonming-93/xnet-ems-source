@@ -132,6 +132,8 @@ describe("Monitoring UX & Overview Service", () => {
         const handlers = {};
         const mockSocket = {
             userID: 1,
+            actorUserId: 1,
+            actorRole: "admin",
             on(evt, fn) {
                 handlers[evt] = fn;
             },

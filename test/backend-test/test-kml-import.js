@@ -205,4 +205,26 @@ describe("Google Earth KML / KMZ Bulk Import & Coordinate Sync", () => {
         assert.strictEqual(okRes.ok, true);
         assert.strictEqual(okRes.data.updated, 2); // Both existing now
     });
+
+    it("4. P1-6: KML import matches existing assets whose device_type IS NULL instead of duplicating", async () => {
+        await R.exec(
+            `INSERT INTO inventory_assets (asset_code, mac_address, device_type, warehouse_location, lifecycle_state, custom_json)
+             VALUES ('CSV-NULL-TYPE', 'AA:BB:CC:99:88:77', NULL, 'Brookside', 'inventory', '{}')`
+        );
+        const nullTypeKml = `<?xml version="1.0" encoding="UTF-8"?>
+<kml xmlns="http://www.opengis.net/kml/2.2"><Document>
+  <Placemark><name>CSV-NULL-TYPE</name><description>MAC: AA:BB:CC:99:88:77</description><Point><coordinates>36.811111,-1.267777,0</coordinates></Point></Placemark>
+</Document></kml>`;
+        const res = await KmlImportService.importKml({
+            region: "Brookside",
+            kmlText: nullTypeKml,
+            dryRun: false,
+            userId: adminId,
+        });
+        assert.strictEqual(res.updated, 1);
+        assert.strictEqual(res.created, 0);
+        const row = await R.getRow("SELECT * FROM inventory_assets WHERE mac_address = 'AA:BB:CC:99:88:77'");
+        assert.strictEqual(Number(row.latitude), -1.267777);
+        assert.strictEqual(Number(row.longitude), 36.811111);
+    });
 });

@@ -254,8 +254,8 @@ class KmlImportService {
             throw new Error("No valid Point placemarks found in KML/KMZ file.");
         }
 
-        // Load existing non-PPPoE inventory assets in this region for matching
-        const allAssets = await R.getAll("SELECT * FROM inventory_assets WHERE device_type != 'pppoe_customer'");
+        // Load existing non-PPPoE inventory assets in this region for matching (include NULL device_type)
+        const allAssets = await R.getAll("SELECT * FROM inventory_assets WHERE (device_type IS NULL OR device_type != 'pppoe_customer')");
         const regionLower = cleanRegion.toLowerCase();
         const regionAssets = allAssets.filter((a) => {
             const wl = String(a.warehouse_location || "").trim().toLowerCase();

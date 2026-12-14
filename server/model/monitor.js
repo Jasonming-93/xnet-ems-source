@@ -819,6 +819,17 @@ class Monitor extends BeanModel {
                     bean.msg = "";
                     bean.status = UP;
                 } else if (this.type === "push") {
+                    // X-NET: Discovery-driven ONU push monitors are governed exclusively by
+                    // DiscoveryHeartbeatService.sweepStaleMonitors() to prevent dual competing DOWN beats.
+                    const isDiscoveryManagedOnu = await R.getCell(
+                        "SELECT 1 FROM inventory_assets WHERE current_monitor_id = ? AND lifecycle_state = 'deployed' LIMIT 1",
+                        [this.id]
+                    ).catch(() => null);
+                    if (isDiscoveryManagedOnu) {
+                        this.heartbeatInterval = setTimeout(safeBeat, Math.max(30, beatInterval) * 1000);
+                        return;
+                    }
+
                     // Type: Push
                     log.debug(
                         "monitor",
@@ -1283,9 +1294,9 @@ class Monitor extends BeanModel {
             }
         };
 
-        // Delay Push Type
+        // Delay Push Type (store handle on this.heartbeatInterval so stop() cancels it cleanly)
         if (this.type === "push") {
-            setTimeout(() => {
+            this.heartbeatInterval = setTimeout(() => {
                 safeBeat();
             }, this.interval * 1000);
         } else {

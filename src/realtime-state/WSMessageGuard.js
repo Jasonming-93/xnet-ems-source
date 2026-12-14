@@ -27,11 +27,12 @@ function createWSMessageGuard() {
 
     return {
         /**
-         * 在 socket 重连时调用，递增世代
+         * 在 socket 重连时调用，递增世代并重置 seq 基准（防止服务端重启后 seq 从 1 开始导致死锁）
          */
         onReconnect() {
             _reconnectGen++;
-            // 不重置 _lastSeq，因为服务端 seq 是单调递增的（除非服务端重启）
+            _lastSeq = 0;
+            _lastTs = 0;
         },
 
         /**
@@ -65,10 +66,10 @@ function createWSMessageGuard() {
                     return false;
                 }
 
-                // 2. 检查严重倒退（乱序或服务端重启）
+                // 2. 检查倒退（服务端重启 seq 重置 vs 真正乱序）
                 if (seq < _lastSeq) {
-                    // 如果时间戳比当前时间新很多，说明可能是服务端重启重置了 Seq
-                    if (ts > _lastTs && (_lastSeq - seq) > 1000) {
+                    // 若服务端时间戳严格递增（或差值很大），说明服务端重启重置了进程内 globalWsSeq
+                    if (typeof ts === "number" && ts > _lastTs) {
                         console.info(`[WSMessageGuard] 侦测到服务端 Seq 重置 (old=${_lastSeq}, new=${seq})`);
                         this.onServerRestart();
                     } else {

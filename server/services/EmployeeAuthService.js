@@ -27,9 +27,9 @@ const RESERVED_NON_REGION_TAGS = new Set(["test-data", "pppoe"]);
 const MIN_PASSWORD_LENGTH = 6;
 
 function normalizeRole(rawRole) {
-    if (!rawRole) return "admin";
+    if (!rawRole) return "viewer";
     const r = String(rawRole).trim().toLowerCase();
-    return VALID_ROLES.has(r) ? r : "admin";
+    return VALID_ROLES.has(r) ? r : "viewer";
 }
 
 function normalizeRegionName(raw) {
@@ -107,49 +107,62 @@ function safeParseJson(raw, fallback = {}) {
 }
 
 function getActorContext(actorSource) {
+    // Fail-closed: missing or invalid actorSource defaults to viewer with zero regions & zero permissions
     if (!actorSource || typeof actorSource !== "object") {
-        const adminPerms = Array.from(VALID_PERMISSIONS);
         return {
             actorUserId: null,
-            actorUsername: "system",
-            role: "admin",
-            isAdmin: true,
+            actorUsername: "anonymous",
+            role: "viewer",
+            isAdmin: false,
             isOperator: false,
-            isViewer: false,
-            allowedRegions: null,
-            allowedRegionsLower: null,
-            permissions: adminPerms,
-            permissionsSet: new Set(adminPerms),
-            canManagePushUrl: true,
-            canManageOfflineDefaults: true,
+            isViewer: true,
+            allowedRegions: [],
+            allowedRegionsLower: new Set(),
+            permissions: [],
+            permissionsSet: new Set(),
+            canManagePushUrl: false,
+            canManageOfflineDefaults: false,
         };
     }
 
     let role;
+    let rawRoleValue;
     let rawRegions;
     let rawPermissions;
     let actorUserId;
     let actorUsername;
 
     if ("actorRole" in actorSource) {
-        role = normalizeRole(actorSource.actorRole);
+        rawRoleValue = actorSource.actorRole;
+        role = normalizeRole(rawRoleValue);
         rawRegions = actorSource.allowedRegions;
         rawPermissions = actorSource.actorPermissions ?? actorSource.permissions;
         actorUserId = actorSource.actorUserId ?? actorSource.userID ?? null;
-        actorUsername = actorSource.actorUsername || "admin";
+        actorUsername = actorSource.actorUsername || "anonymous";
     } else if ("role" in actorSource || "allowed_regions" in actorSource || "permissions" in actorSource) {
-        role = normalizeRole(actorSource.role);
+        rawRoleValue = actorSource.role;
+        role = normalizeRole(rawRoleValue);
         rawRegions = actorSource.allowed_regions ?? actorSource.allowedRegions;
         rawPermissions = actorSource.permissions;
         actorUserId = actorSource.id ?? actorSource.userId ?? null;
-        actorUsername = actorSource.username || "admin";
+        actorUsername = actorSource.username || "anonymous";
     } else {
-        // Legacy mock socket without employee fields defaults to admin for backward compatibility
-        role = "admin";
-        rawRegions = null;
-        rawPermissions = null;
+        // Fail-closed: any object without explicit role/actorRole is treated as unprivileged viewer
+        rawRoleValue = null;
+        role = "viewer";
+        rawRegions = [];
+        rawPermissions = [];
         actorUserId = actorSource.userID ?? null;
-        actorUsername = "admin";
+        actorUsername = "anonymous";
+    }
+
+    // Strictly fail-closed: if rawRoleValue is missing/empty/unknown (not in VALID_ROLES),
+    // strip ALL regions and ALL permissions (including post-logout sockets where actorRole === null).
+    const isRecognizedRole = Boolean(rawRoleValue && VALID_ROLES.has(String(rawRoleValue).trim().toLowerCase()));
+    if (!isRecognizedRole) {
+        role = "viewer";
+        rawRegions = [];
+        rawPermissions = [];
     }
 
     const isAdmin = role === "admin";
@@ -274,6 +287,9 @@ class EmployeeAuthService {
 
     /**
      * Resolve region candidates from a serialized monitor JSON object (from Monitor.toJSON()).
+     * Authoritative sources (mikrotikRegion, district, group name) take precedence;
+     * tags are ONLY consulted as a fallback when no authoritative region exists,
+     * preventing arbitrary user tags from bypassing regional isolation.
      */
     static extractMonitorRegionsFromJson(mon) {
         const regions = new Set();
@@ -282,7 +298,11 @@ class EmployeeAuthService {
             const norm = normalizeRegionName(c);
             if (norm) regions.add(norm.toLowerCase());
         }
-        if (Array.isArray(mon.tags)) {
+        if (mon.type === "group") {
+            const gName = normalizeRegionName(mon.name);
+            if (gName) regions.add(gName.toLowerCase());
+        }
+        if (regions.size === 0 && Array.isArray(mon.tags)) {
             for (const t of mon.tags) {
                 const name = normalizeRegionName(typeof t === "string" ? t : t?.name);
                 if (name && !RESERVED_NON_REGION_TAGS.has(name.toLowerCase())) {
@@ -290,15 +310,14 @@ class EmployeeAuthService {
                 }
             }
         }
-        if (mon.type === "group") {
-            const gName = normalizeRegionName(mon.name);
-            if (gName) regions.add(gName.toLowerCase());
-        }
         return regions;
     }
 
     /**
      * Async DB lookup of a monitor's region(s) for server-side authorization checks.
+     * Authoritative sources (MikroTik root, linked inventory asset, monitor_assets.district,
+     * group / parent group name) take precedence; monitor_tag is ONLY used as a fallback
+     * when no authoritative region exists.
      */
     static async resolveMonitorRegionsById(monitorId) {
         const id = Number(monitorId);
@@ -337,29 +356,36 @@ class EmployeeAuthService {
             if (norm) regions.add(norm.toLowerCase());
         } catch { /* optional table */ }
 
-        // 4) Tags on monitor
+        // 4) Own group name or parent group name
         try {
-            const tags = await R.getAll(
-                `SELECT t.name FROM monitor_tag mt INNER JOIN tag t ON t.id = mt.tag_id WHERE mt.monitor_id = ?`,
-                [id]
-            );
-            for (const t of tags) {
-                const norm = normalizeRegionName(t.name);
-                if (norm && !RESERVED_NON_REGION_TAGS.has(norm.toLowerCase())) {
-                    regions.add(norm.toLowerCase());
+            const monRow = await R.getRow("SELECT type, name, parent FROM monitor WHERE id = ?", [id]);
+            if (monRow) {
+                if (monRow.type === "group") {
+                    const norm = normalizeRegionName(monRow.name);
+                    if (norm) regions.add(norm.toLowerCase());
+                } else if (monRow.parent) {
+                    const parentName = await R.getCell("SELECT name FROM monitor WHERE id = ? AND type = 'group'", [monRow.parent]);
+                    const norm = normalizeRegionName(parentName);
+                    if (norm) regions.add(norm.toLowerCase());
                 }
             }
         } catch { /* ignore */ }
 
-        // 5) Parent group name
-        try {
-            const parentId = await R.getCell("SELECT parent FROM monitor WHERE id = ?", [id]);
-            if (parentId) {
-                const parentName = await R.getCell("SELECT name FROM monitor WHERE id = ? AND type = 'group'", [parentId]);
-                const norm = normalizeRegionName(parentName);
-                if (norm) regions.add(norm.toLowerCase());
-            }
-        } catch { /* ignore */ }
+        // 5) Tags fallback ONLY if no authoritative region was found
+        if (regions.size === 0) {
+            try {
+                const tags = await R.getAll(
+                    `SELECT t.name FROM monitor_tag mt INNER JOIN tag t ON t.id = mt.tag_id WHERE mt.monitor_id = ?`,
+                    [id]
+                );
+                for (const t of tags) {
+                    const norm = normalizeRegionName(t.name);
+                    if (norm && !RESERVED_NON_REGION_TAGS.has(norm.toLowerCase())) {
+                        regions.add(norm.toLowerCase());
+                    }
+                }
+            } catch { /* ignore */ }
+        }
 
         return regions;
     }

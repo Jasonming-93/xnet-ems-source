@@ -130,7 +130,7 @@ describe("Regional MikroTik Roots & Topology Selector", () => {
 
         const adminHandlers = {};
         inventorySocketHandler(
-            { userID: 1, on: (evt, fn) => { adminHandlers[evt] = fn; } },
+            { userID: 1, actorUserId: 1, actorRole: "admin", on: (evt, fn) => { adminHandlers[evt] = fn; } },
             {},
             null,
             { checkLogin: () => {} }

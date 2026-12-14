@@ -72,19 +72,21 @@ describe("Per-Region ONU Stale Thresholds (Brookside=90s, Others=660s)", () => {
         return { monitorId: Number(monitorId), assetId: Number(asset.id) };
     }
 
-    it("watchdog sweep interval is <= 30s and region threshold helpers return 90s for Brookside, 660s for others", async () => {
+    it("watchdog sweep interval is <= 30s and region threshold helpers return 90s for Brookside & KAWANGWARE, 660s for others", async () => {
         assert.ok(
             DiscoveryHeartbeatService.WATCHDOG_INTERVAL_MS <= 30_000,
             `WATCHDOG_INTERVAL_MS must be <= 30000ms, got ${DiscoveryHeartbeatService.WATCHDOG_INTERVAL_MS}`
         );
         assert.strictEqual(await DiscoveryHeartbeatService.getRegionStaleThresholdSeconds("Brookside"), 90);
         assert.strictEqual(await DiscoveryHeartbeatService.getRegionStaleThresholdSeconds("brookside"), 90);
+        assert.strictEqual(await DiscoveryHeartbeatService.getRegionStaleThresholdSeconds("KAWANGWARE"), 90);
+        assert.strictEqual(await DiscoveryHeartbeatService.getRegionStaleThresholdSeconds("kawangware"), 90);
         assert.strictEqual(await DiscoveryHeartbeatService.getRegionStaleThresholdSeconds("ATHI RIVER"), 660);
-        assert.strictEqual(await DiscoveryHeartbeatService.getRegionStaleThresholdSeconds("KAWANGWARE"), 660);
         assert.strictEqual(await DiscoveryHeartbeatService.getRegionStaleThresholdSeconds(""), 660);
 
         // Frontend helper parity
         assert.strictEqual(monitoringHelpers.getRegionStaleThresholdMs("Brookside"), 90_000);
+        assert.strictEqual(monitoringHelpers.getRegionStaleThresholdMs("KAWANGWARE"), 90_000);
         assert.strictEqual(monitoringHelpers.getRegionStaleThresholdMs("ATHI RIVER"), 660_000);
     });
 

@@ -17,6 +17,7 @@ const { log } = require("../../src/util");
 const { UptimeKumaServer } = require("../uptime-kuma-server");
 const DiscoveryService = require("../services/DiscoveryService");
 const MonitoringOverviewService = require("../services/MonitoringOverviewService");
+const EmployeeAuthService = require("../services/EmployeeAuthService");
 
 const router = express.Router();
 
@@ -51,10 +52,10 @@ router.post("/api/xnet/discovery/report", express.json({ limit: "2mb" }), async 
             server: server || null,
         });
 
-        // Notify authenticated online UI clients so pending badge, monitor list & status page refresh automatically
+        // Notify authenticated online UI clients with strict regional isolation
         try {
             if (server && server.io) {
-                const userIds = await R.getCol("SELECT id FROM user WHERE active = 1");
+                const ownerUserId = await EmployeeAuthService.getPrimaryOwnerUserId();
                 const hasMonitorListChanges = Boolean(
                     result.convertedMonitors > 0 ||
                     (result.pppoe && (
@@ -63,28 +64,44 @@ router.post("/api/xnet/discovery/report", express.json({ limit: "2mb" }), async 
                         result.pppoe.markedOffline > 0
                     ))
                 );
-                const overview = await MonitoringOverviewService.getOverview().catch(() => null);
-                for (const uid of userIds) {
-                    server.io.to(uid).emit("inventoryDiscoveryUpdated", {
-                        region: result.region,
-                        matched: result.matched,
-                        newDevices: result.newDevices,
-                        autoCreated: result.autoCreated || 0,
-                        macChanged: result.macChanged,
-                        heartbeatsUpdated: result.heartbeatsUpdated || 0,
-                        pppoe: result.pppoe ? {
-                            online: result.pppoe.online,
-                            created: result.pppoe.created,
-                            updated: result.pppoe.updated,
-                            markedOffline: result.pppoe.markedOffline,
-                        } : null,
-                    });
-                    if (overview) {
-                        server.io.to(uid).emit("xnetMonitoringOverview", overview);
-                    }
-                    if (hasMonitorListChanges && typeof server.getMonitorJSONList === "function") {
-                        const list = await server.getMonitorJSONList(uid);
-                        server.io.to(uid).emit("monitorList", list);
+                const discoveryEvent = {
+                    region: result.region,
+                    matched: result.matched,
+                    newDevices: result.newDevices,
+                    autoCreated: result.autoCreated || 0,
+                    macChanged: result.macChanged,
+                    heartbeatsUpdated: result.heartbeatsUpdated || 0,
+                    pppoe: null,
+                };
+                const adminOverview = await MonitoringOverviewService.getOverview().catch(() => null);
+                const fullMonitorList = (hasMonitorListChanges && typeof server.getMonitorJSONList === "function")
+                    ? await server.getMonitorJSONList(ownerUserId)
+                    : null;
+
+                // 1) Admin room (ownerUserId) receives full unfiltered updates
+                server.io.to(ownerUserId).emit("inventoryDiscoveryUpdated", discoveryEvent);
+                if (adminOverview) {
+                    server.io.to(ownerUserId).emit("xnetMonitoringOverview", adminOverview);
+                }
+                if (fullMonitorList) {
+                    server.io.to(ownerUserId).emit("monitorList", fullMonitorList);
+                }
+
+                // 2) Connected scoped employee sockets receive strictly region-filtered updates
+                if (server.io.sockets && server.io.sockets.sockets) {
+                    for (const s of server.io.sockets.sockets.values()) {
+                        if (!s || !s.actorRole || s.actorRole === "admin") continue;
+                        if (!EmployeeAuthService.isRegionAllowed(s, result.region)) continue;
+                        s.emit("inventoryDiscoveryUpdated", discoveryEvent);
+                        const empOverview = await MonitoringOverviewService.getOverview({
+                            allowedRegions: s.allowedRegions || [],
+                        }).catch(() => null);
+                        if (empOverview) {
+                            s.emit("xnetMonitoringOverview", empOverview);
+                        }
+                        if (fullMonitorList) {
+                            s.emit("monitorList", EmployeeAuthService.filterMonitorListForActor(fullMonitorList, s));
+                        }
                     }
                 }
             }

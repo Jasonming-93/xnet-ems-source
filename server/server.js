@@ -625,6 +625,7 @@ let needSetup = false;
             socket.actorUsername = null;
             socket.actorRole = null;
             socket.allowedRegions = null;
+            socket.actorPermissions = null;
 
             if (typeof callback === "function") {
                 callback();

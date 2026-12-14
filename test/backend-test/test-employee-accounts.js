@@ -849,4 +849,92 @@ describe("Employee Accounts, Regional RBAC & Operation Audit Log", () => {
         assert.strictEqual(opLang, "sw-KE");
         assert.strictEqual(vwLang, "zh-CN");
     });
+
+    it("9. P1 batch hardening: fail-closed roles, tag/group cross-region block, and scoped getMonitoringOverview", async () => {
+        const { tagSocketHandler } = require("../../server/socket-handlers/tag-socket-handler");
+
+        // P1-1: Unknown / empty / null / post-logout roles fail-closed to viewer with zero regions & permissions
+        assert.strictEqual(EmployeeAuthService.normalizeRole(null), "viewer");
+        assert.strictEqual(EmployeeAuthService.normalizeRole(""), "viewer");
+        assert.strictEqual(EmployeeAuthService.normalizeRole("superhacker"), "viewer");
+        const emptyCtx = EmployeeAuthService.getActorContext(null);
+        assert.strictEqual(emptyCtx.isAdmin, false);
+        assert.strictEqual(emptyCtx.role, "viewer");
+        assert.deepStrictEqual(emptyCtx.allowedRegions, []);
+        assert.strictEqual(emptyCtx.canManagePushUrl, false);
+        const loggedOutCtx = EmployeeAuthService.getActorContext({
+            actorRole: null,
+            allowedRegions: ["Brookside"],
+            actorPermissions: ["push_url", "offline_defaults"],
+        });
+        assert.strictEqual(loggedOutCtx.isAdmin, false);
+        assert.strictEqual(loggedOutCtx.role, "viewer");
+        assert.deepStrictEqual(loggedOutCtx.allowedRegions, []);
+        assert.deepStrictEqual(loggedOutCtx.permissions, []);
+        assert.strictEqual(loggedOutCtx.canManageOfflineDefaults, false);
+        const corruptCtx = EmployeeAuthService.getActorContext({
+            role: "superhacker",
+            allowedRegions: ["Brookside"],
+            permissions: ["offline_defaults"],
+        });
+        assert.strictEqual(corruptCtx.role, "viewer");
+        assert.deepStrictEqual(corruptCtx.allowedRegions, []);
+        assert.deepStrictEqual(corruptCtx.permissions, []);
+        const bareObjCtx = EmployeeAuthService.getActorContext({ userID: 1 });
+        assert.strictEqual(bareObjCtx.isAdmin, false);
+        assert.strictEqual(bareObjCtx.role, "viewer");
+
+        // P1-2: Tag-as-region bypass blocked (addMonitorTag rejects unauthorized region tag; authoritative region wins)
+        const opSock = createMockSocket({
+            userID: adminUser.id,
+            actorUserId: operatorUser.id,
+            actorUsername: operatorUser.username,
+            actorRole: "operator",
+            allowedRegions: ["Brookside"],
+        });
+        bindHandlers(opSock);
+        tagSocketHandler(opSock, { checkLogin, server: mockServer });
+
+        await R.exec("INSERT OR IGNORE INTO tag (name, color) VALUES ('ATHI RIVER', '#2563eb')");
+        const athiTagId = Number(await R.getCell("SELECT id FROM tag WHERE name = 'ATHI RIVER'"));
+
+        const crossTagRes = await opSock.call("addMonitorTag", athiTagId, brooksideMonitorId, null);
+        assert.strictEqual(crossTagRes.ok, false);
+        assert.match(crossTagRes.msg, /permission denied/i);
+
+        // Even if a non-region tag exists in DB, authoritative district/inventory region takes precedence
+        const monRegions = await EmployeeAuthService.resolveMonitorRegionsById(brooksideMonitorId);
+        assert.strictEqual(monRegions.has("brookside"), true);
+        assert.strictEqual(monRegions.has("athi river"), false);
+
+        // P1-2b: Group monitor rename by non-admin operator is rejected
+        await R.exec("INSERT INTO monitor (user_id, name, type, active, interval) VALUES (?, 'Brookside', 'group', 1, 60)", [adminUser.id]);
+        const grpId = Number(await R.getCell("SELECT last_insert_rowid()"));
+        const renameGrpRes = await opSock.call("editMonitor", {
+            id: grpId,
+            name: "ATHI RIVER",
+            type: "group",
+            interval: 60,
+            retryInterval: 60,
+            resendInterval: 0,
+            maxretries: 0,
+            timeout: 10,
+            accepted_statuscodes: ["200-299"],
+        });
+        assert.strictEqual(renameGrpRes.ok, false);
+        assert.match(renameGrpRes.msg, /admin privileges required/i);
+
+        // P1-3: getMonitoringOverview filters undeployedCount, pendingDiscoveryCount, staleConfig.regionOverrides by allowedRegions
+        await R.exec(
+            "INSERT INTO inventory_assets (asset_code, warehouse_location, lifecycle_state) VALUES ('UNDEP-ATHI', 'ATHI RIVER', 'inventory')"
+        );
+        await R.exec(
+            "INSERT INTO discovered_assets (region, ip_address, mac_address, status, first_seen_at, last_seen_at) VALUES ('ATHI RIVER', '172.16.10.99', 'AA:11:22:33:44:99', 'pending', datetime('now'), datetime('now'))"
+        );
+        const opOverview = await opSock.call("getMonitoringOverview");
+        assert.strictEqual(opOverview.ok, true);
+        assert.strictEqual(opOverview.data.undeployedCount, 0, "Brookside operator must not see ATHI RIVER undeployed count");
+        assert.strictEqual(opOverview.data.pendingDiscoveryCount, 0, "Brookside operator must not see ATHI RIVER pending discovery count");
+        assert.strictEqual(opOverview.data.staleConfig.regionOverrides["KAWANGWARE"], undefined, "Unallowed region override must be stripped");
+    });
 });

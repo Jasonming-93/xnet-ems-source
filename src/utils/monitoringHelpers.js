@@ -7,6 +7,7 @@
 export const STALE_THRESHOLD_MS = 11 * 60 * 1000;
 export const REGION_STALE_THRESHOLDS_MS = Object.freeze({
     brookside: 90 * 1000,
+    kawangware: 90 * 1000,
 });
 
 export function getRegionStaleThresholdMs(region, staleConfig = null) {

@@ -69,6 +69,8 @@ function createMockSocket(userId) {
     const startedMonitorIds = [];
     const socket = {
         userID: userId,
+        actorUserId: userId,
+        actorRole: "admin",
         handshake: { address: "127.0.0.1" },
         on(event, fn) {
             handlers[event] = fn;

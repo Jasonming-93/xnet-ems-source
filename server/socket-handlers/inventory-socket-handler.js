@@ -37,32 +37,10 @@ function inventorySocketHandler(socket, server, io, { checkLogin, startMonitor }
         const respond = typeof callback === "function" ? callback : () => {};
         try {
             checkLogin(socket);
-            const overview = await MonitoringOverviewService.getOverview();
             const actor = EmployeeAuthService.getActorContext(socket);
-            if (actor.role !== "admin" && overview) {
-                if (Array.isArray(overview.staleRegions)) {
-                    overview.staleRegions = overview.staleRegions.filter((r) =>
-                        EmployeeAuthService.isRegionAllowed(socket, r?.region)
-                    );
-                }
-                if (Array.isArray(overview.regions)) {
-                    overview.regions = overview.regions.filter((r) =>
-                        EmployeeAuthService.isRegionAllowed(socket, r?.region)
-                    );
-                }
-                if (overview.undeployedByRegion && typeof overview.undeployedByRegion === "object") {
-                    const filteredByRegion = {};
-                    let totalUndeployed = 0;
-                    for (const [reg, cnt] of Object.entries(overview.undeployedByRegion)) {
-                        if (EmployeeAuthService.isRegionAllowed(socket, reg)) {
-                            filteredByRegion[reg] = cnt;
-                            totalUndeployed += Number(cnt) || 0;
-                        }
-                    }
-                    overview.undeployedByRegion = filteredByRegion;
-                    overview.undeployedCount = totalUndeployed;
-                }
-            }
+            const overview = await MonitoringOverviewService.getOverview({
+                allowedRegions: actor.isAdmin ? null : (actor.allowedRegions || []),
+            });
             respond({ ok: true, data: overview });
         } catch (e) {
             log.error("inventory", e);

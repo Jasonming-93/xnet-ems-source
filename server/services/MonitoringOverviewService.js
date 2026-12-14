@@ -131,6 +131,9 @@ class MonitoringOverviewService {
         const staleConfig = opts.staleConfig ?? await DiscoveryHeartbeatService.getStaleThresholdConfig();
         const explicitThresholdMs = opts.thresholdMs ?? null;
         const defaultThresholdMs = explicitThresholdMs ?? (staleConfig.defaultSeconds * 1000);
+        const allowedSet = Array.isArray(opts.allowedRegions)
+            ? new Set(opts.allowedRegions.map((r) => String(r || "").trim().toLowerCase()).filter(Boolean))
+            : null;
 
         let assets = [];
         try {
@@ -139,6 +142,14 @@ class MonitoringOverviewService {
             );
         } catch {
             assets = [];
+        }
+
+        if (allowedSet) {
+            assets = assets.filter((a) => {
+                const cfg = parseCustomJson(a.custom_json);
+                const reg = resolveRegionName(a, cfg).toLowerCase();
+                return Boolean(reg && allowedSet.has(reg));
+            });
         }
 
         let undeployedCount = 0;
@@ -150,15 +161,38 @@ class MonitoringOverviewService {
 
         let pendingDiscoveryCount = 0;
         try {
-            const pendingRow = await R.getRow(
-                "SELECT COUNT(*) AS cnt FROM discovered_assets WHERE status = 'pending'"
-            );
-            pendingDiscoveryCount = Number(pendingRow?.cnt || 0);
+            if (allowedSet) {
+                const pendingRows = await R.getAll(
+                    "SELECT region FROM discovered_assets WHERE status = 'pending'"
+                );
+                for (const row of pendingRows) {
+                    const reg = String(row.region || "").trim().toLowerCase();
+                    if (reg && allowedSet.has(reg)) {
+                        pendingDiscoveryCount += 1;
+                    }
+                }
+            } else {
+                const pendingRow = await R.getRow(
+                    "SELECT COUNT(*) AS cnt FROM discovered_assets WHERE status = 'pending'"
+                );
+                pendingDiscoveryCount = Number(pendingRow?.cnt || 0);
+            }
         } catch {
             pendingDiscoveryCount = 0;
         }
 
         const staleRegions = computeStaleRegions(assets, { nowMs, thresholdMs: explicitThresholdMs, staleConfig });
+
+        let regionOverrides = staleConfig.regionOverrides || {};
+        if (allowedSet) {
+            const scopedOverrides = {};
+            for (const [k, v] of Object.entries(regionOverrides)) {
+                if (allowedSet.has(String(k || "").trim().toLowerCase())) {
+                    scopedOverrides[k] = v;
+                }
+            }
+            regionOverrides = scopedOverrides;
+        }
 
         return {
             undeployedCount,
@@ -166,7 +200,7 @@ class MonitoringOverviewService {
             staleRegions,
             staleConfig: {
                 defaultSeconds: staleConfig.defaultSeconds,
-                regionOverrides: staleConfig.regionOverrides,
+                regionOverrides,
             },
             thresholdMinutes: Math.round(defaultThresholdMs / 60000),
             checkedAt: new Date(nowMs).toISOString(),
