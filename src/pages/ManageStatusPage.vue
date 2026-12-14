@@ -1,507 +1,431 @@
 <template>
-    <div class="internal-status-page container-fluid px-2 px-md-3 pb-4">
-        <!-- Header & Summary -->
-        <div class="status-header d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
-            <div>
-                <h1 class="h4 mb-1 fw-bold">{{ pageTitle }}</h1>
-                <div class="d-flex flex-wrap align-items-center gap-2 small">
-                    <span class="badge bg-success-subtle text-success-emphasis border">
-                        {{ $t("Up") }}: {{ summary.up }}
-                    </span>
-                    <span
-                        class="badge border"
-                        :class="summary.down > 0 ? 'bg-danger text-white' : 'bg-secondary-subtle text-secondary-emphasis'"
-                    >
-                        {{ $t("Down") }}: {{ summary.down }}
-                    </span>
-                    <span class="badge bg-light text-dark border">
-                        {{ $t("Total") }}: {{ summary.total }}
-                    </span>
+    <transition ref="tableContainer" name="slide-fade" appear>
+        <div class="container-fluid status-events-page px-2 px-md-3 pb-4">
+            <h1 class="mb-3">
+                {{ $t("Quick Stats") }}
+            </h1>
+
+            <div class="shadow-box big-padding text-center mb-3">
+                <div class="row quick-stats-row g-2">
+                    <div class="col stat-col">
+                        <h3 class="stat-title">{{ $t("Up") }}</h3>
+                        <span class="num" :class="$root.stats.up === 0 && 'text-secondary'">
+                            {{ $root.stats.up }}
+                        </span>
+                    </div>
+                    <div class="col stat-col">
+                        <h3 class="stat-title">{{ $t("Down") }}</h3>
+                        <span class="num" :class="$root.stats.down > 0 ? 'text-danger' : 'text-secondary'">
+                            {{ $root.stats.down }}
+                        </span>
+                    </div>
+                    <div class="col stat-col">
+                        <h3 class="stat-title">{{ $t("Maintenance") }}</h3>
+                        <span class="num" :class="$root.stats.maintenance > 0 ? 'text-maintenance' : 'text-secondary'">
+                            {{ $root.stats.maintenance }}
+                        </span>
+                    </div>
+                    <div class="col stat-col">
+                        <h3 class="stat-title">{{ $t("pending") }}</h3>
+                        <span class="num text-secondary">{{ $root.stats.unknown }}</span>
+                    </div>
+                    <div class="col stat-col">
+                        <h3 class="stat-title">{{ $t("pauseDashboardHome") }}</h3>
+                        <span class="num text-secondary">{{ $root.stats.pause }}</span>
+                    </div>
                 </div>
             </div>
 
-            <button
-                type="button"
-                class="btn btn-outline-secondary btn-sm status-refresh-btn"
-                :disabled="loading"
-                @click="loadStatusData"
-            >
-                <font-awesome-icon :icon="loading ? 'spinner' : 'sync'" :spin="loading" class="me-1" />
-                {{ $t("Refresh") }}
-            </button>
-        </div>
-
-        <!-- Region Filter Pills (Horizontal scroll on mobile, never squished) -->
-        <div v-if="regionGroups.length > 1" class="region-pills mb-3">
-            <button
-                type="button"
-                class="region-pill"
-                :class="{ active: selectedRegion === 'ALL' }"
-                @click="selectedRegion = 'ALL'"
-            >
-                {{ $t("All Regions") }} ({{ summary.total }})
-            </button>
-            <button
-                v-for="group in regionGroups"
-                :key="group.id || group.name"
-                type="button"
-                class="region-pill"
-                :class="{ active: selectedRegion === group.name }"
-                @click="selectedRegion = group.name"
-            >
-                <span>{{ group.name }}</span>
-                <span class="pill-count ms-1" :class="{ 'pill-down': group.downCount > 0 }">
-                    {{ group.upCount }}/{{ group.monitors.length }}
-                </span>
-            </button>
-        </div>
-
-        <!-- Map Card (Mobile-first generous height, never crowded with region list) -->
-        <div class="shadow-box status-map-card mb-4 p-2 p-md-3">
-            <GeoMap :monitors="filteredMapMonitors" />
-        </div>
-
-        <!-- Region Groups & Devices (Click any device -> Device Details) -->
-        <div v-if="loading && regionGroups.length === 0" class="text-center py-5 text-muted">
-            <font-awesome-icon icon="spinner" spin size="2x" />
-        </div>
-
-        <div v-else-if="visibleRegionGroups.length === 0" class="shadow-box p-4 text-center text-muted">
-            {{ $t("No Monitors") }}
-        </div>
-
-        <div v-else class="region-groups-stack">
+            <!-- X-NET Whole-Region Silent Reporting Alert -->
             <div
-                v-for="group in visibleRegionGroups"
-                :key="group.id || group.name"
-                class="shadow-box region-card mb-3"
+                v-if="staleRegions.length > 0"
+                class="alert alert-danger xnet-stale-banner mb-3"
+                role="alert"
             >
-                <button
-                    type="button"
-                    class="region-card-header w-100 d-flex align-items-center justify-content-between"
-                    @click="toggleGroup(group.name)"
+                <div class="d-flex align-items-start gap-2">
+                    <font-awesome-icon icon="exclamation-triangle" class="mt-1 flex-shrink-0" />
+                    <div class="flex-fill">
+                        <div class="fw-bold">
+                            {{ $t("xnet_stale_region_title") }} ({{ staleRegions.length }})
+                        </div>
+                        <div class="small mb-2">
+                            {{ $t("xnet_stale_region_desc", { minutes: staleThresholdMinutes }) }}
+                        </div>
+                        <div class="d-flex flex-wrap gap-2">
+                            <router-link
+                                v-for="item in staleRegions"
+                                :key="item.region"
+                                :to="{ path: '/inventory', query: { region: item.region } }"
+                                class="badge bg-danger text-white text-decoration-none xnet-stale-pill"
+                            >
+                                <font-awesome-icon icon="clock" class="me-1" />
+                                {{ $t("xnet_stale_region_item", { region: item.region, minutes: item.staleMinutes, count: item.deviceCount }) }}
+                            </router-link>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- X-NET Undeployed Inventory Quick Notice -->
+            <div
+                v-if="undeployedCount > 0"
+                class="shadow-box xnet-undeployed-bar mb-3 d-flex align-items-center justify-content-between flex-wrap gap-2"
+            >
+                <div class="d-flex align-items-center gap-2">
+                    <font-awesome-icon icon="box" class="text-warning" />
+                    <span class="fw-semibold small">
+                        {{ $t("xnet_undeployed_banner", { count: undeployedCount }) }}
+                    </span>
+                </div>
+                <router-link
+                    :to="{ path: '/inventory', query: { filter: 'stock' } }"
+                    class="btn btn-sm btn-outline-primary"
                 >
-                    <div class="d-flex align-items-center gap-2 text-start">
-                        <font-awesome-icon
-                            :icon="isGroupCollapsed(group.name) ? 'angle-right' : 'angle-down'"
-                            class="text-muted"
-                        />
-                        <span class="fw-bold fs-6">{{ group.name }}</span>
-                    </div>
-                    <div class="d-flex align-items-center gap-2">
-                        <span v-if="group.downCount > 0" class="badge bg-danger">
-                            {{ group.downCount }} {{ $t("Down") }}
-                        </span>
-                        <span class="badge bg-success-subtle text-success-emphasis border">
-                            {{ group.upCount }} / {{ group.monitors.length }}
-                        </span>
-                    </div>
-                </button>
+                    {{ $t("xnet_go_deploy") }} →
+                </router-link>
+            </div>
 
-                <div v-show="!isGroupCollapsed(group.name)" class="region-device-list">
-                    <router-link
-                        v-for="mon in group.monitors"
-                        :key="mon.id"
-                        :to="'/dashboard/' + mon.id"
-                        class="device-row"
+            <div class="shadow-box table-shadow-box table-wrapper">
+                <div v-if="$root.isAdmin" class="mb-3 text-end">
+                    <button
+                        class="btn btn-sm btn-outline-danger"
+                        :disabled="clearingAllEvents"
+                        @click="clearAllEventsDialog"
                     >
-                        <div class="d-flex align-items-center gap-2 min-w-0">
-                            <span class="status-dot" :class="statusDotClass(mon.status)"></span>
-                            <div class="min-w-0">
-                                <div class="device-name text-truncate">{{ mon.name }}</div>
-                                <div v-if="mon.subLabel" class="device-sub small text-muted text-truncate">
-                                    {{ mon.subLabel }}
-                                </div>
-                            </div>
-                        </div>
+                        {{ $t("Clear All Events") }}
+                    </button>
+                </div>
+                <table class="table table-borderless table-hover">
+                    <thead>
+                        <tr>
+                            <th v-if="showGroupColumn">{{ $t("Group Name") }}</th>
+                            <th class="name-column">{{ $t("Name") }}</th>
+                            <th>{{ $t("Status") }}</th>
+                            <th>{{ $t("DateTime") }}</th>
+                            <th>{{ $t("Message") }}</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr
+                            v-for="(beat, index) in displayedRecords"
+                            :key="index"
+                            :class="{ 'shadow-box': $root.windowWidth <= 550 }"
+                        >
+                            <td v-if="showGroupColumn">
+                                <router-link
+                                    v-if="getGroupName(beat.monitorID)"
+                                    :to="`/dashboard/${getGroupId(beat.monitorID)}`"
+                                >
+                                    {{ getGroupName(beat.monitorID) }}
+                                </router-link>
+                                <span v-else class="text-secondary">—</span>
+                            </td>
+                            <td class="name-column">
+                                <router-link :to="`/dashboard/${beat.monitorID}`">
+                                    {{ $root.monitorList[beat.monitorID]?.name }}
+                                </router-link>
+                            </td>
+                            <td><Status :status="beat.status" /></td>
+                            <td class="datetime-col" :class="{ 'border-0': !beat.msg }"><Datetime :value="beat.time" /></td>
+                            <td class="border-0">{{ beat.msg }}</td>
+                        </tr>
 
-                        <div class="d-flex align-items-center gap-2 flex-shrink-0">
-                            <span v-if="mon.uptime24 != null" class="badge uptime-badge" :class="uptimeBadgeClass(mon.status)">
-                                {{ mon.uptime24 }}%
-                            </span>
-                            <span class="badge" :class="statusBadgeClass(mon.status)">
-                                {{ statusLabel(mon.status) }}
-                            </span>
-                            <font-awesome-icon icon="angle-right" class="text-muted ms-1" />
-                        </div>
-                    </router-link>
+                        <tr v-if="importantHeartBeatListLength === 0">
+                            <td :colspan="tableColumnCount">
+                                {{ $t("No important events") }}
+                            </td>
+                        </tr>
+                    </tbody>
+                </table>
+
+                <div class="d-flex justify-content-center kuma_pagination">
+                    <pagination
+                        v-model="page"
+                        :records="importantHeartBeatListLength"
+                        :per-page="perPage"
+                        :options="paginationConfig"
+                    />
                 </div>
             </div>
         </div>
-    </div>
+    </transition>
+    <Confirm
+        ref="confirmClearEvents"
+        btn-style="btn-danger"
+        :yes-text="$t('Yes')"
+        :no-text="$t('No')"
+        @yes="clearAllEvents"
+    >
+        {{ $t("clearAllEventsMsg") }}
+    </Confirm>
 </template>
 
 <script>
-import axios from "axios";
-import GeoMap from "../components/GeoMap.vue";
-import { buildStandardDeviceList } from "../adapters/deviceMapper.js";
-import { resolveCoords, resolveLinePath } from "../engine/coordService.js";
-import { getResBaseURL } from "../util-frontend";
+import Status from "../components/Status.vue";
+import Datetime from "../components/Datetime.vue";
+import Pagination from "v-pagination-3";
+import Confirm from "../components/Confirm.vue";
 
 export default {
     components: {
-        GeoMap,
+        Datetime,
+        Status,
+        Pagination,
+        Confirm,
     },
-
     data() {
         return {
-            slug: "xnet",
-            loading: false,
-            pageTitle: "X NET",
-            publicGroupList: [],
-            publicHeartbeatList: {},
-            publicUptimeList: {},
-            selectedRegion: "ALL",
-            collapsedGroups: {},
-            pollTimer: null,
+            page: 1,
+            perPage: 25,
+            initialPerPage: 25,
+            paginationConfig: {
+                hideCount: true,
+                chunksNavigation: "scroll",
+            },
+            importantHeartBeatListLength: 0,
+            displayedRecords: [],
+            clearingAllEvents: false,
         };
     },
-
     computed: {
-        publicLastHeartbeatList() {
-            const out = {};
-            for (const [id, list] of Object.entries(this.publicHeartbeatList || {})) {
-                if (Array.isArray(list) && list.length > 0) {
-                    out[id] = list[list.length - 1];
-                }
-            }
-            return out;
+        showGroupColumn() {
+            return Object.values(this.$root.monitorList).some((m) => m.parent != null);
         },
-
-        allMapMonitors() {
-            return buildStandardDeviceList({
-                publicGroupList: this.publicGroupList,
-                monitorList: this.$root.monitorList || {},
-                publicLastHeartbeatList: this.publicLastHeartbeatList,
-                lastHeartbeatList: this.$root.lastHeartbeatList || {},
-                uptimeList: { ...(this.publicUptimeList || {}), ...(this.$root.uptimeList || {}) },
-                includeMikrotikRoots: Boolean(this.$root.loggedIn),
-                coordsResolver: (id, rawLat, rawLng) => resolveCoords(id, rawLat, rawLng),
-                pathResolver: (id, rawPath) => resolveLinePath(id, rawPath),
-            }).filter((m) => m.role !== "pppoe_customer");
+        tableColumnCount() {
+            return this.showGroupColumn ? 5 : 4;
         },
-
-        filteredMapMonitors() {
-            if (this.selectedRegion === "ALL") {
-                return this.allMapMonitors;
-            }
-            const target = this.selectedRegion.trim().toLowerCase();
-            return this.allMapMonitors.filter((m) => {
-                const reg = String(m.district || m.mikrotikRegion || "").trim().toLowerCase();
-                return reg === target;
+        staleRegions() {
+            return this.$root.xnetMonitoringOverview?.staleRegions || [];
+        },
+        staleThresholdMinutes() {
+            return Number(this.$root.xnetMonitoringOverview?.thresholdMinutes || 11);
+        },
+        undeployedCount() {
+            return Number(this.$root.xnetMonitoringOverview?.undeployedCount || 0);
+        },
+    },
+    watch: {
+        perPage() {
+            this.$nextTick(() => {
+                this.getImportantHeartbeatListPaged();
             });
         },
 
-        regionGroups() {
-            const groups = [];
-            const rootMonitors = this.$root.monitorList || {};
-            const rootLastHb = this.$root.lastHeartbeatList || {};
-            const rootUptime = this.$root.uptimeList || {};
-
-            for (const g of (this.publicGroupList || [])) {
-                const monitors = (g.monitorList || []).filter((item) => {
-                    const liveMon = rootMonitors[item.id] || item;
-                    return liveMon.device_role !== "pppoe_customer" && liveMon.role !== "pppoe_customer";
-                }).map((item) => {
-                    const id = item.id;
-                    const liveMon = rootMonitors[id] || item;
-                    const liveBeat = rootLastHb[id] || this.publicLastHeartbeatList[id] || null;
-                    const status = liveBeat ? Number(liveBeat.status) : null;
-                    const rawUptime = rootUptime[`${id}_24`] ?? this.publicUptimeList[`${id}_24`];
-                    const uptime24 = rawUptime != null ? (Number(rawUptime) * 100).toFixed(1) : null;
-                    return {
-                        id,
-                        name: liveMon.name || item.name || `#${id}`,
-                        subLabel: liveMon.hostname && liveMon.hostname !== liveMon.name ? liveMon.hostname : "",
-                        status,
-                        uptime24,
-                    };
-                });
-
-                // Offline / Down devices first so operators spot faults immediately
-                monitors.sort((a, b) => {
-                    const rank = (s) => (s === 0 ? 0 : s === 2 ? 1 : s == null ? 2 : 3);
-                    const diff = rank(a.status) - rank(b.status);
-                    if (diff !== 0) return diff;
-                    return String(a.name).localeCompare(String(b.name));
-                });
-
-                const upCount = monitors.filter((m) => m.status === 1).length;
-                const downCount = monitors.filter((m) => m.status === 0).length;
-
-                groups.push({
-                    id: g.id,
-                    name: g.name,
-                    monitors,
-                    upCount,
-                    downCount,
-                });
-            }
-
-            return groups;
-        },
-
-        visibleRegionGroups() {
-            if (this.selectedRegion === "ALL") {
-                return this.regionGroups;
-            }
-            return this.regionGroups.filter((g) => g.name === this.selectedRegion);
-        },
-
-        summary() {
-            let total = 0;
-            let up = 0;
-            let down = 0;
-            for (const g of this.regionGroups) {
-                total += g.monitors.length;
-                up += g.upCount;
-                down += g.downCount;
-            }
-            return { total, up, down };
-        },
-    },
-
-    watch: {
-        "$root.loggedIn"(val) {
-            if (val) {
-                this.loadStatusData();
-            }
+        page() {
+            this.getImportantHeartbeatListPaged();
         },
     },
 
     mounted() {
-        if (this.$root.loggedIn) {
-            this.loadStatusData();
-        }
-        this.pollTimer = setInterval(() => {
-            if (this.$root.loggedIn) {
-                this.loadHeartbeats();
-            }
-        }, 30000);
+        this.getImportantHeartbeatListLength();
+
+        this.$root.emitter.on("newImportantHeartbeat", this.onNewImportantHeartbeat);
+
+        this.initialPerPage = this.perPage;
+
+        window.addEventListener("resize", this.updatePerPage);
+        this.updatePerPage();
     },
 
     beforeUnmount() {
-        if (this.pollTimer) {
-            clearInterval(this.pollTimer);
-            this.pollTimer = null;
-        }
+        this.$root.emitter.off("newImportantHeartbeat", this.onNewImportantHeartbeat);
+
+        window.removeEventListener("resize", this.updatePerPage);
     },
 
     methods: {
-        authHeaders() {
-            const token = this.$root.storage ? this.$root.storage().token : null;
-            if (token && token !== "autoLogin") {
-                return { Authorization: `Bearer ${token}` };
+        getGroupName(monitorID) {
+            const monitor = this.$root.monitorList[monitorID];
+            if (!monitor || monitor.parent == null) {
+                return "";
             }
-            return {};
+            const parent = this.$root.monitorList[monitor.parent];
+            return parent ? parent.name : "";
         },
 
-        async loadStatusData() {
-            this.loading = true;
-            try {
-                const headers = this.authHeaders();
-                const res = await axios.get(`${getResBaseURL()}/api/status-page/${this.slug}`, { headers });
-                if (res.data) {
-                    this.pageTitle = res.data.config?.title || "X NET";
-                    this.publicGroupList = Array.isArray(res.data.publicGroupList) ? res.data.publicGroupList : [];
+        getGroupId(monitorID) {
+            const monitor = this.$root.monitorList[monitorID];
+            return monitor && monitor.parent != null ? monitor.parent : null;
+        },
+
+        onNewImportantHeartbeat(heartbeat) {
+            if (this.page === 1) {
+                this.displayedRecords.unshift(heartbeat);
+                if (this.displayedRecords.length > this.perPage) {
+                    this.displayedRecords.pop();
                 }
-                await this.loadHeartbeats();
-            } catch (e) {
-                if (e?.response?.status !== 401) {
-                    console.warn("[StatusPage] Failed to load status data:", e.message);
-                }
-            } finally {
-                this.loading = false;
+                this.importantHeartBeatListLength += 1;
             }
         },
 
-        async loadHeartbeats() {
-            try {
-                const headers = this.authHeaders();
-                const res = await axios.get(`${getResBaseURL()}/api/status-page/heartbeat/${this.slug}`, { headers });
-                if (res.data) {
-                    this.publicHeartbeatList = res.data.heartbeatList || {};
-                    this.publicUptimeList = res.data.uptimeList || {};
+        getImportantHeartbeatListLength() {
+            this.$root.getSocket().emit("monitorImportantHeartbeatListCount", null, (res) => {
+                if (res && res.ok) {
+                    this.importantHeartBeatListLength = res.count;
+                    this.getImportantHeartbeatListPaged();
                 }
-            } catch {
-                // non-blocking
+            });
+        },
+
+        getImportantHeartbeatListPaged() {
+            const offset = (this.page - 1) * this.perPage;
+            this.$root.getSocket().emit("monitorImportantHeartbeatListPaged", null, offset, this.perPage, (res) => {
+                if (res && res.ok) {
+                    this.displayedRecords = res.data;
+                }
+            });
+        },
+
+        updatePerPage() {
+            const tableContainer = this.$refs.tableContainer;
+            if (!tableContainer || !tableContainer.offsetHeight) {
+                return;
+            }
+            const tableContainerHeight = tableContainer.offsetHeight;
+            const availableHeight = window.innerHeight - tableContainerHeight;
+            const additionalPerPage = Math.floor(availableHeight / 58);
+
+            if (additionalPerPage > 0) {
+                this.perPage = Math.max(this.initialPerPage, this.perPage + additionalPerPage);
+            } else {
+                this.perPage = this.initialPerPage;
             }
         },
 
-        toggleGroup(name) {
-            this.collapsedGroups[name] = !this.collapsedGroups[name];
+        clearAllEventsDialog() {
+            this.$refs.confirmClearEvents.show();
         },
+        clearAllEvents() {
+            this.clearingAllEvents = true;
+            const monitorIDs = Object.keys(this.$root.monitorList);
+            let failed = 0;
+            const total = monitorIDs.length;
 
-        isGroupCollapsed(name) {
-            return Boolean(this.collapsedGroups[name]);
-        },
+            if (total === 0) {
+                this.clearingAllEvents = false;
+                this.$root.toastError(this.$t("No monitors found"));
+                return;
+            }
 
-        statusDotClass(status) {
-            if (status === 1) return "dot-up";
-            if (status === 0) return "dot-down";
-            if (status === 2) return "dot-pending";
-            return "dot-unknown";
-        },
-
-        statusBadgeClass(status) {
-            if (status === 1) return "bg-success";
-            if (status === 0) return "bg-danger";
-            if (status === 2) return "bg-warning text-dark";
-            return "bg-secondary";
-        },
-
-        uptimeBadgeClass(status) {
-            if (status === 0) return "bg-danger-subtle text-danger-emphasis";
-            return "bg-light text-dark border";
-        },
-
-        statusLabel(status) {
-            if (status === 1) return this.$t("Up");
-            if (status === 0) return this.$t("Down");
-            if (status === 2) return this.$t("Pending");
-            return this.$t("Unknown");
+            monitorIDs.forEach((monitorID) => {
+                this.$root.getSocket().emit("clearEvents", monitorID, (res) => {
+                    if (!res || !res.ok) {
+                        failed++;
+                    }
+                });
+            });
+            this.clearingAllEvents = false;
+            this.page = 1;
+            this.getImportantHeartbeatListLength();
+            if (failed === 0) {
+                this.$root.toastSuccess(this.$t("Events cleared successfully"));
+            } else {
+                this.$root.toastError(
+                    this.$t("Could not clear events", {
+                        failed,
+                        total,
+                    })
+                );
+            }
         },
     },
 };
 </script>
 
 <style lang="scss" scoped>
-.internal-status-page {
+@import "../assets/vars";
+
+.status-events-page {
     max-width: 1400px;
     margin: 0 auto;
 }
 
-.status-refresh-btn {
-    min-height: 40px;
+.num {
+    font-size: 30px;
+    color: $primary;
+    font-weight: bold;
+    display: block;
 }
 
-.region-pills {
-    display: flex;
-    gap: 8px;
+.shadow-box {
+    padding: 20px;
+}
+
+table {
+    font-size: 14px;
+
+    tr {
+        transition: all ease-in-out 0.2ms;
+    }
+
+    @media (max-width: 550px) {
+        table-layout: fixed;
+        overflow-wrap: break-word;
+    }
+}
+
+@media screen and (max-width: 1280px) {
+    .name-column {
+        min-width: 150px;
+    }
+}
+
+@media screen and (min-aspect-ratio: 4/3) {
+    .name-column {
+        min-width: 200px;
+    }
+}
+
+.table-wrapper {
     overflow-x: auto;
-    padding-bottom: 4px;
-    -webkit-overflow-scrolling: touch;
 }
 
-.region-pill {
-    flex: 0 0 auto;
-    min-height: 40px;
-    padding: 6px 14px;
-    border-radius: 999px;
-    border: 1px solid rgba(128, 128, 128, 0.3);
-    background: var(--bs-body-bg);
-    color: var(--bs-body-color);
-    font-size: 0.9rem;
-    font-weight: 500;
-    cursor: pointer;
+.stat-title {
     white-space: nowrap;
-
-    &.active {
-        background: #0d6efd;
-        border-color: #0d6efd;
-        color: #fff;
-    }
-
-    .pill-count {
-        font-size: 0.8rem;
-        opacity: 0.85;
-    }
-
-    .pill-down {
-        font-weight: 700;
-    }
 }
 
-.status-map-card {
-    border-radius: 12px;
-    overflow: hidden;
+.datetime-col {
+    white-space: nowrap;
 }
 
-.region-card {
-    border-radius: 12px;
-    overflow: hidden;
-    padding: 0;
+.xnet-stale-banner {
+    border-radius: 10px;
 }
 
-.region-card-header {
-    background: transparent;
-    border: none;
-    padding: 14px 16px;
-    min-height: 52px;
-    color: inherit;
-    cursor: pointer;
-    border-bottom: 1px solid rgba(128, 128, 128, 0.15);
-}
-
-.region-device-list {
-    display: flex;
-    flex-direction: column;
-}
-
-.device-row {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 12px;
-    padding: 12px 16px;
-    min-height: 52px;
-    text-decoration: none;
-    color: inherit;
-    border-bottom: 1px solid rgba(128, 128, 128, 0.1);
-    transition: background-color 0.12s ease;
-
-    &:last-child {
-        border-bottom: none;
-    }
-
-    &:hover,
-    &:active {
-        background: rgba(13, 110, 253, 0.06);
-    }
-}
-
-.status-dot {
-    width: 11px;
-    height: 11px;
-    border-radius: 50%;
-    flex-shrink: 0;
-
-    &.dot-up {
-        background: #198754;
-    }
-
-    &.dot-down {
-        background: #dc3545;
-    }
-
-    &.dot-pending {
-        background: #ffc107;
-    }
-
-    &.dot-unknown {
-        background: #6c757d;
-    }
-}
-
-.device-name {
+.xnet-stale-pill {
+    padding: 6px 10px;
+    font-size: 12px;
     font-weight: 600;
-    font-size: 0.95rem;
+    border-radius: 999px;
 }
 
-.uptime-badge {
-    font-size: 0.78rem;
+.xnet-undeployed-bar {
+    padding: 12px 16px !important;
 }
 
-@media (max-width: 768px) {
-    .status-map-card :deep(#leaflet-map) {
-        height: 55vh !important;
-        min-height: 340px !important;
-        max-height: 520px !important;
+@media (max-width: 767.98px) {
+    .quick-stats-row {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 10px;
     }
 
-    .status-refresh-btn,
-    .region-pill {
-        min-height: 44px;
+    .quick-stats-row .stat-col {
+        width: 100%;
+        padding: 4px 2px;
+    }
+
+    .stat-title {
+        font-size: 14px;
+        margin-bottom: 4px;
+    }
+
+    .num {
+        font-size: 24px;
+    }
+
+    .datetime-col {
+        white-space: normal;
     }
 }
 </style>

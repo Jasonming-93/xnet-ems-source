@@ -58,7 +58,7 @@
                     <div
                         v-for="emp in employees"
                         :key="emp.id"
-                        class="employee-card p-3 mb-2 rounded border"
+                        class="employee-card p-3 mb-2"
                         :class="{ 'opacity-75': !emp.active }"
                     >
                         <div class="d-flex flex-wrap justify-content-between align-items-start gap-2">
@@ -82,16 +82,16 @@
                                     </span>
                                 </div>
 
-                                <div class="mt-2 small text-muted">
+                                <div class="mt-2 small emp-meta-line">
                                     <span>{{ $t("Allowed Regions") }}: </span>
                                     <template v-if="emp.role === 'admin'">
-                                        <span class="badge bg-light text-dark border">{{ $t("All Regions") }}</span>
+                                        <span class="badge emp-all-region-badge">{{ $t("All Regions") }}</span>
                                     </template>
                                     <template v-else-if="emp.allowedRegions && emp.allowedRegions.length > 0">
                                         <span
                                             v-for="reg in emp.allowedRegions"
                                             :key="reg"
-                                            class="badge bg-primary-subtle text-primary-emphasis border me-1 mb-1"
+                                            class="badge emp-region-badge me-1 mb-1"
                                         >
                                             {{ reg }}
                                         </span>
@@ -101,13 +101,13 @@
                                     </template>
                                 </div>
 
-                                <div v-if="emp.role !== 'admin'" class="mt-1 small text-muted">
+                                <div v-if="emp.role !== 'admin'" class="mt-1 small emp-meta-line">
                                     <span>{{ $t("employeeExtraPermissions") }}: </span>
                                     <template v-if="emp.permissions && emp.permissions.length > 0">
                                         <span
                                             v-for="perm in emp.permissions"
                                             :key="perm"
-                                            class="badge bg-warning-subtle text-warning-emphasis border me-1 mb-1"
+                                            class="badge emp-perm-badge me-1 mb-1"
                                         >
                                             {{ permissionLabel(perm) }}
                                         </span>
@@ -255,7 +255,7 @@
 
                         <div v-if="form.role !== 'admin'" class="mb-3">
                             <label class="form-label">{{ $t("Allowed Regions") }}</label>
-                            <div class="region-checkboxes p-2 border rounded mb-2">
+                            <div class="region-checkboxes p-2 mb-2">
                                 <div v-if="allSelectableRegions.length === 0" class="small text-muted">
                                     {{ $t("No regions discovered yet. Add one below.") }}
                                 </div>
@@ -293,7 +293,7 @@
 
                         <div v-if="form.role !== 'admin'" class="mb-3">
                             <label class="form-label">{{ $t("employeeExtraPermissions") }}</label>
-                            <div class="p-2 border rounded">
+                            <div class="perm-checkboxes p-2">
                                 <div class="form-check mb-1">
                                     <input
                                         id="perm-push-url"
@@ -614,12 +614,83 @@ export default {
 </script>
 
 <style scoped lang="scss">
+@import "../../assets/vars.scss";
+
 .employee-card {
-    background: var(--bs-body-bg);
+    background: #fff;
+    border: 1px solid #e5e7eb;
+    border-radius: 10px;
+    transition: border-color 0.15s ease;
+
+    .dark & {
+        background: $dark-bg;
+        border-color: $dark-border-color;
+        color: $dark-font-color;
+    }
+}
+
+.emp-meta-line {
+    color: #6c757d;
+
+    .dark & {
+        color: $secondary-text;
+    }
+}
+
+.emp-all-region-badge {
+    background: rgba(108, 117, 125, 0.14);
+    color: #495057;
+    border: 1px solid rgba(108, 117, 125, 0.3);
+    font-weight: 500;
+
+    .dark & {
+        background: rgba(177, 184, 192, 0.12);
+        color: #e6edf3;
+        border-color: rgba(177, 184, 192, 0.28);
+    }
+}
+
+.emp-region-badge {
+    background: rgba(92, 221, 139, 0.16);
+    color: #146c43;
+    border: 1px solid rgba(92, 221, 139, 0.42);
+    font-weight: 600;
+
+    .dark & {
+        background: rgba(92, 221, 139, 0.14);
+        color: $highlight;
+        border-color: rgba(92, 221, 139, 0.35);
+    }
+}
+
+.emp-perm-badge {
+    background: rgba(248, 163, 6, 0.16);
+    color: #996404;
+    border: 1px solid rgba(248, 163, 6, 0.4);
+    font-weight: 600;
+
+    .dark & {
+        background: rgba(248, 163, 6, 0.15);
+        color: #fbbf24;
+        border-color: rgba(248, 163, 6, 0.38);
+    }
 }
 
 .employee-actions .btn {
     min-height: 36px;
+}
+
+.region-checkboxes,
+.perm-checkboxes {
+    border: 1px solid #dee2e6;
+    border-radius: 8px;
+    background: #f8f9fa;
+
+    .dark & {
+        background: $dark-bg;
+        border-color: $dark-border-color;
+        color: $dark-font-color;
+    }
 }
 
 .region-checkboxes {
@@ -638,7 +709,7 @@ export default {
 .emp-modal-backdrop {
     position: fixed;
     inset: 0;
-    background: rgba(0, 0, 0, 0.5);
+    background: rgba(0, 0, 0, 0.65);
     z-index: 1060;
     display: flex;
     align-items: center;
@@ -651,8 +722,15 @@ export default {
     max-width: 520px;
     max-height: 90vh;
     overflow-y: auto;
-    border-radius: 12px;
-    background: var(--bs-body-bg, #fff);
+    border-radius: 10px;
+    background: #fff;
+    border: 1px solid #dee2e6;
+
+    .dark & {
+        background: $dark-header-bg;
+        border-color: $dark-border-color;
+        color: $dark-font-color;
+    }
 }
 
 @media (max-width: 576px) {
