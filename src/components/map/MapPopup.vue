@@ -18,12 +18,6 @@
         <div class="popup-body">
             <table class="info-table">
                 <tbody>
-                    <!-- PPPoE Username -->
-                    <tr v-if="(monitor.role === 'pppoe_onu' || monitor.role === 'pppoe_customer') && monitor.pppoeUser">
-                        <td class="td-label">{{ $t('pppoe_username') }}</td>
-                        <td class="td-value font-monospace fw-bold">{{ monitor.pppoeUser }}</td>
-                    </tr>
-
                     <!-- Last Report (when available) -->
                     <tr v-if="lastSeenDisplay">
                         <td class="td-label">{{ $t('xnet_last_report') }}</td>

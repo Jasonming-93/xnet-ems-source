@@ -1829,5 +1829,6 @@
     "Total": "Total",
     "Wireless": "Wireless",
     "inv_notes": "Notes",
-    "wireless_link": "Wireless Link"
+    "wireless_link": "Wireless Link",
+    "monitor_type_xnet_report": "X-NET Report (Hotspot ONU)"
 }

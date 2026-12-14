@@ -1829,5 +1829,6 @@
     "Total": "Jumla",
     "Wireless": "Isiyo na Waya",
     "inv_notes": "Maelezo",
-    "wireless_link": "Kiungo kisicho na Waya"
+    "wireless_link": "Kiungo kisicho na Waya",
+    "monitor_type_xnet_report": "Ripoti ya X-NET (Hotspot ONU)"
 }

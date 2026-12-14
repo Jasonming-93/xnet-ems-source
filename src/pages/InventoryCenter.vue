@@ -118,8 +118,6 @@
                             <option value="">— {{ $t('none') }} —</option>
                             <optgroup label="ONU">
                                 <option value="standard">{{ $t('role_standard') }}</option>
-                                <option value="pppoe_onu">{{ $t('role_pppoe_onu') }}</option>
-                                <option value="pppoe_customer">{{ $t('role_pppoe_customer') }}</option>
                             </optgroup>
                             <optgroup label="Core & Access">
                                 <option value="router">{{ $t('role_router') }}</option>
@@ -149,7 +147,7 @@
                             <option value="tcp">TCP Port</option>
                             <option value="dns">DNS</option>
                             <option value="snmp">SNMP</option>
-                            <option value="push">Push (PPPoE)</option>
+                            <option value="push">{{ $t('monitor_type_xnet_report') }}</option>
                             <option value="manual">{{ $t('Manual') }}</option>
                         </select>
                     </div>
@@ -570,7 +568,7 @@ v-if="$root.isAdmin"
                             <option value="tcp">TCP Port</option>
                             <option value="dns">DNS</option>
                             <option value="snmp">SNMP</option>
-                            <option value="push">Push (PPPoE)</option>
+                            <option value="push">{{ $t('monitor_type_xnet_report') }}</option>
                             <option value="manual">{{ $t('Manual') }}</option>
                         </select>
                     </div>
@@ -600,8 +598,6 @@ v-model="editModal.data.friendly_name"
                             <option value="">— {{ $t('none') }} —</option>
                             <optgroup label="ONU">
                                 <option value="standard">{{ $t('role_standard') }}</option>
-                                <option value="pppoe_onu">{{ $t('role_pppoe_onu') }}</option>
-                                <option value="pppoe_customer">{{ $t('role_pppoe_customer') }}</option>
                             </optgroup>
                             <optgroup label="Core & Access">
                                 <option value="router">{{ $t('role_router') }}</option>

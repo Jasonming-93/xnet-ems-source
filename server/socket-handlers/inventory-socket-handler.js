@@ -73,7 +73,9 @@ function inventorySocketHandler(socket, server, io, { checkLogin, startMonitor }
     socket.on("listInventoryAssets", async (filters, callback) => {
         try {
             checkLogin(socket);
-            const rawList = await InventoryAssetService.listAssets(filters || {});
+            const rawList = (await InventoryAssetService.listAssets(filters || {})).filter(
+                (a) => a.device_type !== "pppoe_customer"
+            );
             const list = EmployeeAuthService.filterInventoryAssetsForActor(rawList, socket);
             let deployed = 0, inventory = 0, maintenance = 0, retired = 0;
             for (const a of list) {
@@ -816,7 +818,9 @@ function inventorySocketHandler(socket, server, io, { checkLogin, startMonitor }
     socket.on("getInventoryMetrics", async (callback) => {
         try {
             checkLogin(socket);
-            const rawList = await InventoryAssetService.listAssets({});
+            const rawList = (await InventoryAssetService.listAssets({})).filter(
+                (a) => a.device_type !== "pppoe_customer"
+            );
             const list = EmployeeAuthService.filterInventoryAssetsForActor(rawList, socket);
             let deployed = 0, inventory = 0, maintenance = 0, retired = 0;
             for (const a of list) {

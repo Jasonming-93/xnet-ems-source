@@ -178,7 +178,7 @@ export default {
                 includeMikrotikRoots: Boolean(this.$root.loggedIn),
                 coordsResolver: (id, rawLat, rawLng) => resolveCoords(id, rawLat, rawLng),
                 pathResolver: (id, rawPath) => resolveLinePath(id, rawPath),
-            });
+            }).filter((m) => m.role !== "pppoe_customer");
         },
 
         filteredMapMonitors() {
@@ -199,18 +199,20 @@ export default {
             const rootUptime = this.$root.uptimeList || {};
 
             for (const g of (this.publicGroupList || [])) {
-                const monitors = (g.monitorList || []).map((item) => {
+                const monitors = (g.monitorList || []).filter((item) => {
+                    const liveMon = rootMonitors[item.id] || item;
+                    return liveMon.device_role !== "pppoe_customer" && liveMon.role !== "pppoe_customer";
+                }).map((item) => {
                     const id = item.id;
                     const liveMon = rootMonitors[id] || item;
                     const liveBeat = rootLastHb[id] || this.publicLastHeartbeatList[id] || null;
                     const status = liveBeat ? Number(liveBeat.status) : null;
                     const rawUptime = rootUptime[`${id}_24`] ?? this.publicUptimeList[`${id}_24`];
                     const uptime24 = rawUptime != null ? (Number(rawUptime) * 100).toFixed(1) : null;
-                    const isPppoe = liveMon.device_role === "pppoe_customer" || liveMon.role === "pppoe_customer";
                     return {
                         id,
                         name: liveMon.name || item.name || `#${id}`,
-                        subLabel: isPppoe ? "PPPoE" : (liveMon.hostname && liveMon.hostname !== liveMon.name ? liveMon.hostname : ""),
+                        subLabel: liveMon.hostname && liveMon.hostname !== liveMon.name ? liveMon.hostname : "",
                         status,
                         uptime24,
                     };

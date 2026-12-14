@@ -726,18 +726,16 @@ class DiscoveryService {
             }
         }
 
-        // Optional: ingest PPPoE active sessions when payload includes `pppoe` array
+        // PPPoE is not tracked in EMS; ignore any legacy `pppoe` array gracefully so existing MikroTik scripts keep working
         if (hasPppoe) {
-            const pppoeFullSnapshot = payload.pppoe_full_snapshot !== false && payload.pppoeFullSnapshot !== false;
-            stats.pppoe = await PppoeCustomerService.ingestReport(region, payload.pppoe, {
-                fullSnapshot: pppoeFullSnapshot,
-                source: payload.source || null,
-                sourceIp,
-                io: options.io || null,
-                userId: options.userId || null,
-                startMonitor: options.startMonitor || null,
-                now: options.now || null,
-            });
+            stats.pppoe = {
+                ignored: true,
+                received: Array.isArray(payload.pppoe) ? payload.pppoe.length : 0,
+                online: 0,
+                created: 0,
+                updated: 0,
+                markedOffline: 0,
+            };
         }
 
         log.info(

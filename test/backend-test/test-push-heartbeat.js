@@ -285,11 +285,10 @@ describe("Push-Driven Discovery Heartbeats & 11-Minute Staleness Watchdog", () =
         assert.strictEqual(notifications[0].status, UP);
     });
 
-    test("3) PPPoE preserves full-snapshot immediate offline AND goes DOWN + notifies on >11m regional reporter silence", async () => {
+    test("3) Legacy PPPoE array in discovery report is gracefully ignored without creating PPPoE records", async () => {
         notifications.length = 0;
 
-        // Report 2 PPPoE customers online at 11:00:00
-        await DiscoveryService.ingestReport(
+        const stats = await DiscoveryService.ingestReport(
             {
                 region: "Brookside",
                 hosts: [],
@@ -302,37 +301,12 @@ describe("Push-Driven Discovery Heartbeats & 11-Minute Staleness Watchdog", () =
             { now: "2026-12-13 11:00:00" }
         );
 
+        assert.strictEqual(stats.pppoe.ignored, true);
+        assert.strictEqual(stats.pppoe.created, 0);
         const alice = await PppoeCustomerService.findByRegionAndUsername("Brookside", "alice.hb");
         const bob = await PppoeCustomerService.findByRegionAndUsername("Brookside", "bob.hb");
-        assert.strictEqual((await getLatestHeartbeat(alice.current_monitor_id)).status, UP);
-        assert.strictEqual((await getLatestHeartbeat(bob.current_monitor_id)).status, UP);
-
-        // Full-snapshot report at 11:05:00 omitting bob.hb -> bob immediately marked DOWN + notification fired
-        notifications.length = 0;
-        await DiscoveryService.ingestReport(
-            {
-                region: "Brookside",
-                hosts: [],
-                pppoe: [
-                    { name: "alice.hb", address: "192.168.185.31", callerId: "AA:11:22:33:44:01", uptime: "01:05:00", service: "pppoe" },
-                ],
-            },
-            null,
-            { now: "2026-12-13 11:05:00" }
-        );
-        assert.strictEqual((await getLatestHeartbeat(alice.current_monitor_id)).status, UP);
-        assert.strictEqual((await getLatestHeartbeat(bob.current_monitor_id)).status, DOWN);
-        assert.strictEqual(notifications.some((n) => n.monitorId === Number(bob.current_monitor_id) && n.status === DOWN), true);
-
-        // Now entire Brookside MikroTik goes silent -> at 11:17:00 (12m after alice's last_seen_at),
-        // watchdog marks alice.hb (AND stale Brookside ONUs) DOWN + triggers notifications!
-        notifications.length = 0;
-        const outageSweep = await DiscoveryHeartbeatService.sweepStaleMonitors({ now: "2026-12-13 11:17:00" });
-        assert.ok(outageSweep.monitorIds.includes(Number(alice.current_monitor_id)));
-        assert.strictEqual((await getLatestHeartbeat(alice.current_monitor_id)).status, DOWN);
-        const aliceAfter = await PppoeCustomerService.findByRegionAndUsername("Brookside", "alice.hb");
-        assert.strictEqual(JSON.parse(aliceAfter.custom_json).pppoe_online, false);
-        assert.strictEqual(notifications.some((n) => n.monitorId === Number(alice.current_monitor_id) && n.status === DOWN), true);
+        assert.strictEqual(alice, null);
+        assert.strictEqual(bob, null);
     });
 
     test("4) matches MAC-less deployed ONU by (region + management IP), and startup backfill ignores manual & TEST-DATA monitors", async () => {

@@ -1829,5 +1829,6 @@
     "Switching": "交换设备",
     "Total": "总计",
     "Wireless": "无线设备",
-    "wireless_link": "无线链路"
+    "wireless_link": "无线链路",
+    "monitor_type_xnet_report": "X-NET 上报 (Hotspot ONU)"
 }

@@ -209,16 +209,16 @@ describe("Region Auto-Tags, Single Status Page (X NET), & Test Data Generate/Cle
 
         const sock = createMockSocket(userId);
 
-        // Generate 27 test devices (12 ONUs + 15 PPPoE customers, 3 per region) across 5 regions
+        // Generate 12 Hotspot ONU test devices across 5 regions (0 PPPoE)
         const gen1 = await sock.call("generateTestData");
         assert.strictEqual(gen1.ok, true);
-        assert.strictEqual(gen1.data.createdAssets, 27);
+        assert.strictEqual(gen1.data.createdAssets, 12);
         assert.strictEqual(gen1.data.onuFixtures, 12);
-        assert.strictEqual(gen1.data.pppoeFixtures, 15);
+        assert.strictEqual(gen1.data.pppoeFixtures, 0);
         assert.strictEqual(gen1.data.createdGroups, 0);
-        assert.strictEqual(gen1.data.deployedMonitors, 27);
+        assert.strictEqual(gen1.data.deployedMonitors, 12);
         assert.strictEqual(gen1.data.skippedCount, 0);
-        assert.strictEqual(sock.startedMonitorIds.length, 27);
+        assert.strictEqual(sock.startedMonitorIds.length, 12);
 
         // Verify ONLY 1 status page exists: `xnet` (NO test-north / test-south standalone status pages!)
         const allStatusPages = await R.getCol("SELECT slug FROM status_page ORDER BY slug ASC");
@@ -238,12 +238,12 @@ describe("Region Auto-Tags, Single Status Page (X NET), & Test Data Generate/Cle
              ORDER BY m.id ASC`,
             [realMonitorId]
         );
-        assert.strictEqual(testMonitors.length, 27);
+        assert.strictEqual(testMonitors.length, 12);
 
         const onuTestMonitors = testMonitors.filter((m) => m.role !== "pppoe_customer");
         const pppoeTestMonitors = testMonitors.filter((m) => m.role === "pppoe_customer");
         assert.strictEqual(onuTestMonitors.length, 12);
-        assert.strictEqual(pppoeTestMonitors.length, 15);
+        assert.strictEqual(pppoeTestMonitors.length, 0);
 
         // Startup IP-name normalization must leave PPPoE customer monitor names as usernames (NOT IP)
         const normCheck = await StatusPageService.normalizeDeployedInventoryMonitorNames();
@@ -278,18 +278,8 @@ describe("Region Auto-Tags, Single Status Page (X NET), & Test Data Generate/Cle
             }
         }
 
-        // Verify each of the 5 regions has exactly 3 PPPoE test customers
-        const pppoeCountsByRegion = {};
-        for (const m of pppoeTestMonitors) {
-            pppoeCountsByRegion[m.district] = (pppoeCountsByRegion[m.district] || 0) + 1;
-        }
-        assert.deepStrictEqual(pppoeCountsByRegion, {
-            "Brookside": 3,
-            "ATHI RIVER": 3,
-            "KAWANGWARE": 3,
-            "TEST-NORTH": 3,
-            "TEST-SOUTH": 3,
-        });
+        // Verify 0 PPPoE test customers generated
+        assert.strictEqual(pppoeTestMonitors.length, 0);
 
         // Verify status page `xnet` has all 5 region groups
         const xnet = await R.findOne("status_page", " slug = ? ", ["xnet"]);
@@ -307,7 +297,7 @@ describe("Region Auto-Tags, Single Status Page (X NET), & Test Data Generate/Cle
         assert.strictEqual(gen2.ok, true);
         assert.strictEqual(gen2.data.createdAssets, 0);
         assert.strictEqual(gen2.data.deployedMonitors, 0);
-        assert.strictEqual(gen2.data.skippedCount, 27);
+        assert.strictEqual(gen2.data.skippedCount, 12);
 
         // Simulate legacy standalone status pages `test-north` and `test-south` from an earlier deploy
         for (const legacySlug of ["test-north", "test-south"]) {
@@ -326,11 +316,11 @@ describe("Region Auto-Tags, Single Status Page (X NET), & Test Data Generate/Cle
             ["test-north", "test-south", "xnet"]
         );
 
-        // Clear test data -> removes all 27 test devices (12 ONUs + 15 PPPoE), legacy test-north/test-south status pages, empty groups; preserves real Brookside .41 + Brookside tag
+        // Clear test data -> removes all 12 test Hotspot ONUs, legacy test-north/test-south status pages, empty groups; preserves real Brookside .41 + Brookside tag
         const clr = await sock.call("clearTestData");
         assert.strictEqual(clr.ok, true);
-        assert.strictEqual(clr.data.deletedAssets, 27);
-        assert.strictEqual(clr.data.deletedMonitors, 27);
+        assert.strictEqual(clr.data.deletedAssets, 12);
+        assert.strictEqual(clr.data.deletedMonitors, 12);
         assert.strictEqual(clr.data.deletedLegacyStatusPages, 2);
 
         // Only X NET status page remains (test-north / test-south are gone)

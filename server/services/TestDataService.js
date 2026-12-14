@@ -613,51 +613,10 @@ class TestDataService {
             deployedMonitors++;
         }
 
-        // Generate 15 test PPPoE customers (3 per region across all 5 regions),
-        // tagged with TEST-DATA + PPPoE + Region, with initial UP heartbeat and coordinates.
-        let pppoeCreated = 0;
-        for (const pSpec of TEST_PPPOE_FIXTURES) {
-            const res = await PppoeCustomerService.upsertPppoeCustomer(
-                {
-                    region: pSpec.region,
-                    username: pSpec.username,
-                    sn: pSpec.sn,
-                    ip: pSpec.ip,
-                    mac: pSpec.mac,
-                    profile: pSpec.profile,
-                    service: pSpec.service,
-                    uptime: pSpec.uptime,
-                    latitude: pSpec.latitude,
-                    longitude: pSpec.longitude,
-                    online: true,
-                    notes: "Auto-generated PPPoE test fixture (TEST-DATA)",
-                },
-                {
-                    userId,
-                    io: options.io || null,
-                    startMonitor: options.startMonitor || null,
-                    extraTagNames: [TEST_DATA_TAG],
-                    extraTagIds: [tag.id],
-                    testDataTag: TEST_DATA_TAG,
-                    vendor: "X-NET Demo",
-                }
-            );
-            assetIds.push(res.assetId);
-            if (res.monitorId) {
-                monitorIds.push(res.monitorId);
-            }
-            if (res.created) {
-                createdAssets++;
-                pppoeCreated++;
-            }
-            if (res.monitorCreated) {
-                deployedMonitors++;
-            } else {
-                skippedCount++;
-            }
-        }
-
-        const totalFixtures = TEST_FIXTURES.length + TEST_PPPOE_FIXTURES.length;
+        // PPPoE customers are no longer managed in EMS; only generate Hotspot ONU fixtures.
+        // Legacy TEST-DATA PPPoE records (if any) are still cleaned up by clearTestData().
+        const pppoeCreated = 0;
+        const totalFixtures = TEST_FIXTURES.length;
         apicache.clear();
         log.info(
             "test-data",
@@ -669,7 +628,7 @@ class TestDataService {
             tagId: tag.id,
             totalFixtures,
             onuFixtures: TEST_FIXTURES.length,
-            pppoeFixtures: TEST_PPPOE_FIXTURES.length,
+            pppoeFixtures: 0,
             pppoeCreated,
             createdAssets,
             createdGroups: 0,
