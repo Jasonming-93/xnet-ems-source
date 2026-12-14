@@ -1,8 +1,9 @@
 <template>
     <div class="dev-tools-settings my-4">
-        <div v-if="!$root.isAdmin" class="alert alert-warning">
+        <p v-if="!$root.isAdmin" class="form-text text-muted small my-2">
+            <font-awesome-icon icon="lock" class="me-1" />
             {{ $t("employeeAdminOnly") }}
-        </div>
+        </p>
 
         <template v-else>
             <h5 class="mb-2">{{ $t("Dev & Testing") }}</h5>

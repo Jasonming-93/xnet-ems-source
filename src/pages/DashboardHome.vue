@@ -31,32 +31,29 @@
                 </div>
             </div>
 
-            <!-- Top Controls Row: Region Filter Pills + Refresh (No duplicate X NET title) -->
-            <div class="map-toolbar d-flex align-items-center justify-content-between gap-2 mb-2">
-                <div v-if="regionGroups.length > 1" class="region-pills flex-fill">
-                    <button
-                        type="button"
-                        class="region-pill"
-                        :class="{ active: selectedRegion === 'ALL' }"
-                        @click="selectedRegion = 'ALL'"
+            <!-- Row 1 (Top): Compact Summary Stats + Refresh -->
+            <div class="map-stats-line d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2">
+                <div class="d-flex flex-wrap align-items-center gap-2">
+                    <span class="stat-chip stat-chip-up">
+                        <span class="stat-dot dot-up"></span>
+                        {{ $t("Up") }}: {{ summary.up }}
+                    </span>
+                    <span class="stat-chip" :class="summary.down > 0 ? 'stat-chip-down-alert' : 'stat-chip-muted'">
+                        <span class="stat-dot" :class="summary.down > 0 ? 'dot-down' : 'dot-unknown'"></span>
+                        {{ $t("Down") }}: {{ summary.down }}
+                    </span>
+                    <span class="stat-chip stat-chip-muted">
+                        {{ $t("Total") }}: {{ summary.total }}
+                    </span>
+                    <router-link
+                        v-if="undeployedCount > 0"
+                        :to="{ path: '/inventory', query: { filter: 'stock' } }"
+                        class="stat-chip stat-chip-warn text-decoration-none"
                     >
-                        {{ $t("All Regions") }} ({{ summary.total }})
-                    </button>
-                    <button
-                        v-for="group in regionGroups"
-                        :key="group.id || group.name"
-                        type="button"
-                        class="region-pill"
-                        :class="{ active: selectedRegion === group.name }"
-                        @click="selectedRegion = group.name"
-                    >
-                        <span>{{ group.name }}</span>
-                        <span class="pill-count ms-1" :class="{ 'pill-down': group.downCount > 0 }">
-                            {{ group.upCount }}/{{ group.monitors.length }}
-                        </span>
-                    </button>
+                        <font-awesome-icon icon="box" class="me-1" />
+                        {{ $t("xnet_undeployed_banner", { count: undeployedCount }) }} →
+                    </router-link>
                 </div>
-                <div v-else class="flex-fill"></div>
 
                 <button
                     type="button"
@@ -69,32 +66,34 @@
                 </button>
             </div>
 
-            <!-- Compact Stats Line Underneath -->
-            <div class="map-stats-line d-flex flex-wrap align-items-center gap-2 mb-3">
-                <span class="stat-chip stat-chip-up">
-                    <span class="stat-dot dot-up"></span>
-                    {{ $t("Up") }}: {{ summary.up }}
-                </span>
-                <span class="stat-chip" :class="summary.down > 0 ? 'stat-chip-down-alert' : 'stat-chip-muted'">
-                    <span class="stat-dot" :class="summary.down > 0 ? 'dot-down' : 'dot-unknown'"></span>
-                    {{ $t("Down") }}: {{ summary.down }}
-                </span>
-                <span class="stat-chip stat-chip-muted">
-                    {{ $t("Total") }}: {{ summary.total }}
-                </span>
-                <router-link
-                    v-if="undeployedCount > 0"
-                    :to="{ path: '/inventory', query: { filter: 'stock' } }"
-                    class="stat-chip stat-chip-warn text-decoration-none ms-auto"
+            <!-- Row 2 (Below stats, above map): Single Region Filter Bar -->
+            <div v-if="regionGroups.length > 1" class="region-pills mb-3">
+                <button
+                    type="button"
+                    class="region-pill"
+                    :class="{ active: selectedRegion === 'ALL' }"
+                    @click="selectedRegion = 'ALL'"
                 >
-                    <font-awesome-icon icon="box" class="me-1" />
-                    {{ $t("xnet_undeployed_banner", { count: undeployedCount }) }} →
-                </router-link>
+                    {{ $t("All Regions") }} ({{ summary.total }})
+                </button>
+                <button
+                    v-for="group in regionGroups"
+                    :key="group.id || group.name"
+                    type="button"
+                    class="region-pill"
+                    :class="{ active: selectedRegion === group.name }"
+                    @click="selectedRegion = group.name"
+                >
+                    <span>{{ group.name }}</span>
+                    <span class="pill-count ms-1" :class="{ 'pill-down': group.downCount > 0 }">
+                        {{ group.upCount }}/{{ group.monitors.length }}
+                    </span>
+                </button>
             </div>
 
             <!-- Map Card -->
-            <div class="shadow-box status-map-card mb-4 p-2 p-md-3">
-                <GeoMap :monitors="filteredMapMonitors" />
+            <div ref="mapCard" class="shadow-box status-map-card mb-4 p-2 p-md-3">
+                <GeoMap ref="geoMap" :monitors="filteredMapMonitors" />
             </div>
 
             <!-- Region Groups & Devices (Click any device -> Device Details) -->
@@ -135,11 +134,14 @@
                     </button>
 
                     <div v-show="!isGroupCollapsed(group.name)" class="region-device-list">
-                        <router-link
+                        <div
                             v-for="mon in group.monitors"
                             :key="mon.id"
-                            :to="'/dashboard/' + mon.id"
                             class="device-row"
+                            role="button"
+                            tabindex="0"
+                            @click="focusDeviceOnMap(mon)"
+                            @keydown.enter.prevent="focusDeviceOnMap(mon)"
                         >
                             <div class="d-flex align-items-center gap-2 min-w-0">
                                 <span class="status-dot" :class="statusDotClass(mon.status)"></span>
@@ -158,9 +160,16 @@
                                 <span class="badge" :class="statusBadgeClass(mon.status)">
                                     {{ statusLabel(mon.status) }}
                                 </span>
-                                <font-awesome-icon icon="angle-right" class="text-muted ms-1" />
+                                <router-link
+                                    :to="'/dashboard/' + mon.id"
+                                    class="device-detail-link text-muted ms-1"
+                                    :title="$t('Details')"
+                                    @click.stop
+                                >
+                                    <font-awesome-icon icon="angle-right" />
+                                </router-link>
                             </div>
-                        </router-link>
+                        </div>
                     </div>
                 </div>
             </div>
@@ -196,7 +205,7 @@ export default {
             publicHeartbeatList: {},
             publicUptimeList: {},
             selectedRegion: "ALL",
-            collapsedGroups: {},
+            expandedGroups: {},
             pollTimer: null,
         };
     },
@@ -383,11 +392,34 @@ export default {
         },
 
         toggleGroup(name) {
-            this.collapsedGroups[name] = !this.collapsedGroups[name];
+            this.expandedGroups[name] = !this.expandedGroups[name];
         },
 
         isGroupCollapsed(name) {
-            return Boolean(this.collapsedGroups[name]);
+            return !this.expandedGroups[name];
+        },
+
+        focusDeviceOnMap(mon) {
+            const target = this.allMapMonitors.find((m) => String(m.id) === String(mon.id));
+            const lat = target?.lat ?? this.$root.monitorList?.[mon.id]?.lat;
+            const lng = target?.lng ?? this.$root.monitorList?.[mon.id]?.lng;
+            const numLat = parseFloat(lat);
+            const numLng = parseFloat(lng);
+
+            if (!Number.isFinite(numLat) || !Number.isFinite(numLng) || (numLat === 0 && numLng === 0)) {
+                this.$router.push(`/dashboard/${mon.id}`);
+                return;
+            }
+
+            if (this.$refs.mapCard && typeof this.$refs.mapCard.scrollIntoView === "function") {
+                this.$refs.mapCard.scrollIntoView({ behavior: "smooth", block: "nearest" });
+            }
+
+            this.$nextTick(() => {
+                if (this.$refs.geoMap && typeof this.$refs.geoMap.flyToDevice === "function") {
+                    this.$refs.geoMap.flyToDevice(numLat, numLng, mon.id);
+                }
+            });
         },
 
         statusDotClass(status) {
@@ -644,6 +676,7 @@ export default {
     min-height: 48px;
     text-decoration: none;
     color: inherit;
+    cursor: pointer;
     border-bottom: 1px solid rgba(128, 128, 128, 0.1);
     transition: background-color 0.12s ease;
 
@@ -658,6 +691,20 @@ export default {
     &:hover,
     &:active {
         background: rgba(92, 221, 139, 0.08);
+    }
+}
+
+.device-detail-link {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 28px;
+    min-height: 28px;
+    border-radius: 6px;
+    text-decoration: none;
+
+    &:hover {
+        background: rgba(128, 128, 128, 0.18);
     }
 }
 

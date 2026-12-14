@@ -129,7 +129,7 @@ const routes = [
                             },
                             {
                                 path: "security",
-                                component: Security,
+                                redirect: "/settings/appearance",
                             },
                             {
                                 path: "employees",

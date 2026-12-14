@@ -102,9 +102,6 @@ export default {
                 menus.appearance = {
                     title: this.$t("Appearance"),
                 };
-                menus.security = {
-                    title: this.$t("Security"),
-                };
                 menus.about = {
                     title: this.$t("About"),
                 };
@@ -115,7 +112,7 @@ export default {
                     title: this.$t("General"),
                 },
                 employees: {
-                    title: this.$t("Employee Accounts"),
+                    title: this.$t("Account Settings"),
                 },
                 appearance: {
                     title: this.$t("Appearance"),
@@ -131,9 +128,6 @@ export default {
                 },
                 "remote-browsers": {
                     title: this.$t("Remote Browsers"),
-                },
-                security: {
-                    title: this.$t("Security"),
                 },
                 "api-keys": {
                     title: this.$t("API Keys"),
@@ -167,7 +161,7 @@ export default {
          */
         loadGeneralPage() {
             if (!this.currentPage && !this.$root.isMobile) {
-                this.$router.push(this.$root.isAdmin ? "/settings/general" : "/settings/security");
+                this.$router.push(this.$root.isAdmin ? "/settings/general" : "/settings/appearance");
             }
         },
 

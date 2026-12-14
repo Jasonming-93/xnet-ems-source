@@ -32,9 +32,9 @@ const TUTORIAL_CONTENT = {
         {
             title: "1. 账号角色与区域权限",
             items: [
-                "管理员（Admin）：拥有全部区域访问权限，可在「设置 → 员工账号」中创建/禁用/删除员工、分配多个可访问区域、重置密码并查看操作审计日志。",
-                "运维人员（Operator）：仅可查看和编辑所分配区域的 ONU 台账、监控、地图坐标与拓扑连线；禁止删除数据、修改系统设置或管理账号。",
-                "只读观察员（Viewer）：仅限只读查看所分配区域状态，WinBox/WebFig 远程入口与拖拽编辑自动隐藏。",
+                "管理员：拥有全部区域访问权限，可在「设置 → 账户设置」中创建/禁用/删除员工、分配多个可访问区域与扩展权限、重置密码并查看操作审计日志。",
+                "运维人员：仅可查看和编辑所分配区域的 ONU 台账、监控、地图坐标与拓扑连线；禁止删除数据、修改系统设置或管理账号。",
+                "只读观察员：仅限只读查看所分配区域状态，WinBox/WebFig 远程入口与拖拽编辑自动隐藏。",
             ],
         },
         {
@@ -116,9 +116,9 @@ const TUTORIAL_CONTENT = {
         {
             title: "1. Akaunti, Majukumu na Ruhusa za Maeneo",
             items: [
-                "Msimamizi (Admin): Ana ufikiaji kamili wa maeneo yote. Nenda Mipangilio → Akaunti za Wafanyakazi kuunda, kuzima, kufuta wafanyakazi, kupanga maeneo, kuweka upya nenosiri na kuona Kumbukumbu ya Ukaguzi.",
-                "Mwendeshaji (Operator): Anaweza kuona na kuhariri ONU, ufuatiliaji, kuratibu za ramani na topolojia katika maeneo aliyopangiwa pekee. Hawezi kufuta data au kubadilisha mipangilio ya mfumo.",
-                "Mtazamaji (Viewer): Kusoma pekee katika maeneo aliyopangiwa. Viungo vya WinBox/WebFig na kusogeza ramani vimefichwa.",
+                "Msimamizi: Ana ufikiaji kamili wa maeneo yote. Nenda Mipangilio → Mipangilio ya Akaunti kuunda, kuzima, kufuta wafanyakazi, kupanga maeneo, kuweka upya nenosiri na kuona Kumbukumbu ya Ukaguzi.",
+                "Mwendeshaji: Anaweza kuona na kuhariri ONU, ufuatiliaji, kuratibu za ramani na topolojia katika maeneo aliyopangiwa pekee. Hawezi kufuta data au kubadilisha mipangilio ya mfumo.",
+                "Mtazamaji: Kusoma pekee katika maeneo aliyopangiwa. Viungo vya WinBox/WebFig na kusogeza ramani vimefichwa.",
             ],
         },
         {
@@ -160,14 +160,15 @@ export default {
     name: "Help",
     computed: {
         sections() {
-            const loc = this.$i18n?.locale || "en";
+            const raw = this.$root?.language || this.$i18n?.locale || localStorage.locale || "en";
+            const loc = String(raw || "en").trim();
             if (TUTORIAL_CONTENT[loc]) {
                 return TUTORIAL_CONTENT[loc];
             }
-            if (String(loc).startsWith("zh")) {
+            if (loc.toLowerCase().startsWith("zh")) {
                 return TUTORIAL_CONTENT["zh-CN"];
             }
-            if (String(loc).startsWith("sw")) {
+            if (loc.toLowerCase().startsWith("sw")) {
                 return TUTORIAL_CONTENT["sw-KE"];
             }
             return TUTORIAL_CONTENT.en;

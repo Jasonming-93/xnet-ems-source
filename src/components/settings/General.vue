@@ -1,8 +1,9 @@
 <template>
     <div>
-        <div v-if="!$root.isAdmin && !$root.canManageOfflineDefaults" class="alert alert-warning my-4">
+        <p v-if="!$root.isAdmin && !$root.canManageOfflineDefaults" class="form-text text-muted small my-2">
+            <font-awesome-icon icon="lock" class="me-1" />
             {{ $t("employeeAdminOnly") }}
-        </div>
+        </p>
         <form v-else class="my-4" autocomplete="off" @submit.prevent="saveGeneral">
             <template v-if="$root.isAdmin">
             <!-- Client side Timezone -->

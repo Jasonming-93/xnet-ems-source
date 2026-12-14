@@ -2,23 +2,19 @@
   <div class="position-relative w-100">
     <div id="leaflet-map" class="w-100" :class="{ 'xnet-map-edit-mode': editMode }" style="height: 500px;"></div>
     
-    <!-- Radar Navigation Panel -->
-    <div class="geomap-panel shadow" style="border-radius: 8px; overflow: hidden; background: #2b2b36; border: 1px solid rgba(255,255,255,0.1);">
-      <div :style="showList ? 'border-bottom: 1px solid rgba(255,255,255,0.1); padding: 12px 14px;' : 'padding: 12px 14px;'">
-        <!-- 标题行：监控数量 + 告警过滤开关 -->
-        <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px;">
-          <div class="geomap-panel-title" style="color: rgba(255, 255, 255, 0.85); font-size: 15px; font-weight: 600; margin: 0;">
-            {{ $t('Monitors', visibleMonitorCount) }}
-          </div>
+    <!-- Compact Map Controls (Alerts filter + Drag-Edit; search box removed) -->
+    <div class="geomap-panel shadow" style="border-radius: 8px; overflow: hidden; background: rgba(22, 27, 34, 0.9); border: 1px solid rgba(255,255,255,0.12); width: auto; min-width: 0;">
+      <div style="padding: 8px 10px;">
+        <div style="display: flex; align-items: center; gap: 6px;">
           <!-- 告警过滤按钮 -->
           <button
             id="geomap-alert-filter-btn"
             :title="showOnlyAlerts ? $t('Show All Devices') : $t('Show Only Alerts')"
             @click="showOnlyAlerts = !showOnlyAlerts"
-            style="display: flex; align-items: center; gap: 5px; padding: 4px 9px; border-radius: 20px; border: none; cursor: pointer; font-size: 11px; font-weight: 700; transition: all 0.2s ease; outline: none; margin-right: 6px;"
+            style="display: flex; align-items: center; gap: 5px; padding: 5px 10px; border-radius: 8px; border: 1px solid rgba(255,255,255,0.15); cursor: pointer; font-size: 12px; font-weight: 600; transition: all 0.2s ease; outline: none; white-space: nowrap;"
             :style="showOnlyAlerts
-              ? 'background: rgba(220,53,69,0.9); color: white; box-shadow: 0 0 8px rgba(220,53,69,0.6);'
-              : 'background: rgba(255,255,255,0.1); color: rgba(255,255,255,0.6);'"
+              ? 'background: rgba(220,53,69,0.92); color: white; border-color: rgba(220,53,69,0.92);'
+              : 'background: rgba(255,255,255,0.08); color: rgba(255,255,255,0.8);'"
           >
             <span style="font-size: 9px;">●</span>
             <span v-if="showOnlyAlerts">{{ $t('alertCount', alertCount) }}</span>
@@ -32,12 +28,12 @@
             :title="editMode ? $t('Exit Drag Mode') : $t('Enter Drag Mode')"
             @click="toggleEditMode"
             class="geomap-control-btn"
-            style="display: flex; align-items: center; justify-content: center; width: 34px; height: 34px; border-radius: 8px; border: 1px solid rgba(255,255,255,0.25); cursor: pointer; transition: all 0.25s cubic-bezier(0.4, 0, 0.2, 1); outline: none; background: rgba(30, 30, 45, 0.85); color: white;"
+            style="display: flex; align-items: center; justify-content: center; width: 34px; height: 34px; border-radius: 8px; border: 1px solid rgba(255,255,255,0.2); cursor: pointer; transition: all 0.25s cubic-bezier(0.4, 0, 0.2, 1); outline: none; background: rgba(30, 30, 45, 0.85); color: white;"
             :style="editMode
-              ? 'background: #009ef7; border-color: #009ef7; box-shadow: 0 0 15px rgba(0,158,247,0.6); transform: scale(1.08);'
-              : 'box-shadow: 0 2px 8px rgba(0,0,0,0.5);'"
+              ? 'background: #009ef7; border-color: #009ef7; box-shadow: 0 0 12px rgba(0,158,247,0.55);'
+              : ''"
           >
-            <svg v-if="!editMode" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+            <svg v-if="!editMode" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
                 <polyline points="5 9 2 12 5 15"></polyline>
                 <polyline points="9 5 12 2 15 5"></polyline>
                 <polyline points="15 19 12 22 9 19"></polyline>
@@ -47,34 +43,6 @@
             </svg>
             <font-awesome-icon v-else icon="check" style="font-size: 16px;" />
           </button>
-        </div>
-
-        <input 
-          v-model="searchQuery" 
-          type="text" 
-          class="form-control form-control-sm text-light" 
-          style="width: 100%; box-sizing: border-box; text-align: left; background-color: #1e1e2d; border: 1px solid rgba(255,255,255,0.15); border-radius: 6px; padding: 6px 12px;"
-          :placeholder="$t('Search...')"
-          @focus="mobileListOpen = true"
-          @input="mobileListOpen = true"
-        />
-      </div>
-      <div v-show="showList" class="geomap-list">
-        <div 
-          v-for="m in filteredMonitors" 
-          :key="m.id" 
-          class="geomap-list-item"
-          @click="flyToDevice(m.lat, m.lng, m.id)"
-        >
-          <span class="list-item-dot" :style="{ background: m._theme ? m._theme.badgeColor : '#aaa' }"></span>
-          <div class="list-item-info">
-            <div class="list-item-name">{{ m.name }}</div>
-            <div v-if="m.district" class="list-item-sub">{{ m.district }}</div>
-          </div>
-          <span class="list-item-arrow">›</span>
-        </div>
-        <div v-if="filteredMonitors.length === 0" class="geomap-empty">
-          {{ $t('No Monitors') }}
         </div>
       </div>
     </div>

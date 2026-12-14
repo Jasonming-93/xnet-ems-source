@@ -1,8 +1,9 @@
 <template>
     <div class="employees-settings">
-        <div v-if="!$root.isAdmin" class="alert alert-warning mt-3">
+        <p v-if="!$root.isAdmin" class="form-text text-muted small my-2">
+            <font-awesome-icon icon="lock" class="me-1" />
             {{ $t("employeeAdminOnly") }}
-        </div>
+        </p>
 
         <template v-else>
             <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 my-3">
@@ -13,7 +14,7 @@
                         :class="activeTab === 'accounts' ? 'btn-primary' : 'btn-outline-secondary'"
                         @click="activeTab = 'accounts'"
                     >
-                        {{ $t("Employee Accounts") }} ({{ employees.length }})
+                        {{ $t("Account Settings") }} ({{ employees.length }})
                     </button>
                     <button
                         type="button"
@@ -191,7 +192,7 @@
                                 <td class="text-nowrap">
                                     <strong>{{ item.actor_username }}</strong>
                                     <span class="badge ms-1" :class="roleBadgeClass(item.actor_role)">
-                                        {{ item.actor_role }}
+                                        {{ roleLabel(item.actor_role) }}
                                     </span>
                                 </td>
                                 <td class="text-nowrap">

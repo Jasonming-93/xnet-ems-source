@@ -36,9 +36,10 @@
 
             <!-- Body -->
             <div class="modal-box-body">
-                <div class="alert alert-info py-2 small mb-3">
+                <p class="form-text text-muted small mb-2">
+                    <font-awesome-icon icon="lock" class="me-1" />
                     {{ $t("mikrotik_admin_only_notice") }}
-                </div>
+                </p>
 
                 <div v-if="errorMsg" class="alert alert-danger py-2 small mb-3">
                     {{ errorMsg }}
