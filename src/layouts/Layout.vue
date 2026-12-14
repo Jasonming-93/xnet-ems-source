@@ -22,17 +22,6 @@
                 <span class="fs-4 title">X NET EMS</span>
             </router-link>
 
-            <a
-                v-if="$root.info.version"
-                target="_blank"
-                rel="noopener noreferrer"
-                href="https://github.com/Jasonming-93/xnet-ems-source"
-                class="btn btn-outline-secondary btn-sm me-3 d-none d-lg-inline-flex align-items-center"
-                :title="$t('xnet_ems_repo_label')"
-            >
-                X-NET EMS v{{ $root.info.version }}
-            </a>
-
             <ul class="nav nav-pills">
                 <li v-if="$root.loggedIn" class="nav-item me-2">
                     <router-link to="/manage-status-page" class="nav-link">
