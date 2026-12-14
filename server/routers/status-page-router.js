@@ -63,10 +63,16 @@ router.get("/api/status-page/:slug", authenticateRequest, async (request, respon
 
         let statusPageData = await StatusPage.getStatusPageData(statusPage);
         const actor = EmployeeAuthService.getActorContext(request.user);
-        if (!actor.isAdmin && Array.isArray(statusPageData.publicGroupList)) {
-            statusPageData.publicGroupList = statusPageData.publicGroupList.filter((group) =>
-                EmployeeAuthService.isRegionAllowed(request.user, group?.name)
-            );
+        if (!actor.isAdmin) {
+            if (Array.isArray(statusPageData.publicGroupList)) {
+                statusPageData.publicGroupList = statusPageData.publicGroupList.filter((group) =>
+                    EmployeeAuthService.isRegionAllowed(request.user, group?.name)
+                );
+            }
+            // Incidents & maintenance are global (not region-scoped); strip for non-admins
+            statusPageData.incident = null;
+            statusPageData.incidents = [];
+            statusPageData.maintenanceList = [];
         }
 
         // Response
@@ -173,6 +179,11 @@ router.get("/api/status-page/:slug/incident-history", authenticateRequest, async
     allowDevAllOrigin(response);
 
     try {
+        const actor = EmployeeAuthService.getActorContext(request.user);
+        if (!actor.isAdmin) {
+            return response.status(403).json({ ok: false, msg: "Admin permission required" });
+        }
+
         let slug = request.params.slug;
         slug = slug.toLowerCase();
         let statusPageID = await StatusPage.slugToID(slug);

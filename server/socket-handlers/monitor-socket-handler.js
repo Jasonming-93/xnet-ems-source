@@ -261,7 +261,7 @@ function monitorSocketHandler(socket, server, io, {
                 action: "monitor.create",
                 targetType: "monitor",
                 targetId: bean.id,
-                region: autoBoundAsset?.region || physicalAssetData.district || null,
+                region: EmployeeAuthService.extractAssetRegion(autoBoundAsset) || physicalAssetData.district || null,
                 summary: `Created monitor ${bean.name || bean.hostname || bean.id}`,
                 after: { id: bean.id, name: bean.name, type: bean.type, hostname: bean.hostname },
             });
@@ -458,6 +458,17 @@ function monitorSocketHandler(socket, server, io, {
 
             // UPSERT 物理资产数据
             await upsertMonitorAsset(bean.id, monitor);
+            // Sync coordinates to inventory_assets & regional_mikrotik_roots when edited via form
+            const formLat = monitor.lat ?? monitor.latitude;
+            const formLng = monitor.lng ?? monitor.longitude;
+            if (formLat !== undefined && formLat !== null && formLat !== "" && formLng !== undefined && formLng !== null && formLng !== "") {
+                const parsedFormLat = parseFloat(formLat);
+                const parsedFormLng = parseFloat(formLng);
+                if (Number.isFinite(parsedFormLat) && Number.isFinite(parsedFormLng) &&
+                    parsedFormLat >= -90 && parsedFormLat <= 90 && parsedFormLng >= -180 && parsedFormLng <= 180) {
+                    await GISService.updateCoords(bean.id, socket.userID, parsedFormLat, parsedFormLng);
+                }
+            }
 
             if (removeGroupChildren) {
                 await Monitor.unlinkAllChildren(monitor.id);

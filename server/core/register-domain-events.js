@@ -138,13 +138,13 @@ function registerDomainEvents(deps = {}) {
         if (io && payload.userId && affectedDownstreams && affectedDownstreams.length > 0) {
             try {
                 for (const downId of affectedDownstreams) {
-                    const emitPayload = { id: downId, cablePath: [] };
+                    const emitPayload = { monitorID: String(downId), cablePath: [] };
                     if (payload._replay) {
                         emitPayload._replay = true;
                         emitPayload.replay = true;
                     }
                     if (payload._traceId) emitPayload._traceId = payload._traceId;
-                    io.to(String(payload.userId)).emit("monitorPathDelta", emitPayload);
+                    io.to(payload.userId).emit("monitorPathDelta", emitPayload);
                 }
             } catch (e) {
                 DomainLogger.warn(DOMAIN.REALTIME, ACTION.BROADCAST, monitorId,

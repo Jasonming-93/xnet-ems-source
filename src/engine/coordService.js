@@ -90,6 +90,28 @@ export async function patchLinePath(monitorId, pathData) {
 }
 
 /**
+ * 使坐标缓存失效（收到远端 Delta 或全量 monitorList 时调用，防止旧缓存覆写新坐标）
+ */
+export function invalidateCoordCache(monitorId = null) {
+    if (monitorId === null || monitorId === undefined) {
+        for (const k of Object.keys(_cache)) delete _cache[k];
+    } else {
+        delete _cache[String(monitorId)];
+    }
+}
+
+/**
+ * 使线缆路径缓存失效
+ */
+export function invalidatePathCache(monitorId = null) {
+    if (monitorId === null || monitorId === undefined) {
+        for (const k of Object.keys(_pathCache)) delete _pathCache[k];
+    } else {
+        delete _pathCache[String(monitorId)];
+    }
+}
+
+/**
  * 解析坐标：缓存 > 原始
  */
 export function resolveCoords(monitorId, rawLat, rawLng) {

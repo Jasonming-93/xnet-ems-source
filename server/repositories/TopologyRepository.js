@@ -19,12 +19,29 @@ class TopologyRepository {
     }
 
     /**
-     * 更新线缆路径
+     * 更新线缆路径（同步写入 cables.path 与 line_path，避免读写分叉）
      */
     static async updateLinePath(monitorId, pathJson) {
+        const asset = await R.findOne("monitor_assets", " monitor_id = ? ", [monitorId]);
+        let cables = {};
+        if (asset && asset.cables) {
+            try {
+                cables = typeof asset.cables === "string" ? JSON.parse(asset.cables) : asset.cables;
+                if (!cables || typeof cables !== "object" || Array.isArray(cables)) {
+                    cables = {};
+                }
+            } catch (_) {
+                cables = {};
+            }
+        }
+        try {
+            cables.path = typeof pathJson === "string" ? JSON.parse(pathJson) : pathJson;
+        } catch (_) {
+            cables.path = [];
+        }
         await R.exec(
-            "UPDATE monitor_assets SET line_path = ? WHERE monitor_id = ?",
-            [pathJson, monitorId]
+            "UPDATE monitor_assets SET cables = ?, line_path = ? WHERE monitor_id = ?",
+            [JSON.stringify(cables), pathJson, monitorId]
         );
     }
 

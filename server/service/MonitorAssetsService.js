@@ -243,11 +243,30 @@ async function upsertMonitorAsset(monitorId, monitor) {
  * @param {Array} pathData - 坐标数组 [[lat, lng], ...]
  */
 async function updateLinePath(monitorId, pathData) {
-    const pathJson = JSON.stringify(pathData || []);
-    await R.exec(
-        "UPDATE monitor_assets SET line_path = ? WHERE monitor_id = ?",
-        [pathJson, monitorId]
-    );
+    const normalized = Array.isArray(pathData) ? pathData : [];
+    const pathJson = JSON.stringify(normalized);
+    const asset = await R.findOne("monitor_assets", " monitor_id = ? ", [monitorId]);
+    let cables = {};
+    if (asset && asset.cables) {
+        try {
+            cables = JSON.parse(asset.cables) || {};
+        } catch {
+            cables = {};
+        }
+    }
+    cables.path = normalized;
+    const cablesJson = JSON.stringify(cables);
+    if (asset) {
+        await R.exec(
+            "UPDATE monitor_assets SET line_path = ?, cables = ? WHERE monitor_id = ?",
+            [pathJson, cablesJson, monitorId]
+        );
+    } else {
+        await R.exec(
+            "INSERT INTO monitor_assets (monitor_id, line_path, cables) VALUES (?, ?, ?)",
+            [monitorId, pathJson, cablesJson]
+        );
+    }
 }
 
 /**

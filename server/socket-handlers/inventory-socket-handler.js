@@ -230,14 +230,20 @@ function inventorySocketHandler(socket, server, io, { checkLogin, startMonitor }
 
             await InventoryAssetService.deleteAsset(id, socket.actorUsername || String(socket.userID));
 
+            const deletedRegion = EmployeeAuthService.extractAssetRegion(asset);
             await EmployeeAuditService.record({
                 actor: socket,
                 action: "inventory.delete",
                 targetType: "inventory_asset",
                 targetId: id,
-                region: asset?.region || asset?.site_name || null,
-                summary: `Deleted asset ${asset?.name || asset?.management_ip || id}`,
-                before: asset ? { id: asset.id, name: asset.name, region: asset.region, management_ip: asset.management_ip } : null,
+                region: deletedRegion || null,
+                summary: `Deleted asset ${asset?.asset_code || asset?.mac_address || id}`,
+                before: asset ? {
+                    id: asset.id,
+                    assetCode: asset.asset_code,
+                    macAddress: asset.mac_address,
+                    region: deletedRegion,
+                } : null,
             });
 
             if (monitorID) {
@@ -341,14 +347,15 @@ function inventorySocketHandler(socket, server, io, { checkLogin, startMonitor }
             const monitorID = asset?.current_monitor_id;
 
             await InventoryAssetService.unbindMonitor(id, socket.actorUsername || String(socket.userID));
+            const unbindRegion = EmployeeAuthService.extractAssetRegion(asset);
             await EmployeeAuditService.record({
                 actor: socket,
                 action: "inventory.unbind",
                 targetType: "inventory_asset",
                 targetId: id,
-                region: asset?.region || asset?.site_name || null,
+                region: unbindRegion || null,
                 summary: `Unbound asset #${id} (deleted monitor #${monitorID || "none"})`,
-                before: { assetId: id, monitorId: monitorID || null },
+                before: { assetId: id, monitorId: monitorID || null, assetCode: asset?.asset_code || null },
             });
 
             if (monitorID) {
@@ -461,12 +468,14 @@ function inventorySocketHandler(socket, server, io, { checkLogin, startMonitor }
                 ip: socket.handshake?.address || null,
             });
             if (!dryRun) {
+                const importedCount = Number(result.importedCount ?? result.created ?? 0);
+                const skippedCount = Number(result.skippedCount ?? result.skipped ?? 0);
                 await EmployeeAuditService.record({
                     actor: socket,
                     action: "inventory.csv_import",
                     targetType: "inventory_asset",
-                    summary: `CSV bulk import: created=${result.created || 0}, skipped=${result.skipped || 0}`,
-                    after: { created: result.created || 0, skipped: result.skipped || 0, errors: (result.errors || []).length },
+                    summary: `CSV bulk import: created=${importedCount}, skipped=${skippedCount}`,
+                    after: { created: importedCount, skipped: skippedCount, errors: (result.errors || []).length },
                 });
             }
             respond({ ok: true, data: result });
@@ -583,8 +592,8 @@ function inventorySocketHandler(socket, server, io, { checkLogin, startMonitor }
                 targetType: "discovered_asset",
                 targetId: id,
                 region: disc.region || null,
-                summary: `Confirmed discovered ONU ${disc.ip || disc.mac_address || id}`,
-                after: { id, ip: disc.ip, mac: disc.mac_address, region: disc.region },
+                summary: `Confirmed discovered ONU ${disc.ip_address || disc.mac_address || id}`,
+                after: { id, ip: disc.ip_address || null, mac: disc.mac_address, region: disc.region },
             });
             respond({ ok: true, data: result });
             emitMonitoringOverview();
@@ -614,7 +623,7 @@ function inventorySocketHandler(socket, server, io, { checkLogin, startMonitor }
                 targetType: "discovered_asset",
                 targetId: id,
                 region: disc.region || null,
-                summary: `Ignored discovered ONU ${disc.ip || disc.mac_address || id}`,
+                summary: `Ignored discovered ONU ${disc.ip_address || disc.mac_address || id}`,
             });
             respond({ ok: true });
             emitMonitoringOverview();
@@ -644,7 +653,7 @@ function inventorySocketHandler(socket, server, io, { checkLogin, startMonitor }
                 targetType: "discovered_asset",
                 targetId: id,
                 region: disc.region || null,
-                summary: `Restored discovered ONU ${disc.ip || disc.mac_address || id}`,
+                summary: `Restored discovered ONU ${disc.ip_address || disc.mac_address || id}`,
             });
             respond({ ok: true });
             emitMonitoringOverview();

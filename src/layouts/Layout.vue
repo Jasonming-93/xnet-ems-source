@@ -297,6 +297,9 @@ export default {
         staleOutageSig: {
             immediate: true,
             handler(sig) {
+                if (!this.$root.xnetMonitoringOverview?.checkedAt) {
+                    return;
+                }
                 if (!sig) {
                     // Auto-clear when all regions recover
                     this.showStalePopup = false;

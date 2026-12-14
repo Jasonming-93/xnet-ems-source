@@ -21,6 +21,30 @@ const EmployeeAuthService = require("../services/EmployeeAuthService");
 
 const router = express.Router();
 
+// Lightweight per-IP rate limiter for discovery reports (60 req / min, ample for multi-batch 30s routers)
+const discoveryRateBuckets = new Map();
+function discoveryRateLimit(req, res, next) {
+    const ip = req.ip || req.socket?.remoteAddress || "unknown";
+    const now = Date.now();
+    const windowMs = 60 * 1000;
+    const maxReqs = 60;
+    let bucket = discoveryRateBuckets.get(ip);
+    if (!bucket || now - bucket.start > windowMs) {
+        bucket = { start: now, count: 0 };
+        discoveryRateBuckets.set(ip, bucket);
+        if (discoveryRateBuckets.size > 500) {
+            for (const [k, b] of discoveryRateBuckets) {
+                if (now - b.start > windowMs) discoveryRateBuckets.delete(k);
+            }
+        }
+    }
+    bucket.count += 1;
+    if (bucket.count > maxReqs) {
+        return res.status(429).json({ ok: false, msg: "Too many discovery reports, please slow down." });
+    }
+    next();
+}
+
 /**
  * Extract shared secret from request headers.
  * @param {import("express").Request} req
@@ -38,7 +62,7 @@ function extractSecretFromRequest(req) {
     return null;
 }
 
-router.post("/api/xnet/discovery/report", express.json({ limit: "2mb" }), async (req, res) => {
+router.post("/api/xnet/discovery/report", discoveryRateLimit, express.json({ limit: "2mb" }), async (req, res) => {
     try {
         const providedSecret = extractSecretFromRequest(req);
         const auth = await DiscoveryService.verifySecret(providedSecret);

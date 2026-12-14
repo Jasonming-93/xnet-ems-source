@@ -123,7 +123,31 @@ router.get("/api/entry-page", async (request, response) => {
     response.json(result);
 });
 
-router.all("/api/push/:pushToken", async (request, response) => {
+// Per-IP rate limiter for /api/push/:pushToken (600 req/min, protects against brute-force/flood)
+const pushRateBuckets = new Map();
+function pushRateLimit(req, res, next) {
+    const ip = req.ip || req.socket?.remoteAddress || "unknown";
+    const now = Date.now();
+    const windowMs = 60 * 1000;
+    const maxReqs = 600;
+    let bucket = pushRateBuckets.get(ip);
+    if (!bucket || now - bucket.start > windowMs) {
+        bucket = { start: now, count: 0 };
+        pushRateBuckets.set(ip, bucket);
+        if (pushRateBuckets.size > 1000) {
+            for (const [k, b] of pushRateBuckets) {
+                if (now - b.start > windowMs) pushRateBuckets.delete(k);
+            }
+        }
+    }
+    bucket.count += 1;
+    if (bucket.count > maxReqs) {
+        return res.status(429).json({ ok: false, msg: "Too many push requests." });
+    }
+    next();
+}
+
+router.all("/api/push/:pushToken", pushRateLimit, async (request, response) => {
     try {
         let pushToken = request.params.pushToken;
         let msg = request.query.msg || "OK";
@@ -808,6 +832,27 @@ router.post("/api/monitor/:id/coords", mapWriteRateLimit, authenticateRequest, a
             after: { lat, lng },
         });
 
+        try {
+            const io = UptimeKumaServer.getInstance()?.io;
+            if (io) {
+                const deltaPayload = {
+                    monitorID: String(monitorID),
+                    lat,
+                    lng,
+                };
+                io.to(ownerUserId).emit("monitorPositionDelta", deltaPayload);
+                if (io.sockets && io.sockets.sockets) {
+                    for (const s of io.sockets.sockets.values()) {
+                        if (s && s.actorRole && s.actorRole !== "admin" && EmployeeAuthService.isRegionAllowed(s, monitorRegion)) {
+                            s.emit("monitorPositionDelta", deltaPayload);
+                        }
+                    }
+                }
+            }
+        } catch (broadcastErr) {
+            log.warn("api", `Broadcast monitorPositionDelta failed for monitor ${monitorID}: ${broadcastErr.message}`);
+        }
+
         response.json({ ok: true, msg: "Coordinates updated" });
     } catch (e) {
         log.error("api", `Update coords error: ${e.message}`);
@@ -889,6 +934,26 @@ router.post("/api/monitor/:id/cable-path", mapWriteRateLimit, authenticateReques
             region: monitorRegion || null,
             summary: `Updated cable path for monitor #${monitorID}`,
         });
+
+        try {
+            const io = UptimeKumaServer.getInstance()?.io;
+            if (io) {
+                const pathDelta = {
+                    monitorID: String(monitorID),
+                    cablePath: normalizedPath,
+                };
+                io.to(ownerUserId).emit("monitorPathDelta", pathDelta);
+                if (io.sockets && io.sockets.sockets) {
+                    for (const s of io.sockets.sockets.values()) {
+                        if (s && s.actorRole && s.actorRole !== "admin" && EmployeeAuthService.isRegionAllowed(s, monitorRegion)) {
+                            s.emit("monitorPathDelta", pathDelta);
+                        }
+                    }
+                }
+            }
+        } catch (broadcastErr) {
+            log.warn("api", `Broadcast monitorPathDelta failed for monitor ${monitorID}: ${broadcastErr.message}`);
+        }
 
         response.json({ ok: true, msg: "Cable path updated" });
     } catch (e) {

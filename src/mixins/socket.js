@@ -14,6 +14,7 @@ import { DualTrackValidator } from "../realtime-state/DualTrackValidator.js";
 import { LongRunObserver } from "../realtime-state/LongRunObserver.js";
 // ─── [Phase 4 Production Hardening] 生产级稳定性层 ────────────────────────
 import { WSMessageGuard } from "../realtime-state/WSMessageGuard.js";
+import { invalidateCoordCache, invalidatePathCache } from "../engine/coordService.js";
 import { WSQueueMonitor } from "../realtime-state/WSQueueMonitor.js";
 import { ReconnectRecoveryManager } from "../realtime-state/ReconnectRecoveryManager.js";
 import { ListenerAudit } from "../realtime-state/ListenerAudit.js";
@@ -205,14 +206,9 @@ export default {
                         pendingDiscoveryCount: Number(overview.pendingDiscoveryCount || 0),
                         staleRegions: Array.isArray(overview.staleRegions) ? overview.staleRegions : [],
                         thresholdMinutes: Number(overview.thresholdMinutes || 11),
+                        staleConfig: overview.staleConfig || null,
                         checkedAt: overview.checkedAt || null,
                     };
-                }
-            });
-
-            socket.on("inventoryDiscoveryUpdated", () => {
-                if (this.loggedIn) {
-                    this.refreshXnetMonitoringOverview();
                 }
             });
 
@@ -255,6 +251,8 @@ export default {
             });
 
             socket.on("monitorList", (data) => {
+                invalidateCoordCache();
+                invalidatePathCache();
                 this.assignMonitorUrlParser(data);
                 
                 // [Phase 10] UI Runtime Constraint: Incremental Patch for Snapshot
@@ -371,6 +369,7 @@ export default {
                 DebugMetrics.recordWsEvent();
                 const handler = () => {
                     if (this.monitorList[monitorID]) {
+                        invalidateCoordCache(monitorID);
                         this.monitorList[monitorID].lat = lat;
                         this.monitorList[monitorID].lng = lng;
                         // 通知地图引擎进行增量更新（非 Vue 组件可监听此事件）
@@ -401,6 +400,7 @@ export default {
                 DebugMetrics.recordWsEvent();
                 const handler = () => {
                     if (this.monitorList[monitorID]) {
+                        invalidatePathCache(monitorID);
                         this.monitorList[monitorID].cablePath = cablePath;
                         window.dispatchEvent(new CustomEvent("xnet:path-delta", {
                             detail: { monitorId: monitorID, cablePath }
@@ -776,6 +776,7 @@ export default {
                             pendingDiscoveryCount: Number(res.data.pendingDiscoveryCount || 0),
                             staleRegions: Array.isArray(res.data.staleRegions) ? res.data.staleRegions : [],
                             thresholdMinutes: Number(res.data.thresholdMinutes || 11),
+                            staleConfig: res.data.staleConfig || null,
                             checkedAt: res.data.checkedAt || null,
                         };
                     }
@@ -1069,7 +1070,7 @@ export default {
          * @param {number} lat 纬度
          * @param {number} lng 经度
          */
-        updateMonitorCoordsLocally(monitorId, lat, lng) {
+        updateMonitorCoordsLocally(monitorId, lat, lng, { skipSocketEmit = false } = {}) {
             const idStr = String(monitorId);
             if (!this.monitorList || !this.monitorList[idStr]) return;
 
@@ -1078,6 +1079,10 @@ export default {
             const prevLng = this.monitorList[idStr].lng;
             this.monitorList[idStr].lat = lat;
             this.monitorList[idStr].lng = lng;
+
+            if (skipSocketEmit) {
+                return;
+            }
 
             // 通知地图引擎立即预览严格新坐标
             window.dispatchEvent(new CustomEvent("xnet:position-delta", {

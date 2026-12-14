@@ -181,6 +181,7 @@ export default {
     window.addEventListener("xnet:coords-updated", this._boundOnCoordsUpdated);
     window.addEventListener("xnet:position-delta", this._boundOnPositionDelta);
     window.addEventListener("xnet:path-updated", this._boundOnPathUpdated);
+    window.addEventListener("xnet:path-delta", this._boundOnPathUpdated);
 
     // ─── [Phase 1] 增量渲染事件监听（仅当 Flag 开启时生效，否则这些事件不会改变渲染行为）
     window.addEventListener(XNET_EVENTS.STATUS_CHANGED,   this._boundOnStatusChanged);
@@ -198,6 +199,7 @@ export default {
     window.removeEventListener("xnet:coords-updated", this._boundOnCoordsUpdated);
     window.removeEventListener("xnet:position-delta", this._boundOnPositionDelta);
     window.removeEventListener("xnet:path-updated", this._boundOnPathUpdated);
+    window.removeEventListener("xnet:path-delta", this._boundOnPathUpdated);
     // ─── [Phase 1] 清理增量渲染监听器（防止 listener 泄漏）
     window.removeEventListener(XNET_EVENTS.STATUS_CHANGED,   this._boundOnStatusChanged);
     window.removeEventListener(XNET_EVENTS.POSITION_CHANGED, this._boundOnPositionChanged);
@@ -352,7 +354,8 @@ export default {
       
       const onMarkerSaved = (monitorId, lat, lng) => {
           if (this.$root.updateMonitorCoordsLocally) {
-              this.$root.updateMonitorCoordsLocally(monitorId, lat, lng);
+              // REST patchCoords already persisted coordinates to DB; only sync local state without duplicate socket emit
+              this.$root.updateMonitorCoordsLocally(monitorId, lat, lng, { skipSocketEmit: true });
           }
       };
  

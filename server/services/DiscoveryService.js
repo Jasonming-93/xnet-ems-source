@@ -383,16 +383,16 @@ class DiscoveryService {
                         extractIpv4(cfg.hostname),
                     ].filter(Boolean);
 
-                    const assetRegion = String(asset.warehouse_location || cfg.region || cfg.discovery_region || "").trim().toLowerCase();
+                    const assetRegion = String(asset.warehouse_location || cfg.region || cfg.discovery_region || "").trim().toLowerCase() || "default";
 
                     for (const cip of candidateIps) {
-                        if (!assetByIp.has(cip)) {
-                            assetByIp.set(cip, asset);
+                        const regionIpKey = `${assetRegion}|${cip}`;
+                        if (!assetByIp.has(regionIpKey)) {
+                            assetByIp.set(regionIpKey, asset);
                         }
-                        if (!normMac && assetRegion) {
-                            const key = `${assetRegion}|${cip}`;
-                            if (!assetByRegionAndIp.has(key)) {
-                                assetByRegionAndIp.set(key, asset);
+                        if (!normMac && assetRegion !== "default") {
+                            if (!assetByRegionAndIp.has(regionIpKey)) {
+                                assetByRegionAndIp.set(regionIpKey, asset);
                             }
                         }
                     }
@@ -413,7 +413,7 @@ class DiscoveryService {
                 if (!matchedAsset && regionLower !== "default") {
                     matchedAsset = assetByRegionAndIp.get(`${regionLower}|${ip}`) || null;
                 }
-                const ipOwner = assetByIp.get(ip);
+                const ipOwner = assetByIp.get(`${regionLower}|${ip}`) || assetByIp.get(`default|${ip}`);
                 const existingDisc = discByMac.get(mac);
                 const metaJson = Object.keys(meta).length > 0 ? JSON.stringify(meta) : null;
 
@@ -665,7 +665,7 @@ class DiscoveryService {
                 // Update in-memory maps so any duplicate IP in the same report is caught as a conflict
                 const createdRow = { id: newAssetId, ...insertPayload };
                 assetByMac.set(mac, createdRow);
-                assetByIp.set(ip, createdRow);
+                assetByIp.set(`${regionLower}|${ip}`, createdRow);
                 autoCreatedAssetIds.push(newAssetId);
                 stats.autoCreated++;
                 stats.newDevices++;
@@ -1100,6 +1100,7 @@ class DiscoveryService {
                 "mac_address",
                 "device_type",
                 "lifecycle_state",
+                "warehouse_location",
                 "custom_json"
             );
             const onuAssets = allAssets.filter((a) => a.device_type !== PppoeCustomerService.PPPOE_DEVICE_TYPE);
@@ -1111,12 +1112,13 @@ class DiscoveryService {
                 if (m) usedMacs.add(m);
                 if (asset.lifecycle_state !== "retired") {
                     const cfg = safeParseJson(asset.custom_json);
+                    const assetRegion = String(asset.warehouse_location || cfg.region || cfg.discovery_region || "").trim().toLowerCase() || "default";
                     for (const cip of [
                         extractIpv4(asset.asset_code),
                         extractIpv4(cfg.last_known_ip),
                         extractIpv4(cfg.hostname),
                     ].filter(Boolean)) {
-                        usedIps.add(cip);
+                        usedIps.add(`${assetRegion}|${cip}`);
                     }
                 }
             }
@@ -1124,7 +1126,8 @@ class DiscoveryService {
             for (const disc of pendingRows) {
                 const mac = normalizeMac(disc.mac_address);
                 const ip = normalizeIp(disc.ip_address);
-                if (!mac || !ip || usedMacs.has(mac) || usedIps.has(ip)) {
+                const discRegionLower = String(disc.region || "").trim().toLowerCase() || "default";
+                if (!mac || !ip || usedMacs.has(mac) || usedIps.has(`${discRegionLower}|${ip}`) || usedIps.has(`default|${ip}`)) {
                     skippedConflict++;
                     continue;
                 }
@@ -1185,7 +1188,7 @@ class DiscoveryService {
                 });
 
                 usedMacs.add(mac);
-                usedIps.add(ip);
+                usedIps.add(`${discRegionLower}|${ip}`);
                 createdAssetIds.push(newAssetId);
             }
         });
