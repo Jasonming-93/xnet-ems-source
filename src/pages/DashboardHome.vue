@@ -133,10 +133,11 @@
                     type="button"
                     class="btn btn-sm status-refresh-btn flex-shrink-0"
                     :disabled="loading"
+                    :title="$t('Refresh')"
+                    :aria-label="$t('Refresh')"
                     @click="loadStatusData"
                 >
-                    <font-awesome-icon :icon="loading ? 'spinner' : 'sync'" :spin="loading" class="me-1" />
-                    {{ $t("Refresh") }}
+                    <font-awesome-icon :icon="loading ? 'spinner' : 'sync'" :spin="loading" />
                 </button>
             </div>
 
@@ -373,8 +374,10 @@ export default {
             return {};
         },
 
-        async loadStatusData() {
-            this.loading = true;
+        async loadStatusData({ silent = false } = {}) {
+            if (!silent && this.publicGroupList.length === 0) {
+                this.loading = true;
+            }
             try {
                 const headers = this.authHeaders();
                 const res = await axios.get(`${getResBaseURL()}/api/status-page/${this.slug}`, { headers });

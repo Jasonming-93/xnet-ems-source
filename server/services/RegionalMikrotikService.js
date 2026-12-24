@@ -153,9 +153,34 @@ class RegionalMikrotikService {
         let monitorId = root.monitor_id ? Number(root.monitor_id) : null;
         let existingMonitor = null;
         if (monitorId) {
-            existingMonitor = await R.getRow("SELECT id, name, type FROM monitor WHERE id = ?", [monitorId]);
+            existingMonitor = await R.getRow("SELECT id, name, type, parent FROM monitor WHERE id = ?", [monitorId]);
             if (!existingMonitor) {
                 monitorId = null;
+            }
+        }
+
+        // Ensure a region Group Monitor exists so the region always shows in sidebar/lists
+        // even with 0 ONUs, and later discovered/deployed ONUs in this region join the same group.
+        let regionGroupId = null;
+        if (root.region) {
+            const existingGroup = await R.getRow(
+                "SELECT id FROM monitor WHERE type = 'group' AND LOWER(name) = LOWER(?) ORDER BY id ASC LIMIT 1",
+                [root.region]
+            );
+            if (existingGroup?.id) {
+                regionGroupId = Number(existingGroup.id);
+            } else {
+                await R.exec(
+                    `INSERT INTO monitor
+                     (name, active, user_id, interval, url, type, weight, maxretries, retry_interval, timeout, resend_interval, accepted_statuscodes_json)
+                     VALUES (?, 1, ?, 60, NULL, 'group', 2000, 0, 60, 10, 0, '["200-299"]')`,
+                    [root.region, ownerId]
+                );
+                const createdGroup = await R.getRow(
+                    "SELECT id FROM monitor WHERE type = 'group' AND LOWER(name) = LOWER(?) ORDER BY id DESC LIMIT 1",
+                    [root.region]
+                );
+                regionGroupId = createdGroup?.id ? Number(createdGroup.id) : null;
             }
         }
 
@@ -163,9 +188,9 @@ class RegionalMikrotikService {
             // Create manual router monitor (NO winbox/webfig stored on monitor table!)
             await R.exec(
                 `INSERT INTO monitor
-                 (name, active, user_id, interval, url, type, weight, hostname, maxretries, retry_interval, timeout, resend_interval, manual_status, accepted_statuscodes_json)
-                 VALUES (?, 1, ?, 60, NULL, 'manual', 2000, NULL, 0, 60, 10, 0, 1, '["200-299"]')`,
-                [root.name, ownerId]
+                 (name, active, user_id, interval, url, type, weight, parent, hostname, maxretries, retry_interval, timeout, resend_interval, manual_status, accepted_statuscodes_json)
+                 VALUES (?, 1, ?, 60, NULL, 'manual', 2000, ?, NULL, 0, 60, 10, 0, 1, '["200-299"]')`,
+                [root.name, ownerId, regionGroupId]
             );
             const row = await R.getRow(
                 "SELECT id FROM monitor WHERE user_id = ? AND name = ? AND type = 'manual' ORDER BY id DESC LIMIT 1",
@@ -192,10 +217,10 @@ class RegionalMikrotikService {
                 }
             }
         } else {
-            // Keep monitor name & manual_status in sync, NEVER writing winbox/webfig into monitor columns
+            // Keep monitor name & parent region group in sync, NEVER writing winbox/webfig into monitor columns
             await R.exec(
-                "UPDATE monitor SET name = ?, url = NULL, hostname = NULL WHERE id = ?",
-                [root.name, monitorId]
+                "UPDATE monitor SET name = ?, parent = ?, url = NULL, hostname = NULL WHERE id = ?",
+                [root.name, regionGroupId, monitorId]
             );
         }
 
@@ -237,6 +262,14 @@ class RegionalMikrotikService {
                 }
             } catch (tagErr) {
                 log.debug("mikrotik", `Region tag sync skipped for monitor ${monitorId}: ${tagErr.message}`);
+            }
+
+            // Ensure default status page has a group for this MikroTik region (even with 0 ONUs)
+            try {
+                const StatusPageService = require("./StatusPageService");
+                await StatusPageService.ensureRegionGroupOnDefaultStatusPage(root.region);
+            } catch (spErr) {
+                log.debug("mikrotik", `Status page region group ensure skipped for ${root.region}: ${spErr.message}`);
             }
         }
 

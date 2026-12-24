@@ -155,7 +155,7 @@
                 </div>
 
                 <!-- Loading -->
-                <div v-if="loading" class="text-center py-4 text-muted small">
+                <div v-if="loading && filteredItems.length === 0" class="text-center py-4 text-muted small">
                     <div class="spinner-border spinner-border-sm me-2" role="status"></div>
                     {{ $t("Loading inventory...") }}
                 </div>
@@ -400,9 +400,11 @@
                     type="button"
                     class="btn btn-outline-secondary btn-sm"
                     :disabled="loading"
+                    :title="$t('Refresh')"
+                    :aria-label="$t('Refresh')"
                     @click="loadDiscoveries"
                 >
-                    {{ $t("inv_disc_refresh") }}
+                    <font-awesome-icon :icon="loading ? 'spinner' : 'sync'" :spin="loading" />
                 </button>
                 <button
                     type="button"

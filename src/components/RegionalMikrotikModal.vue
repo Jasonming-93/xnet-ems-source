@@ -135,7 +135,7 @@
                 </div>
 
                 <!-- Loading -->
-                <div v-if="loading" class="text-center py-4 text-muted small">
+                <div v-if="loading && roots.length === 0" class="text-center py-4 text-muted small">
                     <div class="spinner-border spinner-border-sm me-2" role="status"></div>
                     {{ $t("Loading") }}...
                 </div>
@@ -236,8 +236,15 @@
 
             <!-- Footer -->
             <div class="modal-box-footer d-flex justify-content-between align-items-center gap-2">
-                <button type="button" class="btn btn-outline-secondary btn-sm" :disabled="loading" @click="loadRoots">
-                    {{ $t("inv_disc_refresh") }}
+                <button
+                    type="button"
+                    class="btn btn-outline-secondary btn-sm"
+                    :disabled="loading"
+                    :title="$t('Refresh')"
+                    :aria-label="$t('Refresh')"
+                    @click="loadRoots"
+                >
+                    <font-awesome-icon :icon="loading ? 'spinner' : 'sync'" :spin="loading" />
                 </button>
                 <button type="button" class="btn btn-secondary btn-sm" @click="$emit('close')">
                     {{ $t("Close") }}

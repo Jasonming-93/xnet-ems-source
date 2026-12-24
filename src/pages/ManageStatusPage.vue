@@ -97,7 +97,7 @@
                             </td>
                             <td><Status :status="beat.status" /></td>
                             <td class="datetime-col" :class="{ 'border-0': !beat.msg }"><Datetime :value="beat.time" /></td>
-                            <td class="border-0">{{ beat.msg }}</td>
+                            <td class="border-0">{{ formatHeartbeatMsg(beat.msg) }}</td>
                         </tr>
 
                         <tr v-if="importantHeartBeatListLength === 0">
@@ -134,6 +134,7 @@
 import Status from "../components/Status.vue";
 import Datetime from "../components/Datetime.vue";
 import Pagination from "v-pagination-3";
+import { formatHeartbeatMessage } from "../utils/heartbeatMessageFormatter.js";
 import Confirm from "../components/Confirm.vue";
 
 export default {
@@ -204,6 +205,9 @@ export default {
     },
 
     methods: {
+        formatHeartbeatMsg(msg) {
+            return formatHeartbeatMessage(msg, this.$t);
+        },
         getGroupName(monitorID) {
             const monitor = this.$root.monitorList[monitorID];
             if (!monitor || monitor.parent == null) {

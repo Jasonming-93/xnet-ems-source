@@ -1920,5 +1920,21 @@
     "audit_summary_heartbeat_clear_heartbeats": "Imefuta mapigo ya kifuatiliaji #{id}",
     "audit_summary_heartbeat_clear_statistics": "Imefuta takwimu zote",
     "audit_summary_testdata_generate": "Imetengeneza data ya majaribio",
-    "audit_summary_testdata_clear": "Imefuta data ya majaribio"
+    "audit_summary_testdata_clear": "Imefuta data ya majaribio",
+    "hb_msg_no_heartbeat_window": "Hakuna mapigo katika dirisha la muda",
+    "hb_msg_mikrotik_discovery_online": "Ugunduzi wa MikroTik Mtandaoni",
+    "hb_msg_discovery_online": "Ugunduzi Mtandaoni",
+    "hb_msg_discovery_offline": "Ugunduzi Nje ya Mtandao",
+    "hb_msg_discovery_stale_seconds": "Nje ya mtandao: hakuna ripoti kwa sekunde {elapsed} (> {threshold}s, mara ya mwisho {lastSeen})",
+    "hb_msg_discovery_stale_minutes": "Nje ya mtandao: hakuna ripoti kwa dakika {elapsed} (> {threshold}m, mara ya mwisho {lastSeen})",
+    "hb_msg_regional_mikrotik_root": "MikroTik Kuu ya Eneo",
+    "hb_msg_under_maintenance": "Kifuatiliaji kiko chini ya matengenezo",
+    "hb_msg_pending_deployment": "Inasubiri Kupelekwa",
+    "hb_msg_timeout_seconds": "Muda wa ombi umekwisha ({seconds}s)",
+    "hb_msg_ok": "Sawa",
+    "hb_msg_healthy": "Salama",
+    "hb_aria_no_data": "Historia ya mapigo: Hakuna data",
+    "hb_aria_summary": "Historia ya mapigo: ukaguzi {total}, mtandaoni {up}, chini {down}",
+    "inv_region_empty_devices": "Hakuna vifaa vya ONU katika eneo hili bado",
+    "Uncategorized": "Bila Kikundi"
 }

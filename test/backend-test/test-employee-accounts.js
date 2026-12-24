@@ -569,9 +569,11 @@ describe("Employee Accounts, Regional RBAC & Operation Audit Log", () => {
         assert.strictEqual(opSettings.data.steamAPIKey, undefined);
 
         // P1 #10: /api/status-page/xnet requires auth (401 when anonymous) and filters regions for employee
-        // Seed default status page xnet with both Brookside & ATHI RIVER groups
+        // Seed default status page xnet with both Brookside & ATHI RIVER groups (hermetic)
         await R.exec("INSERT OR IGNORE INTO status_page (slug, title, published) VALUES ('xnet', 'X NET', 1)");
         const spId = Number(await R.getCell("SELECT id FROM status_page WHERE slug = 'xnet'"));
+        await R.exec("DELETE FROM monitor_group WHERE group_id IN (SELECT id FROM `group` WHERE status_page_id = ?)", [spId]);
+        await R.exec("DELETE FROM `group` WHERE status_page_id = ?", [spId]);
         await R.exec("INSERT INTO `group` (name, public, status_page_id, weight) VALUES ('Brookside', 1, ?, 1)", [spId]);
         const gBrk = Number(await R.getCell("SELECT last_insert_rowid()"));
         await R.exec("INSERT INTO `group` (name, public, status_page_id, weight) VALUES ('ATHI RIVER', 1, ?, 2)", [spId]);

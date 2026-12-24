@@ -1920,5 +1920,21 @@
     "audit_summary_heartbeat_clear_heartbeats": "清除监控 #{id} 心跳记录",
     "audit_summary_heartbeat_clear_statistics": "清除全局统计数据",
     "audit_summary_testdata_generate": "生成测试数据",
-    "audit_summary_testdata_clear": "清除测试数据"
+    "audit_summary_testdata_clear": "清除测试数据",
+    "hb_msg_no_heartbeat_window": "时间窗口内无心跳",
+    "hb_msg_mikrotik_discovery_online": "MikroTik 自动发现上线",
+    "hb_msg_discovery_online": "自动发现上线",
+    "hb_msg_discovery_offline": "自动发现离线",
+    "hb_msg_discovery_stale_seconds": "离线：已 {elapsed} 秒未收到上报（超过阈值 {threshold} 秒，最后上报 {lastSeen}）",
+    "hb_msg_discovery_stale_minutes": "离线：已 {elapsed} 分钟未收到上报（超过阈值 {threshold} 分钟，最后上报 {lastSeen}）",
+    "hb_msg_regional_mikrotik_root": "区域 MikroTik 根节点",
+    "hb_msg_under_maintenance": "监控维护中",
+    "hb_msg_pending_deployment": "设备待部署",
+    "hb_msg_timeout_seconds": "请求超时（{seconds} 秒）",
+    "hb_msg_ok": "正常",
+    "hb_msg_healthy": "健康",
+    "hb_aria_no_data": "心跳历史：暂无数据",
+    "hb_aria_summary": "心跳历史：共 {total} 次检测，正常 {up} 次，故障 {down} 次",
+    "inv_region_empty_devices": "该区域暂无 ONU 设备（后期上报将自动归入此分组）",
+    "Uncategorized": "未分组"
 }

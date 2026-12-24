@@ -348,6 +348,18 @@ class StatusPageService {
 
         let deletedGroups = 0;
         if (deleteAllEmpty || orphanRows.length > 0) {
+            // Never delete a region group that has an active Regional MikroTik Root (even with 0 ONUs)
+            const mikrotikRegionSet = new Set();
+            try {
+                const mkRows = await R.getAll("SELECT region FROM regional_mikrotik_roots");
+                for (const r of mkRows) {
+                    const norm = normalizeRegionCandidate(r.region);
+                    if (norm) mikrotikRegionSet.add(norm.toLowerCase());
+                }
+            } catch {
+                // Table may not exist yet on fresh DB
+            }
+
             const emptyGroups = await R.getAll(
                 `SELECT g.id, g.name
                  FROM \`group\` g
@@ -358,6 +370,9 @@ class StatusPageService {
                 [statusPageId]
             );
             for (const g of emptyGroups) {
+                if (mikrotikRegionSet.has(String(g.name || "").trim().toLowerCase())) {
+                    continue;
+                }
                 await R.exec("DELETE FROM \`group\` WHERE id = ?", [g.id]);
                 deletedGroups++;
                 log.info("StatusPageService", `Deleted empty status page group '${g.name}' (id=${g.id}) on status_page_id=${statusPageId}`);
@@ -544,10 +559,50 @@ class StatusPageService {
     }
 
     /**
+     * 确保默认状态页（slug=xnet）上存在指定区域的分组（即使该区域目前 0 台 ONU，例如仅有 MikroTik 根节点）。
+     * 幂等操作，不会重复创建，也不会把 MikroTik 根节点写入 monitor_group。
+     *
+     * @param {string} regionName
+     * @returns {Promise<{ ok: boolean, created: boolean, groupId: number|null, groupName: string|null }>}
+     */
+    static async ensureRegionGroupOnDefaultStatusPage(regionName) {
+        const cleanRegion = normalizeRegionCandidate(regionName);
+        if (!cleanRegion) {
+            return { ok: false, created: false, groupId: null, groupName: null };
+        }
+        const { statusPage } = await StatusPageService.ensureDefaultStatusPage();
+        const groups = await R.getAll(
+            "SELECT id, name, weight FROM `group` WHERE status_page_id = ? ORDER BY weight ASC, id ASC",
+            [statusPage.id]
+        );
+        const existing = groups.find(
+            (g) => String(g.name || "").trim().toLowerCase() === cleanRegion.toLowerCase()
+        );
+        if (existing) {
+            return { ok: true, created: false, groupId: existing.id, groupName: existing.name };
+        }
+        let maxWeight = 0;
+        for (const g of groups) {
+            const w = Number(g.weight) || 0;
+            if (w > maxWeight) maxWeight = w;
+        }
+        const groupBean = R.dispense("group");
+        groupBean.status_page_id = statusPage.id;
+        groupBean.name = cleanRegion;
+        groupBean.public = true;
+        groupBean.weight = maxWeight + 1;
+        await R.store(groupBean);
+        apicache.clear();
+        log.info("StatusPageService", `Ensured region group '${cleanRegion}' on default status page '${DEFAULT_STATUS_PAGE_SLUG}'`);
+        return { ok: true, created: true, groupId: groupBean.id, groupName: groupBean.name };
+    }
+
+    /**
      * 启动时或首次访问默认状态页时调用：
      * 1) 确保默认状态页（标题 X NET，slug xnet）存在；
      * 2) 补齐所有已部署但尚未加入该状态页的存量库存监控；
-     * 3) 清理指向已删除监控的孤立引用及其造成的空分组。
+     * 3) 为每个已配置的区域 MikroTik 根节点确保对应区域分组（即使 0 台 ONU）；
+     * 4) 清理指向已删除监控的孤立引用及其造成的空分组。
      *
      * @returns {Promise<{ statusPage: object, created: boolean, syncedCount: number, deletedGroups: number }>}
      */
@@ -580,13 +635,27 @@ class StatusPageService {
                 }
             }
 
+            // 确保每个区域 MikroTik 根节点对应的区域分组存在（即使该区 0 台 ONU）
+            let ensuredMikrotikGroups = 0;
+            try {
+                const mkRows = await R.getAll("SELECT region FROM regional_mikrotik_roots ORDER BY region ASC");
+                for (const row of mkRows) {
+                    const gRes = await StatusPageService.ensureRegionGroupOnDefaultStatusPage(row.region);
+                    if (gRes.created) {
+                        ensuredMikrotikGroups++;
+                    }
+                }
+            } catch {
+                // regional_mikrotik_roots may not exist on minimal test DBs
+            }
+
             // 仅在清理出已删监控残留时删除因此变空的分组，避免误删用户手动新建的空分组
             const { prunedOrphans, deletedGroups } = await StatusPageService.cleanupEmptyGroupsOnStatusPage(
                 statusPage.id,
                 { deleteAllEmpty: false }
             );
 
-            if (created || syncedCount > 0 || prunedOrphans > 0 || deletedGroups > 0) {
+            if (created || syncedCount > 0 || ensuredMikrotikGroups > 0 || prunedOrphans > 0 || deletedGroups > 0) {
                 apicache.clear();
             }
 

@@ -820,6 +820,47 @@ $shadow-box-padding: 20px;
     }
 }
 
+// X-NET EMS Mobile Viewport, Anti-Zoom (Map-Only Zoom) & 375-430px Fit
+html,
+body {
+    max-width: 100%;
+    overflow-x: hidden;
+    -webkit-text-size-adjust: 100%;
+    touch-action: pan-y;
+}
+
+.leaflet-container,
+.geo-map-container {
+    touch-action: none !important;
+}
+
+@media (max-width: 480px) {
+    main,
+    .container-fluid,
+    .shadow-box {
+        max-width: 100%;
+        box-sizing: border-box;
+    }
+
+    .shadow-box {
+        overflow-x: clip;
+    }
+
+    .btn-group {
+        flex-wrap: wrap;
+    }
+
+    .form-control,
+    .form-select {
+        font-size: 16px; // Prevents iOS Safari auto-zoom on input focus
+    }
+
+    .table-responsive {
+        -webkit-overflow-scrolling: touch;
+        max-width: 100%;
+    }
+}
+
 // Localization
 
 @import "localization.scss";

@@ -1920,5 +1920,21 @@
     "audit_summary_heartbeat_clear_heartbeats": "Cleared heartbeats for monitor #{id}",
     "audit_summary_heartbeat_clear_statistics": "Cleared global statistics",
     "audit_summary_testdata_generate": "Generated test dataset",
-    "audit_summary_testdata_clear": "Cleared test dataset"
+    "audit_summary_testdata_clear": "Cleared test dataset",
+    "hb_msg_no_heartbeat_window": "No heartbeat in the time window",
+    "hb_msg_mikrotik_discovery_online": "MikroTik Discovery Online",
+    "hb_msg_discovery_online": "Discovery Online",
+    "hb_msg_discovery_offline": "Discovery Offline",
+    "hb_msg_discovery_stale_seconds": "Offline: no discovery report for {elapsed}s (> {threshold}s, last seen {lastSeen})",
+    "hb_msg_discovery_stale_minutes": "Offline: no discovery report for {elapsed}m (> {threshold}m, last seen {lastSeen})",
+    "hb_msg_regional_mikrotik_root": "Regional MikroTik Root",
+    "hb_msg_under_maintenance": "Monitor under maintenance",
+    "hb_msg_pending_deployment": "Pending Deployment",
+    "hb_msg_timeout_seconds": "Request timed out ({seconds}s)",
+    "hb_msg_ok": "OK",
+    "hb_msg_healthy": "Healthy",
+    "hb_aria_no_data": "Heartbeat history: No data",
+    "hb_aria_summary": "Heartbeat history: {total} checks, {up} up, {down} down",
+    "inv_region_empty_devices": "No ONU devices in this region yet",
+    "Uncategorized": "Uncategorized"
 }

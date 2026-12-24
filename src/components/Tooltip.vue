@@ -14,7 +14,7 @@
                         {{ statusText }}
                     </div>
                     <div class="tooltip-time">{{ timeText }}</div>
-                    <div v-if="content?.msg" class="tooltip-message">{{ content.msg }}</div>
+                    <div v-if="localizedMessage" class="tooltip-message">{{ localizedMessage }}</div>
                 </slot>
             </div>
             <div class="tooltip-arrow" :class="{ 'arrow-above': position === 'above' }"></div>
@@ -24,6 +24,7 @@
 
 <script>
 import { DOWN, UP, PENDING, MAINTENANCE } from "../util.ts";
+import { formatHeartbeatMessage } from "../utils/heartbeatMessageFormatter.js";
 
 export default {
     name: "Tooltip",
@@ -106,6 +107,13 @@ export default {
                 return "";
             }
             return this.$root.datetime(this.content.time);
+        },
+
+        localizedMessage() {
+            if (!this.content || !this.content.msg) {
+                return "";
+            }
+            return formatHeartbeatMessage(this.content.msg, this.$t);
         },
     },
 };

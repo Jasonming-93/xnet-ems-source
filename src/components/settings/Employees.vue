@@ -39,15 +39,17 @@
                     type="button"
                     class="btn btn-outline-secondary btn-sm"
                     :disabled="loadingAudit"
+                    :title="$t('Refresh')"
+                    :aria-label="$t('Refresh')"
                     @click="loadAuditLogs"
                 >
-                    {{ $t("Refresh") }}
+                    <font-awesome-icon :icon="loadingAudit ? 'spinner' : 'sync'" :spin="loadingAudit" />
                 </button>
             </div>
 
             <!-- ── TAB 1: EMPLOYEE ACCOUNTS ── -->
             <div v-if="activeTab === 'accounts'">
-                <div v-if="loading" class="text-muted py-4 text-center">
+                <div v-if="loading && employees.length === 0" class="text-muted py-4 text-center">
                     {{ $t("Loading...") }}
                 </div>
 
@@ -169,7 +171,7 @@
                     />
                 </div>
 
-                <div v-if="loadingAudit" class="text-muted py-4 text-center">
+                <div v-if="loadingAudit && auditLogs.length === 0" class="text-muted py-4 text-center">
                     {{ $t("Loading...") }}
                 </div>
                 <div v-else-if="filteredAuditLogs.length === 0" class="text-muted py-4 text-center">

@@ -283,14 +283,18 @@ export default {
          */
         canvasAriaLabel() {
             if (!this.shortBeatList || this.shortBeatList.length === 0) {
-                return "Heartbeat history: No data";
+                return this.$t("hb_aria_no_data");
             }
 
             const validBeats = this.shortBeatList.filter((b) => b !== 0 && b !== null);
             const upCount = validBeats.filter((b) => Number(b.status) === UP).length;
             const downCount = validBeats.filter((b) => Number(b.status) === DOWN).length;
 
-            return `Heartbeat history: ${validBeats.length} checks, ${upCount} up, ${downCount} down`;
+            return this.$t("hb_aria_summary", {
+                total: validBeats.length,
+                up: upCount,
+                down: downCount,
+            });
         },
     },
     watch: {
